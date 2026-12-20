@@ -10,7 +10,7 @@
     <meta name="description" content="A pronunciation dictionary of mathematicians' names, with IPA transcriptions and audio samples.">
     <script type="text/javascript" src="./jquery.min.js"></script>
     <script type="text/javascript" src="./site.js"></script>
-    <link rel="stylesheet" href="./site.css">
+    <link rel="stylesheet" href="./site.css?v=2">
 </head>
 
 <body>
@@ -23,7 +23,7 @@
         </nav>
         <div class="hero">
             <div class="wrap intro">
-                <a class="portrait" href="#Gauß,_Carl_Friedrich" title="Carl Friedrich Gauß" aria-label="Carl Friedrich Gauß"></a>
+                <div class="portrait" aria-hidden="true"></div>
                 <div class="lead">
                     <div class="headline" data-zh="数学家读音词典" data-en="Mathematicians’ names">数学家读音词典</div>
                     <p id="summary"></p>
@@ -37,13 +37,6 @@
                         <div class="search-list-no-results"><span data-string-id="search-no-results"></span></div>
                         <div id="search-list" role="listbox"></div>
                     </div>
-                </div>
-                <div class="examples">
-                    <span data-zh="试试" data-en="Try"></span>
-                    <a href="#Gauß,_Carl_Friedrich" data-zh="高斯" data-en="Gauss"></a>
-                    <a href="#Euler,_Leonhard" data-zh="欧拉" data-en="Euler"></a>
-                    <a href="#Riemann,_Bernhard" data-zh="黎曼" data-en="Riemann"></a>
-                    <a href="#Noether,_Emmy" data-zh="诺特" data-en="Noether"></a>
                 </div>
             </div>
         </div>
@@ -100,6 +93,6 @@
             </div>
         </div>
     </main>
-    <footer class="wrap"><a href="../">CHEN Yibo</a> · Mathpron · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · <a href="https://github.com/ybchen47/ybchen47.github.io/tree/main/mathpron">GitHub</a> · <a href="#About" data-zh="关于词典" data-en="About"></a></footer>
+    <footer class="wrap"><a href="../">CHEN Yibo</a> · <a href="#About" data-zh="来源与许可" data-en="Credits &amp; licenses"></a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" data-zh="词典文字 CC BY-SA 4.0" data-en="Dictionary text CC BY-SA 4.0"></a> · <a href="https://github.com/ybchen47/ybchen47.github.io/tree/main/mathpron">GitHub</a></footer>
 </body>
 </html>

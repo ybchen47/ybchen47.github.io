@@ -134,36 +134,3 @@
   rotate(azimuth);
   figure.hidden = false;
 })();
-
-// Fetch a sample only when the visitor requests it.
-(function () {
-  const samples = document.querySelector('.samples');
-  if (!samples || !window.Audio) return;
-  const status = document.querySelector('.sample-status');
-  let current;
-  function stop() {
-    if (!current) return;
-    current.audio.pause();
-    current.button.classList.remove('playing');
-    current = null;
-  }
-  samples.querySelectorAll('button[data-sample]').forEach(button => {
-    button.hidden = false;
-    button.addEventListener('click', () => {
-      const replay = current && current.button === button;
-      stop();
-      status.textContent = '';
-      if (replay) return;
-      const audio = new Audio(button.dataset.sample);
-      current = { audio, button };
-      button.classList.add('playing');
-      audio.onended = () => { if (current && current.audio === audio) stop(); };
-      audio.play().catch(() => {
-        if (!current || current.audio !== audio) return;
-        stop();
-        status.textContent = 'Audio unavailable. Select a name to see its pronunciation.';
-      });
-    });
-  });
-  window.addEventListener('pagehide', stop);
-})();
