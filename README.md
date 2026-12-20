@@ -6,6 +6,8 @@
 
 The academic homepage lives in `index.html`. Keep `cv.pdf` and `favicon.ico` at the root so existing URLs remain valid. The homepage scripts, shared styling and site icon live in `assets/`.
 
+[Mathpron](https://ybchen47.github.io/mathpron/) is a public pronunciation dictionary linked from the main navigation and Resources. Its standalone web assets live under `mathpron/`. The sample buttons use audio files from that directory. The original [Mathpron snapshot](https://github.com/ssunqf/mathpron.github.io/tree/7bc4e76a8a00a05b8d2dd45504292e4f198648a7) supplied the dictionary entries and recordings. The redesigned interface includes inline audio, keyboard navigation and a generated Gauss illustration. The dictionary content is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and the software is covered by the [MIT license](mathpron/LICENSE).
+
 All changes to Private Links and its contents belong in `private/`.
 
 | Path | Contents |
