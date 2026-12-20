@@ -1,0 +1,28 @@
+{
+  "name": "latiao-every-window",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "《致辣条：穿过世界的每一扇窗》—— 程序化手绘/水墨动画与 1080p 视频生成系统",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node tools/build.js",
+    "dev": "node tools/dev.js",
+    "lint:copy": "node tools/lint-copy.js",
+    "contact-sheet": "node tools/contact-sheet.js",
+    "render": "node tools/render.js",
+    "render:audio": "node tools/render-audio.js",
+    "stitch": "node tools/stitch.js"
+  },
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "ffmpeg-static": "5.2.0",
+    "ffprobe-static": "3.1.0",
+    "p5": "2.3.4",
+    "p5.brush": "3.0.0",
+    "puppeteer": "24.43.1"
+  },
+  "license": "MIT"
+}

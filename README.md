@@ -13,7 +13,7 @@ All changes to Private Links and its contents belong in `private/`.
 | `private/index.html` | Private Links and Private Files |
 | `private/private.css`, `private/private.js` | Layout and theme controls |
 | `private/calculator/` | Calculator page, styles, script and background image |
-| `private/latiao/` | Interactive film, styles and JavaScript bundle |
+| `private/latiao/` | Interactive film, full source files, assets and build tools |
 | `private/files/cuhk-math/` | Qualifying examination handbook and solutions |
 | `private/redirects/` | Jekyll pages for the original HTML addresses |
 
