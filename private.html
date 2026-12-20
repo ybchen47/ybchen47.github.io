@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Private Links — CHEN Yibo</title>
+
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%237A1C24'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-size='30' font-weight='600' fill='%23FCFBF9'%3EYC%3C/text%3E%3C/svg%3E"
+  />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="style.css" />
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="nav-brand" href="index.html">CHEN Yibo</a>
+      <nav class="nav-links" aria-label="Secondary Navigation">
+        <a href="index.html">&larr; Back to Homepage</a>
+      </nav>
+      <button
+        id="theme-toggle"
+        class="theme-toggle"
+        type="button"
+        aria-label="Toggle color theme"
+        title="Toggle light / dark mode"
+      >
+        <span class="icon-sun" aria-hidden="true">☀</span>
+        <span class="icon-moon" aria-hidden="true">☾</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container private-container">
+    <!-- Locked State -->
+    <section id="lock-view" class="lock-card" aria-label="Password Protected Area">
+      <div class="lock-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="11" width="16" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+      </div>
+      <h1>Private Links</h1>
+      <p class="lock-subtitle">
+        This page is protected with client-side AES-256-GCM encryption.
+        Enter the passphrase to decrypt and view.
+      </p>
+
+      <form id="unlock-form" class="unlock-form" autocomplete="off">
+        <label class="sr-only" for="passphrase-input">Passphrase</label>
+        <div class="input-row">
+          <input
+            id="passphrase-input"
+            type="password"
+            placeholder="Enter passphrase"
+            required
+            autofocus
+            autocomplete="current-password"
+          />
+          <button
+            id="toggle-visibility"
+            class="btn-ghost"
+            type="button"
+            aria-label="Show or hide passphrase"
+            title="Show / Hide"
+          >
+            Show
+          </button>
+        </div>
+        <button id="unlock-btn" class="btn-primary" type="submit">Unlock</button>
+        <p id="unlock-error" class="form-error" role="alert" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <!-- Unlocked State (hidden until decrypted) -->
+    <section id="unlocked-view" class="unlocked-view" hidden>
+      <div class="unlocked-header">
+        <div>
+          <h1>Private Links</h1>
+          <p id="unlocked-meta" class="unlocked-meta">Decrypted locally in browser memory.</p>
+        </div>
+        <div class="unlocked-actions">
+          <button id="edit-toggle-btn" class="btn-secondary" type="button">Edit &amp; Re-encrypt</button>
+          <button id="lock-btn" class="btn-ghost" type="button">Lock</button>
+        </div>
+      </div>
+
+      <hr class="hero-rule" />
+
+      <!-- Rendered Links Container -->
+      <div id="links-container" class="private-sections"></div>
+
+      <!-- Visual Editor & Re-encryptor Drawer -->
+      <div id="editor-panel" class="editor-panel" hidden>
+        <div class="editor-head">
+          <h2>Edit Links &amp; Generate New Encrypted Block</h2>
+          <p>
+            Modify categories or links below, optionally set a new passphrase, and click
+            <strong>Generate Encrypted Block</strong>. Then paste the generated
+            <code>ENCRYPTED_PAYLOAD</code> block into <code>private.html</code> on GitHub.
+          </p>
+        </div>
+
+        <div id="editor-categories" class="editor-categories"></div>
+
+        <div class="editor-toolbar">
+          <button id="add-category-btn" class="btn-secondary" type="button">+ Add Category</button>
+        </div>
+
+        <div class="reencrypt-box">
+          <div class="reencrypt-field">
+            <label for="new-passphrase">New Passphrase (leave blank to keep current)</label>
+            <input
+              id="new-passphrase"
+              type="password"
+              placeholder="Optional: enter a stronger passphrase"
+              autocomplete="new-password"
+            />
+          </div>
+          <button id="generate-payload-btn" class="btn-primary" type="button">
+            Generate Encrypted Block
+          </button>
+        </div>
+
+        <div id="payload-output-wrap" class="payload-output-wrap" hidden>
+          <div class="payload-output-head">
+            <span>Replace <code>ENCRYPTED_PAYLOAD</code> in <code>private.html</code> with:</span>
+            <button id="copy-payload-btn" class="btn-secondary" type="button">Copy Block</button>
+          </div>
+          <textarea id="payload-output" class="payload-output" readonly rows="10"></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>&copy; 2026 CHEN Yibo &middot; Department of Mathematics, CUHK</span>
+      <a href="index.html">Return to Public Homepage</a>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // ENCRYPTED_PAYLOAD — Replace this block after using "Edit & Re-encrypt"
+    // Algorithm: PBKDF2-HMAC-SHA256 (310,000 iterations) + AES-256-GCM
+    // =========================================================================
+    const ENCRYPTED_PAYLOAD = {
+      "v": 1,
+      "kdf": "PBKDF2-SHA256",
+      "iter": 310000,
+      "salt": "xwTNveOMcheV9YjsG9tZZQ==",
+      "iv": "LYsbaqZOg0ab4ip9",
+      "ct": "H1EPtks6Y2kZIBRvpiq+vc7xJq1nrrBMDIBHI3yqToWJxCNDcYgqYH+YCo1JqjjljK1OHijnYPcbrA6lE8lvmYEv0falseJj3erUc20JcINXzKzvu/Cc/iPbMHuwU0uvY3sS2mxTa8ZYDe1znoDf/P7kkp3DDOVUfd0W7Ic8nvg0vqfssRfVBUZFKKywUqTF7Jp2QeoIxrR21aPvWKUAr5439A4yiXaoUW2sr+n1qET4Y5jTBTVnz90DnGSW0gI7uYi3OTxX/A689Wk/LF94Un6CG/bDJMpgMIYbfqWpQpMPCn2VHz3revOFJwqXeNH8Mkd31/2lkbsy3YN2nfXZQoDPWHcPpI7LiDVB0esg9emLFDc+0yiKYCT0iKUtg+PMVJuhUMHnA3HrmmpgJq/XKZyZipPICAGIXXfuvF1L6vm8FX/2WtE9m1Rtqsb807ycZLNt8sDDWTcy9vQxgSK0JbSyol0UZvU/gWyuW0GXawv+Cygn6bdqXs3lyjplFfpyuWMmg6yUdGWcXgiBM273zesqQkUkzEPwKKlm59aLn3y0smBuu0ev1Qp2BJ6hr73WcjE6AakX3vp5IHJxf8Dd0Oo0HYg+pR6+CLtAA6xfMFUBbENJTc7/GJltizH5Z8hn1jnH0UmolTas68Kv+HPzApCoUyyaog62d3PaJt4XYyac99V02mri8S6R47cBOyzJMECHh+3O5AIEm/fIN5oFWvgeK/lBZRhC7U65vYoPnowUpuP/kMbed60qtHhmPvUXuQIBBw2yK0smBdx7zMPk7slCkuVsa9XctsLWfetEVShFvJs4Y7QITJIA/xynAQTOfkYp6k2cn8olNvAxFy02CPHLiS+5D7YRaOiQI7HFAg9s14/ZO12Wcv53tLQ/Ap3gf7eZSuf9yxEAygms4v9pPaxdOzxp3ABSMT9rWFZM56NkF04TQzFLw4lCv0rbV8ZZeYdi9MO5Z0ZDEoaPVKFwwURlEGhabmvFmNHrai8aeRSIMvWu/I6TZP86hk2/X3uuKWWH6V8nZT9Yt1oaJR34wbmnCgmmsEmivDnqS92aPTzu1RpjlNF0dxqKsv7JXGnpS8jWMAbbelVfdhz5LT8JLOZaFE6tFHkRQCHGLnzBxeADfdTdt4HRBdv0sOTzOi1p/RAlLTTnSrSmUm9veMbvuWO6KqwE2reRIvbAL4j4bed0ODGMyn8waSfPwkleZjvXsps="
+    };
+    // =========================================================================
+
+    (function () {
+      var themeBtn = document.getElementById('theme-toggle');
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          var next = isDark ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('theme', next); } catch (e) {}
+        });
+      }
+
+      var lockView = document.getElementById('lock-view');
+      var unlockedView = document.getElementById('unlocked-view');
+      var unlockForm = document.getElementById('unlock-form');
+      var passInput = document.getElementById('passphrase-input');
+      var toggleVisBtn = document.getElementById('toggle-visibility');
+      var unlockBtn = document.getElementById('unlock-btn');
+      var errorEl = document.getElementById('unlock-error');
+      var linksContainer = document.getElementById('links-container');
+      var unlockedMeta = document.getElementById('unlocked-meta');
+      var lockBtn = document.getElementById('lock-btn');
+      var editToggleBtn = document.getElementById('edit-toggle-btn');
+      var editorPanel = document.getElementById('editor-panel');
+      var editorCategories = document.getElementById('editor-categories');
+      var addCategoryBtn = document.getElementById('add-category-btn');
+      var newPassInput = document.getElementById('new-passphrase');
+      var generateBtn = document.getElementById('generate-payload-btn');
+      var payloadWrap = document.getElementById('payload-output-wrap');
+      var payloadOutput = document.getElementById('payload-output');
+      var copyPayloadBtn = document.getElementById('copy-payload-btn');
+
+      var currentData = null;
+      var activePassphrase = null;
+
+      function fromBase64(b64) {
+        var bin = atob(b64);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      function toBase64(bytes) {
+        var bin = '';
+        for (var i = 0; i < bytes.length; i++) {
+          bin += String.fromCharCode(bytes[i]);
+        }
+        return btoa(bin);
+      }
+
+      async function deriveAesKey(passphrase, saltBytes, iterations, usages) {
+        var enc = new TextEncoder();
+        var keyMaterial = await crypto.subtle.importKey(
+          'raw',
+          enc.encode(passphrase),
+          'PBKDF2',
+          false,
+          ['deriveKey']
+        );
+        return crypto.subtle.deriveKey(
+          {
+            name: 'PBKDF2',
+            salt: saltBytes,
+            iterations: iterations,
+            hash: 'SHA-256'
+          },
+          keyMaterial,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          usages
+        );
+      }
+
+      async function decryptPayload(passphrase, payload) {
+        var salt = fromBase64(payload.salt);
+        var iv = fromBase64(payload.iv);
+        var ct = fromBase64(payload.ct);
+        var key = await deriveAesKey(passphrase, salt, payload.iter || 310000, ['decrypt']);
+        var decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ct);
+        return JSON.parse(new TextDecoder().decode(decrypted));
+      }
+
+      async function encryptData(passphrase, dataObj) {
+        var iterations = 310000;
+        var salt = crypto.getRandomValues(new Uint8Array(16));
+        var iv = crypto.getRandomValues(new Uint8Array(12));
+        var key = await deriveAesKey(passphrase, salt, iterations, ['encrypt']);
+        var plaintext = new TextEncoder().encode(JSON.stringify(dataObj));
+        var ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, plaintext));
+        return {
+          v: 1,
+          kdf: 'PBKDF2-SHA256',
+          iter: iterations,
+          salt: toBase64(salt),
+          iv: toBase64(iv),
+          ct: toBase64(ct)
+        };
+      }
+
+      function safeHref(url) {
+        try {
+          var parsed = new URL(url);
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:') {
+            return parsed.href;
+          }
+        } catch (e) {}
+        return null;
+      }
+
+      function displayHost(url) {
+        try {
+          return new URL(url).hostname.replace(/^www\./, '');
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function renderLinks(data) {
+        linksContainer.textContent = '';
+        var updatedText = data.updated ? ' · Updated ' + data.updated : '';
+        unlockedMeta.textContent = 'Decrypted locally in browser memory' + updatedText;
+
+        var categories = Array.isArray(data.categories) ? data.categories : [];
+        if (!categories.length) {
+          var empty = document.createElement('p');
+          empty.className = 'entry-desc';
+          empty.textContent = 'No links yet. Click "Edit & Re-encrypt" to add your private links.';
+          linksContainer.appendChild(empty);
+          return;
+        }
+
+        categories.forEach(function (cat) {
+          var sec = document.createElement('section');
+          sec.className = 'section private-category';
+
+          var h2 = document.createElement('h2');
+          h2.textContent = cat.name || 'Untitled Category';
+          sec.appendChild(h2);
+
+          var grid = document.createElement('div');
+          grid.className = 'private-grid';
+
+          var items = Array.isArray(cat.items) ? cat.items : [];
+          items.forEach(function (item) {
+            var href = safeHref(item.url || '');
+            var card = document.createElement(href ? 'a' : 'div');
+            card.className = 'private-link-card';
+            if (href) {
+              card.href = href;
+              card.target = '_blank';
+              card.rel = 'noopener noreferrer';
+            }
+
+            var top = document.createElement('div');
+            top.className = 'private-link-top';
+
+            var title = document.createElement('span');
+            title.className = 'private-link-title';
+            title.textContent = item.title || item.url || 'Untitled Link';
+            top.appendChild(title);
+
+            var host = displayHost(item.url || '');
+            if (host) {
+              var badge = document.createElement('span');
+              badge.className = 'private-link-host';
+              badge.textContent = host;
+              top.appendChild(badge);
+            }
+            card.appendChild(top);
+
+            if (item.note) {
+              var note = document.createElement('p');
+              note.className = 'private-link-note';
+              note.textContent = item.note;
+              card.appendChild(note);
+            }
+
+            grid.appendChild(card);
+          });
+
+          sec.appendChild(grid);
+          linksContainer.appendChild(sec);
+        });
+      }
+
+      function renderEditor() {
+        editorCategories.textContent = '';
+        if (!currentData || !Array.isArray(currentData.categories)) return;
+
+        currentData.categories.forEach(function (cat, catIdx) {
+          var catBox = document.createElement('div');
+          catBox.className = 'editor-cat-box';
+
+          var catHeader = document.createElement('div');
+          catHeader.className = 'editor-cat-header';
+
+          var catNameInput = document.createElement('input');
+          catNameInput.type = 'text';
+          catNameInput.className = 'editor-input editor-cat-name';
+          catNameInput.value = cat.name || '';
+          catNameInput.placeholder = 'Category name';
+          catNameInput.addEventListener('input', function () {
+            cat.name = catNameInput.value;
+            renderLinks(currentData);
+          });
+
+          var delCatBtn = document.createElement('button');
+          delCatBtn.type = 'button';
+          delCatBtn.className = 'btn-ghost btn-danger-text';
+          delCatBtn.textContent = 'Remove Category';
+          delCatBtn.addEventListener('click', function () {
+            currentData.categories.splice(catIdx, 1);
+            renderLinks(currentData);
+            renderEditor();
+          });
+
+          catHeader.appendChild(catNameInput);
+          catHeader.appendChild(delCatBtn);
+          catBox.appendChild(catHeader);
+
+          var itemsWrap = document.createElement('div');
+          itemsWrap.className = 'editor-items';
+
+          (cat.items || []).forEach(function (item, itemIdx) {
+            var row = document.createElement('div');
+            row.className = 'editor-item-row';
+
+            var titleIn = document.createElement('input');
+            titleIn.type = 'text';
+            titleIn.className = 'editor-input';
+            titleIn.value = item.title || '';
+            titleIn.placeholder = 'Link title';
+            titleIn.addEventListener('input', function () {
+              item.title = titleIn.value;
+              renderLinks(currentData);
+            });
+
+            var urlIn = document.createElement('input');
+            urlIn.type = 'url';
+            urlIn.className = 'editor-input';
+            urlIn.value = item.url || '';
+            urlIn.placeholder = 'https://...';
+            urlIn.addEventListener('input', function () {
+              item.url = urlIn.value;
+              renderLinks(currentData);
+            });
+
+            var noteIn = document.createElement('input');
+            noteIn.type = 'text';
+            noteIn.className = 'editor-input';
+            noteIn.value = item.note || '';
+            noteIn.placeholder = 'Optional note';
+            noteIn.addEventListener('input', function () {
+              item.note = noteIn.value;
+              renderLinks(currentData);
+            });
+
+            var delItemBtn = document.createElement('button');
+            delItemBtn.type = 'button';
+            delItemBtn.className = 'btn-ghost btn-danger-text';
+            delItemBtn.textContent = 'Delete';
+            delItemBtn.addEventListener('click', function () {
+              cat.items.splice(itemIdx, 1);
+              renderLinks(currentData);
+              renderEditor();
+            });
+
+            row.appendChild(titleIn);
+            row.appendChild(urlIn);
+            row.appendChild(noteIn);
+            row.appendChild(delItemBtn);
+            itemsWrap.appendChild(row);
+          });
+
+          catBox.appendChild(itemsWrap);
+
+          var addLinkBtn = document.createElement('button');
+          addLinkBtn.type = 'button';
+          addLinkBtn.className = 'btn-ghost';
+          addLinkBtn.textContent = '+ Add Link';
+          addLinkBtn.addEventListener('click', function () {
+            cat.items = cat.items || [];
+            cat.items.push({ title: '', url: 'https://', note: '' });
+            renderLinks(currentData);
+            renderEditor();
+          });
+          catBox.appendChild(addLinkBtn);
+
+          editorCategories.appendChild(catBox);
+        });
+      }
+
+      if (toggleVisBtn) {
+        toggleVisBtn.addEventListener('click', function () {
+          var hidden = passInput.type === 'password';
+          passInput.type = hidden ? 'text' : 'password';
+          toggleVisBtn.textContent = hidden ? 'Hide' : 'Show';
+        });
+      }
+
+      unlockForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        errorEl.textContent = '';
+
+        if (!window.crypto || !window.crypto.subtle) {
+          errorEl.textContent = 'Web Crypto API requires HTTPS (or localhost).';
+          return;
+        }
+
+        var pwd = passInput.value;
+        if (!pwd) return;
+
+        unlockBtn.disabled = true;
+        unlockBtn.textContent = 'Decrypting...';
+
+        try {
+          var data = await decryptPayload(pwd, ENCRYPTED_PAYLOAD);
+          currentData = data;
+          activePassphrase = pwd;
+          passInput.value = '';
+          renderLinks(currentData);
+          lockView.hidden = true;
+          unlockedView.hidden = false;
+        } catch (err) {
+          errorEl.textContent = 'Incorrect passphrase. Please try again.';
+          passInput.select();
+        } finally {
+          unlockBtn.disabled = false;
+          unlockBtn.textContent = 'Unlock';
+        }
+      });
+
+      lockBtn.addEventListener('click', function () {
+        currentData = null;
+        activePassphrase = null;
+        linksContainer.textContent = '';
+        editorCategories.textContent = '';
+        payloadOutput.value = '';
+        payloadWrap.hidden = true;
+        editorPanel.hidden = true;
+        editToggleBtn.textContent = 'Edit & Re-encrypt';
+        newPassInput.value = '';
+        unlockedView.hidden = true;
+        lockView.hidden = false;
+        passInput.value = '';
+        passInput.type = 'password';
+        toggleVisBtn.textContent = 'Show';
+        errorEl.textContent = '';
+        passInput.focus();
+      });
+
+      editToggleBtn.addEventListener('click', function () {
+        var opening = editorPanel.hidden;
+        editorPanel.hidden = !opening;
+        editToggleBtn.textContent = opening ? 'Close Editor' : 'Edit & Re-encrypt';
+        if (opening) {
+          renderEditor();
+          editorPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+
+      addCategoryBtn.addEventListener('click', function () {
+        if (!currentData) return;
+        currentData.categories = currentData.categories || [];
+        currentData.categories.push({
+          name: 'New Category',
+          items: [{ title: '', url: 'https://', note: '' }]
+        });
+        renderLinks(currentData);
+        renderEditor();
+      });
+
+      generateBtn.addEventListener('click', async function () {
+        if (!currentData) return;
+        var pwd = newPassInput.value.trim() || activePassphrase;
+        if (!pwd) return;
+
+        generateBtn.disabled = true;
+        generateBtn.textContent = 'Encrypting...';
+        try {
+          var today = new Date().toISOString().slice(0, 10);
+          currentData.updated = today;
+          renderLinks(currentData);
+          var newPayload = await encryptData(pwd, currentData);
+          payloadOutput.value = 'const ENCRYPTED_PAYLOAD = ' + JSON.stringify(newPayload, null, 2) + ';';
+          payloadWrap.hidden = false;
+          if (newPassInput.value.trim()) {
+            activePassphrase = newPassInput.value.trim();
+          }
+        } finally {
+          generateBtn.disabled = false;
+          generateBtn.textContent = 'Generate Encrypted Block';
+        }
+      });
+
+      copyPayloadBtn.addEventListener('click', function () {
+        if (!navigator.clipboard || !payloadOutput.value) return;
+        navigator.clipboard.writeText(payloadOutput.value).then(function () {
+          var orig = copyPayloadBtn.textContent;
+          copyPayloadBtn.textContent = 'Copied!';
+          setTimeout(function () {
+            copyPayloadBtn.textContent = orig;
+          }, 1800);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -6,11 +6,13 @@ Academic homepage of CHEN Yibo, Ph.D. Student in the Department of Mathematics, 
 
 ## Files
 
-- `index.html` — Main webpage content (supports LaTeX math via MathJax 3)
-- `style.css` — Styling (responsive academic layout, light/dark theme, print styles)
+- `index.html` — Main public academic homepage (supports LaTeX math via MathJax 3)
+- `private.html` — Password-protected Private Links page (client-side PBKDF2-SHA256 + AES-256-GCM encryption)
+- `style.css` — Shared stylesheet (responsive academic layout, light/dark theme, print styles)
 
 ## Quick Maintenance Guide
 
-- **Edit content directly on GitHub:** Open `index.html`, click the pencil icon (**Edit this file**), and commit to `main`. GitHub Pages redeploys automatically in ~1 minute.
+- **Edit public homepage:** Open `index.html` on GitHub, click **Edit this file**, and commit to `main`. GitHub Pages redeploys automatically in ~1 minute.
+- **Edit Private Links or change passphrase:** Visit `https://ybchen47.github.io/private.html`, unlock with your passphrase, click **Edit & Re-encrypt**, make your edits (and optionally enter a new passphrase), click **Generate Encrypted Block**, and paste the new `ENCRYPTED_PAYLOAD` block into `private.html`.
 - **Add CV PDF:** Upload `cv.pdf` to the root of this repository and uncomment the `CV (PDF)` link inside `index.html`.
 - **Add Preprints / Publications:** Add a new `<section id="publications" class="section">` block in `index.html` (inline `$...$` and display `$$...$$` LaTeX expressions render automatically via MathJax).
