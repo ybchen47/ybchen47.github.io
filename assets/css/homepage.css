@@ -69,14 +69,16 @@ h1 span {font:500 .38em "Noto Serif TC","Songti TC",serif;color:var(--wine);lett
 .email button:hover {color:var(--wine)}
 .email svg {width:16px}
 [role=status] {position:absolute;top:100%;right:0;font-size:12px;color:var(--wine)}
-figure {position:relative;text-align:center;color:var(--wine)}
-figure:before {position:absolute;content:"";inset:0;background:radial-gradient(var(--muted) .8px,transparent 1px) center / 16px 16px;opacity:.24;mask-image:radial-gradient(ellipse,#000 30%,transparent 72%)}
-#quadric {width:100%;fill:none;stroke:currentColor;stroke-linejoin:round}
-.axis,.waist {stroke:var(--ink);stroke-dasharray:5 5;opacity:.48}
-.near {stroke-width:1.15;opacity:.85}
-.far {stroke-width:.9;opacity:.31}
-.rim {stroke-width:1.6}
-figcaption {font:20px var(--serif);letter-spacing:.045em;color:var(--muted);margin-top:4px}
+.poisson {--gold:#bc781f;position:relative;text-align:center;color:var(--wine)}
+[data-theme=dark] .poisson {--gold:#eeb969}
+.poisson > svg {touch-action:pan-y pinch-zoom;cursor:grab;user-select:none;width:100%;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.poisson > svg:active {cursor:grabbing}
+.poisson #surface {fill:currentColor;fill-opacity:.032;stroke-width:1.25}
+.poisson #net {stroke-width:.82;opacity:.49}
+.poisson .gold {color:var(--gold);stroke:currentColor}
+.poisson .hidden-curves {stroke-width:1.8;stroke-dasharray:4 5;opacity:.53}
+.poisson .zero-set {stroke-width:3.4}
+figcaption {min-height:1.5em;font:18px var(--serif);color:var(--muted);margin-top:10px}
 
 /* Academic record */
 main {counter-reset:chapter}

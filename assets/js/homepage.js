@@ -43,40 +43,94 @@
   window.addEventListener('scroll', markSection, { passive: true });
   window.addEventListener('resize', markSection);
 
-  // Orthographic projection of the two rulings through each point on the waist.
-  const mesh = document.querySelector('#rulings');
-  function draw(path, style) {
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    line.setAttribute('d', path);
-    line.setAttribute('class', style);
-    mesh.appendChild(line);
+  // A log-symplectic structure on T². Its zero set consists of two
+  // disjoint (2,3) curves: u = 2t, v = 3t or 3t + π/2.
+  const figure = document.querySelector('.poisson');
+  if (!figure) return;
+  const {sin, cos, atan2, PI} = Math;
+  const turn = 2 * PI, R = 135, r = 55;
+  const tilt = 0.68, eye = Math.sqrt(1 - tilt * tilt);
+
+  // Orthographic projection. With tilt² > r/R the two silhouette
+  // curves do not fold, so the normal determines front/back visibility.
+  function sample(u, v) {
+    const radius = R + r * cos(v);
+    const x = radius * cos(u), y = -radius * sin(u) * tilt - r * sin(v) * eye;
+    return {
+      xy: x.toFixed(2) + ',' + y.toFixed(2),
+      facing: tilt * sin(v) - eye * sin(u) * cos(v)
+    };
   }
-  const scale = 63, limit = 1.82, slope = 0.35;
-  const front = Math.sqrt(1 - slope * slope);
-  function project(x, y, z) {
-    return (scale * x).toFixed(2) + ',' + (scale * (slope * y - front * z)).toFixed(2);
-  }
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 52; i++) {
-      const angle = i * 2 * Math.PI / 52;
-      const c = Math.cos(angle), s = Math.sin(angle);
-      const point = z => project(c - side*z*s, s + side*z*c, z);
-      const depth = z => front * (s + side*z*c) - slope*z;
-      const cuts = [-limit, limit];
-      if (depth(-limit) * depth(limit) < 0) cuts.splice(1, 0, -front*s / (side*front*c - slope));
-      for (let j = 1; j < cuts.length; j++) {
-        const a = cuts[j-1], b = cuts[j];
-        draw('M' + point(a) + 'L' + point(b), depth((a+b)/2) > 0 ? 'near' : 'far');
+
+  function trace(steps, curve) {
+    const parts = ['', ''];
+    let last;
+    for (let i = 0; i <= steps; i++) {
+      const p = curve(turn * i / steps);
+      const side = p.facing >= 0 ? 1 : 0;
+      if (!last) parts[side] += 'M' + p.xy;
+      else {
+        if (side !== last.side) {
+          const fraction = last.facing / (last.facing - p.facing);
+          const edge = curve(turn * (i - 1 + fraction) / steps).xy;
+          parts[last.side] += 'L' + edge;
+          parts[side] += 'M' + edge;
+        }
+        parts[side] += 'L' + p.xy;
       }
+      last = {side, facing:p.facing};
+    }
+    return parts;
+  }
+
+  const path = (id, d) => figure.querySelector('#' + id).setAttribute('d', d);
+  let outline = '', grid = '';
+  for (const offset of [0, PI]) {
+    for (let i = 0; i < 360; i++) {
+      const u = i * turn / 360;
+      const v = atan2(eye * sin(u), tilt) + offset;
+      outline += (i ? 'L' : 'M') + sample(u,v).xy;
+    }
+    outline += 'Z';
+  }
+  for (let i = 0; i < 84; i++) grid += trace(90, v => sample(turn * i / 84, v))[1];
+  for (let i = 0; i < 32; i++) grid += trace(180, u => sample(u, turn * i / 32))[1];
+  path('surface', outline);
+  path('net', grid);
+
+  // Rotate the viewing azimuth. The unmarked torus is rotationally symmetric.
+  const diagram = figure.querySelector('svg');
+  let azimuth = 75;
+  function rotate(degrees) {
+    azimuth = degrees;
+    diagram.setAttribute('aria-valuenow', Math.round(azimuth));
+    diagram.setAttribute('aria-valuetext', Math.round(azimuth) + ' degrees');
+    const angle = degrees * PI / 180;
+    for (const [i, offset] of [0, PI/2].entries()) {
+      const [back, front] = trace(500, t => sample(2*t + angle, 3*t + offset));
+      path('back-' + i, back);
+      path('front-' + i, front);
     }
   }
-  for (const z of [-limit, 0, limit]) {
-    let d = '';
-    for (let i = 0; i <= 144; i++) {
-      const a = i * Math.PI / 72, r = Math.hypot(1, z);
-      d += (i ? 'L' : 'M') + project(r*Math.cos(a), r*Math.sin(a), z);
-    }
-    draw(d, z ? 'rim' : 'waist');
-  }
-  document.querySelector('figure').hidden = false;
+  let drag;
+  diagram.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    diagram.setPointerCapture(event.pointerId);
+    drag = {id:event.pointerId, x:event.clientX, start:azimuth};
+  });
+  diagram.addEventListener('pointermove', event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const delta = (event.clientX - drag.x) * 180 / diagram.getBoundingClientRect().width;
+    rotate(((drag.start + delta) % 360 + 360) % 360);
+  });
+  diagram.addEventListener('lostpointercapture', () => { drag = null; });
+  diagram.addEventListener('keydown', event => {
+    const next = {ArrowRight:azimuth+5, ArrowUp:azimuth+5, ArrowLeft:azimuth-5,
+                  ArrowDown:azimuth-5, Home:0, End:360}[event.key];
+    if (typeof next !== 'number') return;
+    event.preventDefault();
+    rotate(Math.min(360, Math.max(0, next)));
+  });
+  rotate(azimuth);
+  figure.hidden = false;
 })();

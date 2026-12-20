@@ -21,7 +21,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="assets/css/homepage.css?v=2" />
+  <link rel="stylesheet" href="assets/css/homepage.css?v=3" />
 
   <!-- MathJax 3 for LaTeX mathematical expressions -->
   <script>
@@ -109,14 +109,25 @@
           </div>
         </div>
       </div>
-      <figure hidden>
-        <svg id="quadric" viewBox="-210 -176 420 352" aria-label="A one-sheeted hyperboloid with its two families of straight lines" role="img">
-          <g transform="rotate(25)">
-            <path class="axis" d="M-191 0H191 M0 -184V184 M-164 51 164 -51"/>
-            <g id="rulings" />
+      <figure class="poisson" hidden>
+        <svg viewBox="-210 -176 420 352" tabindex="0" role="slider" aria-label="Rotate the log-symplectic torus"
+             aria-valuemin="0" aria-valuemax="360" aria-valuenow="75" aria-describedby="torus-description">
+          <title>Log-symplectic torus · Drag or use the arrow keys to rotate</title>
+          <desc id="torus-description">Drag horizontally or use the arrow keys. The two highlighted trefoil knots are the zero set of the Poisson tensor. Each winds twice around the torus and three times around its tube. Dashed segments lie on the far side.</desc>
+          <g transform="rotate(-29)">
+            <path id="surface" fill-rule="evenodd"/>
+            <g class="hidden-curves">
+              <path id="back-0"/>
+              <path id="back-1" class="gold"/>
+            </g>
+            <path id="net"/>
+            <g class="zero-set">
+              <path id="front-0"/>
+              <path id="front-1" class="gold"/>
+            </g>
           </g>
         </svg>
-        <figcaption><i>x</i>² + <i>y</i>² − <i>z</i>² = 1</figcaption>
+        <figcaption>\(\pi = \sin(3u-2v)\,\partial_u \wedge \partial_v\)</figcaption>
       </figure>
     </section>
 
@@ -318,6 +329,6 @@
     </div>
   </footer>
 
-  <script src="assets/js/homepage.js"></script>
+  <script src="assets/js/homepage.js?v=3"></script>
 </body>
 </html>
