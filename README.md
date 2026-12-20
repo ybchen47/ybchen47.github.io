@@ -1,20 +1,28 @@
-# CHEN Yibo (陳 毅博) — Academic Homepage
+# CHEN Yibo (陳毅博)
 
-Live site: **https://ybchen47.github.io/**
+[Academic homepage](https://ybchen47.github.io/) · [Curriculum vitae](https://ybchen47.github.io/cv.pdf)
 
-Academic homepage of CHEN Yibo, Ph.D. Student in the Department of Mathematics, The Chinese University of Hong Kong (CUHK).
+## Repository layout
 
-## Files
+The HTML entry points, CV and browser icon stay at the root to preserve existing URLs.
 
-- `index.html` — Main public academic homepage (supports LaTeX math via MathJax 3)
-- `private.html` — Password-protected Private Links page (client-side PBKDF2-SHA256 + AES-256-GCM encryption)
-- `calculator.html` — Standalone calculator page linked from Private Links
-- `latiao.html` & `latiao.bundle.js` — Standalone interactive film page linked from Private Links
-- `style.css` — Shared stylesheet (responsive academic layout, light/dark theme, print styles)
+| Path | Contents |
+| --- | --- |
+| `index.html` | Academic profile, research, education, theses, teaching and skills |
+| `private.html` | Private Links and Private Files |
+| `calculator.html`, `latiao.html` | Calculator and interactive film |
+| `assets/css/` | Shared homepage styles, page-specific styles and the unused original stylesheet in `legacy.css` |
+| `assets/js/` | Page scripts and the film bundle |
+| `assets/images/` | Site icon and calculator artwork |
+| `files/cuhk-math/` | Chinese qualifying examination handbook and English handbook with solutions |
 
-## Quick Maintenance Guide
+## File access
 
-- **Edit public homepage:** Open `index.html` on GitHub, click **Edit this file**, and commit to `main`. GitHub Pages redeploys automatically in ~1 minute.
-- **Edit Private Links or change passphrase:** Visit `https://ybchen47.github.io/private.html`, unlock with your passphrase, click **Edit & Re-encrypt**, make your edits (and optionally enter a new passphrase), click **Generate Encrypted Block**, and paste the new `ENCRYPTED_PAYLOAD` block into `private.html`.
-- **Add CV PDF:** Upload `cv.pdf` to the root of this repository and uncomment the `CV (PDF)` link inside `index.html`.
-- **Add Preprints / Publications:** Add a new `<section id="publications" class="section">` block in `index.html` (inline `$...$` and display `$$...$$` LaTeX expressions render automatically via MathJax).
+This repository and all files served by GitHub Pages are public. The Private Links page requests that search engines skip it. Anyone with a link can view the page and download its files. Keep confidential documents out of this repository.
+
+## Maintenance
+
+- Add a PDF under `files/` in a subject folder. In `private.html`, update both the preview and download links in the `#private-files` section, along with the language, page count and size.
+- Replace `cv.pdf` in place to keep existing links working.
+- Preview locally with `python3 -m http.server 8000 --bind 127.0.0.1` and open [localhost](http://127.0.0.1:8000/).
+- GitHub Pages publishes the root of `main` after each push.
