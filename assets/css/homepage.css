@@ -106,8 +106,7 @@ h2:before {display:flex;align-items:center;gap:12px;content:counter(chapter,deci
 .site-footer {border-top:1px solid var(--rule);font:13px/1.6 var(--sans);color:var(--muted)}
 .footer-inner {justify-content:space-between;padding:26px 0;gap:16px;flex-wrap:wrap}
 .footer-right {gap:16px}
-.footer-private {color:inherit;padding:5px}
-.footer-private svg {width:16px}
+.footer-private,.footer-private:hover {color:inherit;text-decoration:none}
 
 @media(max-width:980px) {
   .section {grid-template-columns:26% 1fr}
@@ -154,7 +153,7 @@ h2:before {display:flex;align-items:center;gap:12px;content:counter(chapter,deci
   :root,[data-theme=dark] {--paper:white;--ink:black;--muted:#333;--wine:#222;--rule:#bbb}
   body,.bio p,.fields,.entry-sub,.entry-header strong,#theses .entry-sub,#teaching .entry-sub {font-size:12pt}
   .container {width:100%}
-  .site-nav,.footer-private,.email button,.cv,figure {display:none}
+  .site-nav,.email button,.cv,figure {display:none}
   .section,.hero {display:block;padding:12pt 0}
   h1 {font-size:32pt;margin:4pt 0}
   h2 {font-size:17pt;margin-bottom:8pt;break-after:avoid}
