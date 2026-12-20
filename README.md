@@ -2,27 +2,27 @@
 
 [Academic homepage](https://ybchen47.github.io/) · [Curriculum vitae](https://ybchen47.github.io/cv.pdf)
 
-## Repository layout
+## Layout
 
-The HTML entry points, CV and browser icon stay at the root to preserve existing URLs.
+The academic homepage lives in `index.html`. Keep `cv.pdf` and `favicon.ico` at the root so existing URLs remain valid. The homepage scripts, shared styling and site icon live in `assets/`.
+
+All changes to Private Links and its contents belong in `private/`.
 
 | Path | Contents |
 | --- | --- |
-| `index.html` | Academic profile, research, education, theses, teaching and skills |
-| `private.html` | Private Links and Private Files |
-| `calculator.html`, `latiao.html` | Calculator and interactive film |
-| `assets/css/` | Shared homepage styles, page-specific styles and the unused original stylesheet in `legacy.css` |
-| `assets/js/` | Page scripts and the film bundle |
-| `assets/images/` | Site icon and calculator artwork |
-| `files/cuhk-math/` | Chinese qualifying examination handbook and English handbook with solutions |
+| `private/index.html` | Private Links and Private Files |
+| `private/private.css`, `private/private.js` | Layout and theme controls |
+| `private/calculator/` | Calculator page, styles, script and background image |
+| `private/latiao/` | Interactive film, styles and JavaScript bundle |
+| `private/files/cuhk-math/` | Qualifying examination handbook and solutions |
+| `private/redirects/` | Jekyll pages for the original HTML addresses |
 
-## File access
+## Downloads
 
-This repository and all files served by GitHub Pages are public. The Private Links page requests that search engines skip it. Anyone with a link can view the page and download its files. Keep confidential documents out of this repository.
+The entire site is public, including the contents of `private/`. Only publish material intended for public download.
 
-## Maintenance
+Add new PDFs to a subject folder in `private/files/`. Edit the preview and download links, language, page count and size in `private/index.html`. The two PDFs in the top-level `files/cuhk-math/` preserve previously shared direct links to the original editions. Keep those snapshots unchanged.
 
-- Add a PDF under `files/` in a subject folder. In `private.html`, update both the preview and download links in the `#private-files` section, along with the language, page count and size.
-- Replace `cv.pdf` in place to keep existing links working.
-- Preview locally with `python3 -m http.server 8000 --bind 127.0.0.1` and open [localhost](http://127.0.0.1:8000/).
-- GitHub Pages publishes the root of `main` after each push.
+## Preview and publish
+
+Run `python3 -m http.server 8000 --bind 127.0.0.1` at the repository root. Open the [homepage](http://127.0.0.1:8000/) or [Private Links](http://127.0.0.1:8000/private/). GitHub Pages builds the site from `main`. The old HTML addresses are generated from Jekyll permalinks during that build.

@@ -95,7 +95,7 @@ select{display:block;appearance:none;-webkit-appearance:none;background:white ur
 .extended .report{position:sticky;top:18px}
 .hero{padding:0;overflow:hidden}
 .landscape{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;isolation:isolate;position:relative;min-height:194px;padding:23px 30px 26px;color:#113f35;background:#e4f4df}
-.landscape:before{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(90deg,#edf9f0cf,#edf9f094 27%,transparent 65%),url(../images/calculator.jpg);background-size:cover;background-position:68% 47%}
+.landscape:before{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(90deg,#edf9f0cf,#edf9f094 27%,transparent 65%),url(calculator.jpg);background-size:cover;background-position:68% 47%}
 .heroLabel{gap:7px;font-weight:550;font-size:15px;line-height:28px}
 .heroLabel button{color:#2f675c;width:32px;height:32px;border-radius:7px}
 .heroLabel button:hover{color:var(--deep);background:#ffffff90}
