@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHEN Yibo (陳 毅博) — Department of Mathematics, CUHK</title>
+  <meta
+    name="description"
+    content="Academic homepage of CHEN Yibo (陳 毅博), Ph.D. Student in Mathematics at The Chinese University of Hong Kong (CUHK). Research interests: Algebraic Geometry, Poisson and Symplectic Geometry, Deformation Theory, Arithmetic Geometry."
+  />
+
+  <!-- Minimal serif SVG favicon -->
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%237A1C24'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-size='30' font-weight='600' fill='%23FCFBF9'%3EYC%3C/text%3E%3C/svg%3E"
+  />
+
+  <!-- Classic serif & clean UI sans fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Inter:wght@400;500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- MathJax 3 for LaTeX mathematical expressions -->
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']]
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+  </script>
+  <script
+    id="MathJax-script"
+    async
+    src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"
+  ></script>
+
+  <!-- Prevent theme flash on load -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <!-- Sticky Top Navigation -->
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="nav-brand" href="#top">CHEN Yibo</a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#research">Research</a>
+        <a href="#education">Education</a>
+        <a href="#theses">Theses</a>
+        <a href="#teaching">Teaching</a>
+        <a href="#seminars">Seminars</a>
+        <a href="#conferences">Conferences</a>
+      </nav>
+      <button
+        id="theme-toggle"
+        class="theme-toggle"
+        type="button"
+        aria-label="Toggle color theme"
+        title="Toggle light / dark mode"
+      >
+        <span class="icon-sun" aria-hidden="true">☀</span>
+        <span class="icon-moon" aria-hidden="true">☾</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <!-- Hero / Header -->
+    <section class="hero" aria-label="Introduction">
+      <div class="hero-top">
+        <div class="hero-identity">
+          <h1>
+            <span class="name-en">CHEN Yibo</span>
+            <span class="name-zh" lang="zh-Hant">陳 毅博</span>
+          </h1>
+          <p class="subtitle">Ph.D. Student in Mathematics</p>
+        </div>
+
+        <div class="hero-affiliation">
+          <p class="affil-dept">
+            <a href="https://www.math.cuhk.edu.hk/" target="_blank" rel="noopener noreferrer">
+              Department of Mathematics
+            </a>
+          </p>
+          <p class="affil-uni">The Chinese University of Hong Kong</p>
+          <p class="affil-loc">Sha Tin, N.T., Hong Kong SAR, China</p>
+        </div>
+      </div>
+
+      <hr class="hero-rule" />
+
+      <div class="hero-bio">
+        <p>
+          I am a Ph.D. student in the Department of Mathematics at
+          <strong>The Chinese University of Hong Kong (CUHK)</strong>, advised by
+          <span class="advisor">Prof. Mykola Matviichuk</span>.
+          Previously, I was a Research Student in the Department of Mathematics at
+          <strong>Kyoto University</strong> (advised by <span class="advisor">Prof. Ito Tetsushi</span>),
+          completed my Master of Mathematical Sciences at <strong>Nagoya University</strong>
+          (advised by <span class="advisor">Prof. Tanimoto Sho</span>), and received my B.S. in
+          Mathematics &amp; Applied Mathematics (with a Minor in Japanese) from
+          <strong>Tongji University</strong>.
+        </p>
+
+        <div class="contact-bar">
+          <a class="contact-chip" href="mailto:1155279021@link.cuhk.edu.hk">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm0 2 8 5 8-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>1155279021@link.cuhk.edu.hk</span>
+          </a>
+          <button
+            id="copy-email"
+            class="contact-chip contact-chip-btn"
+            type="button"
+            data-email="1155279021@link.cuhk.edu.hk"
+            title="Copy email address"
+          >
+            Copy Email
+          </button>
+          <a
+            class="contact-chip"
+            href="https://github.com/ybchen47"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z" fill="currentColor"/></svg>
+            <span>GitHub</span>
+          </a>
+          <a
+            class="contact-chip"
+            href="https://www.math.cuhk.edu.hk/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5zm-6 7.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>CUHK Math</span>
+          </a>
+          <!-- Tip: Upload your CV as cv.pdf to this repository and uncomment the link below
+          <a class="contact-chip" href="cv.pdf" target="_blank" rel="noopener noreferrer">
+            <span>CV (PDF)</span>
+          </a>
+          -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Research Interests -->
+    <section id="research" class="section">
+      <h2>Research Interests</h2>
+      <div class="kv-grid">
+        <div class="kv-label">Primary Fields</div>
+        <div class="kv-content">
+          <ul class="tag-list">
+            <li>Algebraic Geometry</li>
+            <li>Poisson and Symplectic Geometry</li>
+            <li>Deformation Theory</li>
+            <li>Arithmetic Geometry</li>
+          </ul>
+        </div>
+
+        <div class="kv-label">Specific Topics</div>
+        <div class="kv-content">
+          <p>
+            Poisson structures on algebraic varieties, log-symplectic geometry,
+            deformation quantization, Higgs bundles, moduli spaces, and cohomological
+            methods in algebraic and arithmetic geometry.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Education -->
+    <section id="education" class="section">
+      <h2>Education</h2>
+      <div class="entry-list">
+        <article class="entry">
+          <div class="entry-date">Aug. 2026 – <br />Present</div>
+          <div class="entry-body">
+            <div class="entry-header">
+              <strong>The Chinese University of Hong Kong (CUHK)</strong>, Hong Kong SAR, China
+            </div>
+            <div class="entry-sub">Doctor of Philosophy in Mathematics</div>
+            <div class="entry-meta">Advisor: <span class="advisor">Prof. Mykola Matviichuk</span></div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Oct. 2025 – <br />Mar. 2026</div>
+          <div class="entry-body">
+            <div class="entry-header">
+              <strong>Kyoto University</strong>, Kyoto, Japan
+            </div>
+            <div class="entry-sub">Research Student, Department of Mathematics</div>
+            <div class="entry-meta">Advisor: <span class="advisor">Prof. Ito Tetsushi</span></div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Oct. 2023 – <br />Sep. 2025</div>
+          <div class="entry-body">
+            <div class="entry-header">
+              <strong>Nagoya University</strong>, Nagoya, Japan
+            </div>
+            <div class="entry-sub">Master of Mathematical Sciences, Graduate School of Mathematics</div>
+            <div class="entry-meta">Advisor: <span class="advisor">Prof. Tanimoto Sho</span></div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Sep. 2018 – <br />Jul. 2023</div>
+          <div class="entry-body">
+            <div class="entry-header">
+              <strong>Tongji University</strong>, Shanghai, China
+            </div>
+            <div class="entry-row">
+              <span class="entry-sub">Bachelor of Science in Mathematics &amp; Applied Mathematics</span>
+              <span class="entry-right">Overall GPA: 89.06/100</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Sep. 2020 – <br />Jul. 2023</div>
+          <div class="entry-body">
+            <div class="entry-header">
+              <strong>Tongji University</strong>, Shanghai, China
+            </div>
+            <div class="entry-sub">Minor in Japanese</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Theses (and future Preprints / Publications) -->
+    <section id="theses" class="section">
+      <h2>Theses</h2>
+      <!--
+        When you have preprints or publications, you can rename the heading above to
+        "Preprints & Theses" or add a new "Publications & Preprints" section right above it.
+      -->
+      <div class="entry-list">
+        <article class="entry">
+          <div class="entry-date">Jul. 2025</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Master’s Thesis</strong>
+              <span class="entry-right">Nagoya University</span>
+            </div>
+            <div class="entry-sub">
+              Deligne’s Proof of the Ramanujan Conjecture: A Geometric Approach via Étale Cohomology
+            </div>
+            <div class="entry-meta">
+              Advisor: <span class="advisor">Prof. Tanimoto Sho</span>;
+              Co-advisor: <span class="advisor">Prof. Henrik Bachmann</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Jun. 2023</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Bachelor’s Thesis</strong>
+              <span class="entry-right">Tongji University</span>
+            </div>
+            <div class="entry-sub">Classic Theories of Algebraic Number Theory</div>
+            <div class="entry-meta">
+              Advisor: <span class="advisor">Prof. Li Zhonghua</span>
+            </div>
+            <p class="entry-desc">
+              Investigated Dedekind domains, Dirichlet’s unit theorem, the class number formula,
+              local and global fields via $p$-adic valuation theory, and the foundations of class field theory.
+            </p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Teaching Experience -->
+    <section id="teaching" class="section">
+      <h2>Teaching Experience</h2>
+      <div class="entry-list">
+        <article class="entry">
+          <div class="entry-date">Spring 2027</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Teaching Assistant (Tutor / Grader)</strong>
+              <span class="entry-right">The Chinese University of Hong Kong</span>
+            </div>
+            <div class="entry-row">
+              <span class="entry-sub">MATH1090C: Introduction to Set Theory</span>
+              <span class="entry-meta">Coordinator: <span class="advisor">Prof. Mykola Matviichuk</span></span>
+            </div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Fall 2026</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Teaching Assistant (Tutor / Grader)</strong>
+              <span class="entry-right">The Chinese University of Hong Kong</span>
+            </div>
+            <div class="entry-row">
+              <span class="entry-sub">MATH2010B: Advanced Calculus I</span>
+              <span class="entry-meta">Coordinator: <span class="advisor">Dr. Cheng Man Chuen</span></span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Reading Seminars -->
+    <section id="seminars" class="section">
+      <h2>Reading Seminars</h2>
+      <div class="entry-list">
+        <article class="entry">
+          <div class="entry-date">Oct. 2023 – <br />Mar. 2025</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Seminar on Poisson Geometry</strong>
+              <span class="entry-right">The Chinese University of Hong Kong</span>
+            </div>
+            <p class="entry-desc">
+              Supervised by Prof. Mykola Matviichuk. Followed <em>Poisson Structures</em> by
+              Camille Laurent-Gengoux, Anne Pichereau, Pol Vanhaecke.
+            </p>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Oct. 2023 – <br />Mar. 2025</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Seminar on Algebraic Geometry</strong>
+              <span class="entry-right">Nagoya University</span>
+            </div>
+            <p class="entry-desc">
+              Supervised by Prof. Tanimoto Sho. Followed R. Hartshorne’s
+              <em>Algebraic Geometry</em> and D. Bump’s
+              <em>Automorphic Forms and Representations</em> (from Fall 2024).
+            </p>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Oct. 2023 – <br />Jul. 2025</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Seminar on Arithmetic Geometry</strong>
+              <span class="entry-right">Nagoya University</span>
+            </div>
+            <p class="entry-desc">
+              Organized by Prof. Tanimoto Sho. Focused on A. Beauville’s
+              <em>Complex Algebraic Surfaces</em> and M. Mustață’s
+              <em>Zeta Functions in Algebraic Geometry</em> (from Fall 2024).
+            </p>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Oct. 2024 – <br />Jul. 2025</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Seminar on Number Theory</strong>
+              <span class="entry-right">Nagoya University</span>
+            </div>
+            <p class="entry-desc">
+              Supervised by Prof. Henrik Bachmann. Explored modular forms, Eisenstein series,
+              and zeta functions.
+            </p>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Sep. 2022 – <br />Aug. 2023</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Lectures on Geometry</strong>
+              <span class="entry-right">Tongji University</span>
+            </div>
+            <p class="entry-desc">
+              Supervised by Prof. Zhang Xiping. Based on D. Mumford’s
+              <em>The Red Book of Varieties and Schemes</em>.
+            </p>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Sep. 2022 – <br />Feb. 2023</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Lectures on Topology</strong>
+              <span class="entry-right">Tongji University</span>
+            </div>
+            <p class="entry-desc">
+              Supervised by Prof. Yu Bin. Based on A. Hatcher’s <em>Algebraic Topology</em>.
+            </p>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Sep. 2020 – <br />Aug. 2022</div>
+          <div class="entry-body">
+            <div class="entry-row">
+              <strong class="entry-header">Workshop on Algebra</strong>
+              <span class="entry-right">Tongji University</span>
+            </div>
+            <p class="entry-desc">
+              Supervised by Prof. Li Zhonghua. Covered modern algebra, commutative algebra,
+              and homological algebra.
+            </p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Conferences & Summer Schools Attended -->
+    <section id="conferences" class="section">
+      <h2>Conferences &amp; Summer Schools Attended</h2>
+      <div class="entry-list compact-list">
+        <article class="entry">
+          <div class="entry-date">Dec. 15–19, 2025</div>
+          <div class="entry-body">
+            <div class="entry-title-accent">Algebraic Number Theory and Related Topics 2025</div>
+            <div class="entry-venue">Research Institute for Mathematical Sciences (RIMS), Kyoto University, Kyoto</div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Nov. 24–28, 2025</div>
+          <div class="entry-body">
+            <div class="entry-title-accent">Arithmetic Geometry in Shenzhen II</div>
+            <div class="entry-venue">Southern University of Science and Technology (SUSTech), Shenzhen</div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Jun. 30–Jul. 4, 2025</div>
+          <div class="entry-body">
+            <div class="entry-title-accent">The 10th Iwasawa Conference (Iwasawa 2025)</div>
+            <div class="entry-venue">National Center for Theoretical Sciences (NCTS), Taipei</div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Sep. 9–13, 2024</div>
+          <div class="entry-body">
+            <div class="entry-title-accent">The 24th International Conference: Moduli Spaces and Arithmetic</div>
+            <div class="entry-venue">Graduate School of Mathematics, Nagoya University, Nagoya</div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Jul. 18–24, 2024</div>
+          <div class="entry-body">
+            <div class="entry-title-accent">2024 International Summer School of Algebraic Geometry</div>
+            <div class="entry-venue">Shanghai Center for Mathematical Sciences (SCMS), Fudan University, Shanghai</div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Jul. 8–19, 2024</div>
+          <div class="entry-body">
+            <div class="entry-title-accent">2024 Summer School of Geometry</div>
+            <div class="entry-venue">Institute of Geometry and Physics, University of Science and Technology of China (USTC), Hefei</div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Oct. 10–13, 2023</div>
+          <div class="entry-body">
+            <div class="entry-title-accent">The 23rd International Conference: International Workshop on Birational Geometry</div>
+            <div class="entry-venue">Graduate School of Mathematics, Nagoya University, Nagoya</div>
+          </div>
+        </article>
+
+        <article class="entry">
+          <div class="entry-date">Jul. 10–21, 2023</div>
+          <div class="entry-body">
+            <div class="entry-title-accent">2023 International Summer School of Algebraic Geometry</div>
+            <div class="entry-venue">Shanghai Center for Mathematical Sciences (SCMS), Fudan University, Shanghai</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Languages & Technical Skills -->
+    <section id="skills" class="section">
+      <h2>Languages &amp; Technical Skills</h2>
+      <div class="kv-grid">
+        <div class="kv-label">Languages</div>
+        <div class="kv-content">Chinese (Native), English (Fluent), Japanese (Advanced).</div>
+
+        <div class="kv-label">Computing</div>
+        <div class="kv-content">
+          <span class="latex">L<sup>a</sup>T<sub>e</sub>X</span>, Mathematica, Python, MATLAB, C++.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>&copy; 2026 CHEN Yibo &middot; Department of Mathematics, CUHK</span>
+      <span>Last updated: December 2026</span>
+    </div>
+  </footer>
+
+  <script>
+    // Light / Dark theme toggle
+    (function () {
+      var btn = document.getElementById('theme-toggle');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          var next = isDark ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try {
+            localStorage.setItem('theme', next);
+          } catch (e) {}
+        });
+      }
+
+      // Copy email interaction
+      var copyBtn = document.getElementById('copy-email');
+      if (copyBtn && navigator.clipboard) {
+        copyBtn.addEventListener('click', function () {
+          var email = copyBtn.getAttribute('data-email');
+          navigator.clipboard.writeText(email).then(function () {
+            var orig = copyBtn.textContent;
+            copyBtn.textContent = 'Copied!';
+            copyBtn.classList.add('copied');
+            setTimeout(function () {
+              copyBtn.textContent = orig;
+              copyBtn.classList.remove('copied');
+            }, 1800);
+          });
+        });
+      }
+
+      // Highlight active navigation section on scroll
+      var sections = Array.prototype.slice.call(document.querySelectorAll('main section[id]'));
+      var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav-links a'));
+      if ('IntersectionObserver' in window && sections.length && navLinks.length) {
+        var observer = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                var id = entry.target.getAttribute('id');
+                navLinks.forEach(function (link) {
+                  link.classList.toggle('active', link.getAttribute('href') === '#' + id);
+                });
+              }
+            });
+          },
+          { rootMargin: '-20% 0px -68% 0px' }
+        );
+        sections.forEach(function (sec) {
+          observer.observe(sec);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
