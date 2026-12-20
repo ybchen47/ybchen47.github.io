@@ -8,6 +8,7 @@ Academic homepage of CHEN Yibo, Ph.D. Student in the Department of Mathematics, 
 
 - `index.html` — Main public academic homepage (supports LaTeX math via MathJax 3)
 - `private.html` — Password-protected Private Links page (client-side PBKDF2-SHA256 + AES-256-GCM encryption)
+- `app.html` & `vault-*.enc.json` — Encrypted single-file web applications accessible only after decryption
 - `style.css` — Shared stylesheet (responsive academic layout, light/dark theme, print styles)
 
 ## Quick Maintenance Guide
