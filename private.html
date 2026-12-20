@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
     rel="stylesheet"
   />
 
@@ -167,10 +167,9 @@
       "v": 1,
       "kdf": "PBKDF2-SHA256",
       "iter": 310000,
-      "encoding": "utf-8",
-      "salt": "93L6/zOVwCJRr+9zH9siow==",
-      "iv": "EiWrho8ty09rhwDM",
-      "ct": "/6pQljE+z2c2KZREORtQwriklGT9xhYfIQpjgB8igU+6QBkW8wbJ7ojRj839LzIzwtFIVH9lOAG5eGoEPJ4sh5h8lvKjcRM+r+fUnyJaqbAGGE8LYdK4llC+e9TA47c6DnioxEpZQUFqC/GZWuwzXzs576E5r9eKzR3zQzCb/mCvnW6ezKqkN8rwkzq91hytODmwZFV46jAm/YpmpY0E8X/jg7EobIQYQ3nxojIgX6S6vfXICYo8Wwu5i08ApBSHv7+nVdYbfulaXoICNSR/wlrA0VT6NECtWXbTwZB+Y2i0bczhUzYV6ZMwq+MIKc6H7JnpdRwEnDEC1iSHZJdIpZerOOlFDI9O+qmx1aavppnbxRIkmNxwRO7ZKA8gCEwmajsRuaUyRFqwgaHxpXfnqOUkvL3IEjqrqUZWd4Qg6+jCpItOAwKE6006a/hysioVTShPCeevgaO0RZ/0ULec74SGOrPukeOR7XZ5nnRHmbsfpQeUq1A7G6/Rar3PigT4WGjfCrmpeIG/65QYIwbC5FyAIptWWeHZN77jcd7YZR5gakrdgRX+fp4v7QzmT/frqjhP9ygPnUjeaJBuleHuJ5HAs9XejkECMjMQg9+L3pf7SBz1eDVJR4QjWvnbmQSTeVn/v89xV71JLueojt6p9kxs7yT8XW0VoO4lB7o02Z0E9t/qq88D3b5mbipyUKhD/RbTWxsSh/VoRopr8+6z1cFHXWAraKiC1EGfSm3sfZh6rIotzUWLyI2+Ppdw4ZkV2Wj8NR7JZvOxRnVg00TpyBBC5rAONDaFcGqkcYwp0nTet2uFB0v+xGuisIK5njxy7hV0RB7bTeQZmqxFBpnzL2Tx/OcXPRq6Umeze64kif5CYgr2F5pol8u3u5PojB0lFLgEOvEc3XqXefvc9CMzGOdgr28m2kZC/ZoJB++XUaDUTYP9WFVrmAIQz58o0RqqMFLwVZQsokwgB5HVY6uwkSi8g8HEv9728cH3lXdNpgyw46xWc36Dw5fP1LpmoBGyONZ4rgYzTc1U1/7D0EiGH2EuW0isaCMKG2zpUxDozU5mnvgl2CDE8RnWRbgmpBK1ig3Uc+C31plrsEur+EXo2oJu/9KKYfywZh4UIP8yNqTCLf/tqh+JxBzq9TPQd8Wu9ZvD3eD00Bk8tO+EEiUkONc1iQIvjmNyA+a/6ualS9rEP5NdlVpZc0qIRHV8ptBroezEJRhUWocHAgCD8zjFeswnzTgtJGz3QOZvTwAYj9sxCaEf6Sp0Jn6SE6ATPy+Fd+67uXEUScFJEKcC7SG3n/JaQPXK1h6LcR7pLOAID8ASNNbWT109hNWvypWdCi+QEH05u2gYKnTi/bsK5YjtAMKBSDyuQ+z6cQgu05WQ6jDKsTYLQS/l/xe6Jgr234egHt5CjIiib9frx2xGcsxgOF6V8xam9k3ypj19TGqbdwo/"
+      "salt": "SdRaXxvzi+oRVI3dCCIQpw==",
+      "iv": "Aw+LBKDqjBQrmqP8",
+      "ct": "wRvvlCLb8UDOxidPKXs67syIXP2OUgHMJniVcMbRxIZeF2QE9vqShYisNunbOFB7xxIK0r+81c+F2kYnhRxEQT3OsJk2a9W9PK1A3u4xAb8GYsikSyqIBPCcSttRuougAF8jk3URZ+EnomgKeDP2YU+FZV6+XaOf1QoJ5Y22j8l0NYS21d44sGTn3FrKCM478N7FOY7MrG8U0esaG01RZ7Jmr+f+0L1FRk7VmJFVhMGQxVs7EMOprl8="
     };
     // =========================================================================
 
@@ -275,17 +274,20 @@
         };
       }
 
+      function hasCJK(str) {
+        return /[\u4e00-\u9fff]/.test(str || '');
+      }
+
       function safeLinkInfo(url) {
         try {
           var parsed = new URL(url, window.location.href);
           if (parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'mailto:') {
-            var isLocalApp =
-              parsed.origin === window.location.origin &&
-              /\/app\.html$/i.test(parsed.pathname);
+            var isSameOrigin = parsed.origin === window.location.origin;
+            var localName = parsed.pathname.replace(/^.*\//, '') || parsed.hostname;
             return {
               href: parsed.href,
-              isLocalApp: isLocalApp,
-              badge: isLocalApp ? 'Encrypted App' : parsed.hostname.replace(/^www\./, '')
+              isLocalPage: isSameOrigin,
+              badge: isSameOrigin ? localName : parsed.hostname.replace(/^www\./, '')
             };
           }
         } catch (e) {}
@@ -312,6 +314,7 @@
 
           var h2 = document.createElement('h2');
           h2.textContent = cat.name || 'Untitled Category';
+          if (hasCJK(h2.textContent)) h2.setAttribute('lang', 'zh-Hans');
           sec.appendChild(h2);
 
           var grid = document.createElement('div');
@@ -324,10 +327,8 @@
             card.className = 'private-link-card';
             if (linkInfo) {
               card.href = linkInfo.href;
-              if (!linkInfo.isLocalApp) {
-                card.target = '_blank';
-                card.rel = 'noopener noreferrer';
-              }
+              card.target = '_blank';
+              card.rel = 'noopener noreferrer';
             }
 
             var top = document.createElement('div');
@@ -336,11 +337,12 @@
             var title = document.createElement('span');
             title.className = 'private-link-title';
             title.textContent = item.title || item.url || 'Untitled Link';
+            if (hasCJK(title.textContent)) title.setAttribute('lang', 'zh-Hans');
             top.appendChild(title);
 
             if (linkInfo && linkInfo.badge) {
               var badge = document.createElement('span');
-              badge.className = linkInfo.isLocalApp ? 'private-link-host private-app-badge' : 'private-link-host';
+              badge.className = linkInfo.isLocalPage ? 'private-link-host private-app-badge' : 'private-link-host';
               badge.textContent = linkInfo.badge;
               top.appendChild(badge);
             }
@@ -350,6 +352,7 @@
               var note = document.createElement('p');
               note.className = 'private-link-note';
               note.textContent = item.note;
+              if (hasCJK(note.textContent)) note.setAttribute('lang', 'zh-Hans');
               card.appendChild(note);
             }
 
