@@ -1,11 +1,11 @@
-let loaded;
+let loaded, initialised;
 let data, ipaConversion = {};
 let ipaType = 'broad';
 let activeItem, activeReferences, needIpaSelector, activeInitial;
 let langLong = 'zh';
 try { if (localStorage.getItem('mathpron.language') === 'en') langLong = 'en'; } catch (_) {}
 let langShort = langLong;
-let setTimeoutHide, explainerShowing;
+let setTimeoutHide, explainerShowing, searchTimer;
 let firedEvents = [];
 const hashes = {}, allEntries = [], stats = {}, idx = [];
 const diacriticsMap = {}, diacriticsRegex = /[\u0300-\u036F]/g, diacriticsAtStartRegex = /^[\u0300-\u036F]*/;
@@ -17,32 +17,74 @@ const cdnPrefix = '.';
 // from https://stackoverflow.com/q/990904
 const diacriticsRemovalMap = [{'base':'a','letters':'ⱥ'},{'base':'aa','letters':'ꜳ'},{'base':'ae','letters':'æ'},{'base':'ao','letters':'ꜵ'},{'base':'au','letters':'ꜷ'},{'base':'av','letters':'ꜹꜻ'},{'base':'ay','letters':'ꜽ'},{'base':'b','letters':'ƀƃɓ'},{'base':'c','letters':'ƈȼ'},{'base':'d','letters':'đƌɖɗꝺ'},{'base':'e','letters':'ɇ'},{'base':'f','letters':'ƒꝼ'},{'base':'g','letters':'ǥɠꞡᵹ'},{'base':'h','letters':'ħⱨ'},{'base':'hv','letters':'ƕ'},{'base':'i','letters':'ɨı'},{'base':'j','letters':'ɉ'},{'base':'k','letters':'ƙⱪꝁꝃꝅꞣ'},{'base':'l','letters':'łƚɫⱡꝉꞁꝇ'},{'base':'m','letters':'ɱ'},{'base':'n','letters':'ƞɲꞑꞥ'},{'base':'o','letters':'øøꝋꝍɵ'},{'base':'oi','letters':'ƣ'},{'base':'ou','letters':'ȣ'},{'base':'oo','letters':'ꝏ'},{'base':'p','letters':'ƥᵽꝑꝓꝕ'},{'base':'q','letters':'ɋꝗꝙ'},{'base':'r','letters':'ɍɽꝛꞧꞃ'},{'base':'s','letters':'ȿꞩꞅ'},{'base':'ss','letters':'ß'},{'base':'t','letters':'ŧƭʈⱦꞇ'},{'base':'tz','letters':'ꜩ'},{'base':'u','letters':'ʉ'},{'base':'v','letters':'ʋꝟ'},{'base':'vy','letters':'ꝡ'},{'base':'w','letters':'ⱳ'},{'base':'y','letters':'ƴɏỿ'},{'base':'z','letters':'ƶȥɀⱬꝣ'},{'base':"'",'letters':'‘’'}];
 
-$.getJSON(cdnPrefix + '/data.json', function (json) {
-    data = json;
-    if (loaded) initialise();
-});
+function loadDictionaryData() {
+    if (loaded) {
+        $('#content').html(
+            '<div class="content-loading" role="status">' +
+            label('正在加载词典数据…', 'Loading dictionary…') +
+            '</div>'
+        );
+    }
+    $.getJSON(cdnPrefix + '/data.json')
+        .done(function (json) {
+            data = json;
+            if (loaded && !initialised) initialise();
+        })
+        .fail(function () {
+            if (!loaded) {
+                $(showDataLoadError);
+            } else {
+                showDataLoadError();
+            }
+        });
+}
+
+function showDataLoadError() {
+    const $err = $('<div class="content-error" role="alert">').append(
+        $('<p>').text(label('词典数据加载失败，请检查网络后重试。', 'Unable to load dictionary data. Please check your connection and try again.')),
+        $('<button type="button" class="retry-btn">').text(label('重试', 'Retry')).click(loadDictionaryData)
+    );
+    $('#content').empty().append($err);
+}
+
+loadDictionaryData();
 
 $(function () {
     loaded = true;
-    if (data) initialise();
+    $('#theme-toggle').click(function () {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const next = isDark ? 'light' : 'dark';
+        if (next === 'dark') {
+            document.documentElement.setAttribute('data-theme', 'dark');
+        } else {
+            document.documentElement.removeAttribute('data-theme');
+        }
+        try { localStorage.setItem('theme', next); } catch (_) {}
+    });
+    if (data && !initialised) initialise();
 });
 
-String.prototype.replaceAll = function (searchValue, replaceValue) {
-    if (typeof searchValue === 'string') {
-        replaceValue = replaceValue.toString();
-        let index = 0;
-        let result = this;
-        while (true) {
-            let i = result.indexOf(searchValue, index);
-            if (i === -1) break;
-            result = result.substring(0, i) + replaceValue + result.substring(i + searchValue.length);
-            index = i + replaceValue.length;
+if (!String.prototype.replaceAll) {
+    String.prototype.replaceAll = function (searchValue, replaceValue) {
+        if (typeof searchValue === 'string') {
+            replaceValue = replaceValue.toString();
+            let index = 0;
+            let result = this;
+            while (true) {
+                let i = result.indexOf(searchValue, index);
+                if (i === -1) break;
+                result = result.substring(0, i) + replaceValue + result.substring(i + searchValue.length);
+                index = i + replaceValue.length;
+            }
+            return result;
         }
-        return result;
-    }
+        return this;
+    };
 }
 
 function initialise() {
+    if (initialised) return;
+    initialised = true;
     $('h1').removeClass('hidden');
     $('.tabs-container .tab').each(function () {
         const initial = $(this).data('header');
@@ -57,13 +99,24 @@ function initialise() {
 
     $('#ipa-explainer-container').hover(function () {
         clearTimeout(setTimeoutHide);
-    }, hideIpaExplainer).focusout(hideIpaExplainer);
+    }, function () {
+        if (!$(document.activeElement).closest('#ipa-explainer-container').length) {
+            hideIpaExplainer();
+        }
+    }).on('focusout', function () {
+        setTimeout(() => {
+            if (explainerShowing && !$(document.activeElement).closest('#ipa-explainer-container').length) {
+                hideIpaExplainer();
+            }
+        }, 0);
+    });
+
+    $('#ipa-explainer .ipa-explainer-close').click(hideIpaExplainer);
 
     $('#ipa-explainer .ipa-notes-button').click(function () {
+        hideIpaExplainer();
         if (window.location.hash !== '#IPA_Notes') {
-            window.open('#IPA_Notes');
-        } else {
-            hideIpaExplainer();
+            window.location.hash = '#IPA_Notes';
         }
     });
 
@@ -160,12 +213,27 @@ function initialise() {
     });
 
     const input = $('#search-input');
-    input.on('focus input', function () {
+    input.on('focus', function () {
+        clearTimeout(searchTimer);
         const text = this.value.trim();
         if (text) onSearch(text);
         else closeSearch();
+    }).on('input', function () {
+        clearTimeout(searchTimer);
+        const text = this.value.trim();
+        if (!text) {
+            closeSearch();
+            return;
+        }
+        searchTimer = setTimeout(() => onSearch(text), 120);
     }).on('keydown', function (event) {
         if (event.originalEvent.isComposing) return;
+        if (event.key === 'Enter' && searchTimer) {
+            clearTimeout(searchTimer);
+            searchTimer = null;
+            const text = this.value.trim();
+            if (text) onSearch(text);
+        }
         const rows = $('#search-list .search-list-item:visible');
         if (!rows.length) return;
         const current = rows.index(rows.filter('.current'));
@@ -181,7 +249,7 @@ function initialise() {
             row[0].scrollIntoView({block:'nearest'});
         }
     });
-    $('.clear').click(() => { input.val('').focus(); closeSearch(); });
+    $('.clear').click(() => { clearTimeout(searchTimer); input.val('').focus(); closeSearch(); });
     $(document).on('keydown', e => {
         if (e.key === '/' && e.target !== input[0] && !e.metaKey && !e.ctrlKey && !e.altKey) {
             e.preventDefault();
@@ -202,24 +270,51 @@ function initialise() {
     });
     $('#random').click(() => {
         const choices = allEntries.filter(x => x.entry !== activeItem);
+        if (!choices.length) return;
         window.location.hash = choices[Math.floor(Math.random() * choices.length)].hash;
     });
-    $('#content').on('click', 'button.audio', function () {
-        const audio = this.querySelector('audio');
-        const stop = playing === audio && !audio.paused;
-        stopPlayback();
-        if (stop) return;
-        playing = audio;
-        this.classList.remove('failed');
-        this.classList.add('playing');
-        audio.onended = () => { if (playing === audio) stopPlayback(); };
-        audio.play().catch(() => {
-            if (playing !== audio) return;
+    $('#content')
+        .on('click', 'button.audio', function () {
+            const audio = this.querySelector('audio');
+            const stop = playing === audio && !audio.paused;
             stopPlayback();
-            this.title = label('音频加载失败，请重试', 'Unable to load audio. Try again.');
-            this.classList.add('failed');
+            if (stop) return;
+            playing = audio;
+            this.classList.remove('failed');
+            this.classList.add('playing');
+            audio.onended = () => { if (playing === audio) stopPlayback(); };
+            audio.play().catch(() => {
+                if (playing !== audio) return;
+                stopPlayback();
+                this.title = label('音频加载失败，请重试', 'Unable to load audio. Try again.');
+                this.classList.add('failed');
+            });
+        })
+        .on('click', '.ref-link', function () {
+            const refId = this.dataset.ref;
+            const target = refId && document.getElementById(refId);
+            if (target) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                target.classList.remove('ref-highlight');
+                void target.offsetWidth;
+                target.classList.add('ref-highlight');
+            }
+        })
+        .on('click', 'span.ipa-word', onIpaClick)
+        .on('keydown', 'span.ipa-word', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onIpaClick.call(this);
+            }
+        })
+        .on('mouseleave', 'span.ipa-word', function () {
+            clearTimeout(setTimeoutHide);
+            setTimeoutHide = setTimeout(() => {
+                if (!$(document.activeElement).closest('#ipa-explainer-container').length) {
+                    hideIpaExplainer();
+                }
+            }, 500);
         });
-    });
     $(window).on('resize', onResize).on('hashchange', onHashChange);
     changeLanguage();
 }
@@ -234,6 +329,8 @@ function stopPlayback() {
 }
 
 function closeSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = null;
     $('#search-list-container').hide();
     $('#search-input').attr('aria-expanded', 'false').removeAttr('aria-activedescendant');
 }
@@ -243,11 +340,16 @@ function label(zh, en) {
 }
 
 function changeLanguage() {
-    $('html').attr('lang', langShort);
+    $('html').attr({ lang: langShort, 'data-lang': langShort });
     $('[data-zh]').each(function () { $(this).text(this.dataset[langShort]); });
-    $('span[data-string-id]').each(function () { $(this).html(getString(this.dataset.stringId)); });
+    $('span[data-string-id], button[data-string-id]').each(function () { $(this).html(getString(this.dataset.stringId)); });
     $('#random').attr('title', label('随机词条', 'Random entry'));
     $('#language span').text(label('English', '中文'));
+    $('#theme-toggle').attr({
+        'aria-label': label('切换深色或浅色主题', 'Toggle color theme'),
+        title: label('切换深色 / 浅色模式', 'Toggle light / dark mode')
+    });
+    $('.ipa-explainer-close').attr('aria-label', label('关闭音标说明', 'Close IPA explanation'));
     $('#summary').text(label('收录 ' + stats.entries + ' 个姓名词条，提供多语种发音与国际音标。',
         'Explore ' + stats.entries + ' entries with audio and IPA transcriptions.'));
     const prompt = label('搜索中文名、外文名或姓氏', 'Search by name or surname');
@@ -335,7 +437,8 @@ function onSearch(text) {
     let input = text;
     text = toSearchForm(text);
 
-    let results = search(text);
+    let searchResult = search(text);
+    let results = searchResult ? searchResult.items : false;
     const $container = $('#search-list-container');
     $('#search-input').attr('aria-expanded','true').removeAttr('aria-activedescendant');
     const $list = $container.find('#search-list').html('');
@@ -366,6 +469,17 @@ function onSearch(text) {
 
             $list.append($item);
         });
+
+        if (searchResult.total > results.length) {
+            $list.append(
+                $('<div class="search-list-more" role="status">').text(
+                    label(
+                        '仅显示前 ' + results.length + ' 条（共 ' + searchResult.total + ' 条匹配），请继续输入缩小范围',
+                        'Showing top ' + results.length + ' of ' + searchResult.total + ' matches — type more to refine'
+                    )
+                )
+            );
+        }
     } else {
         $container.find('.search-list-no-results').removeClass('hidden');
     }
@@ -379,7 +493,7 @@ function onSearch(text) {
         closeSearch();
         location.hash = hash;
     });
-    $list.children().each(function (i) {
+    $list.children('.search-list-item').each(function (i) {
         $(this).attr({role:'option', id:'option-' + i});
     });
     $container.show().scrollTop(0);
@@ -440,10 +554,13 @@ function search(text) {
     }
     results = newResults;
 
-    // return first 10 items
-    if (results.length > 10) results = results.slice(0, 10);
-    if (results.length === 0) return false;
-    return results;
+    // return first 10 items along with total match count
+    const total = results.length;
+    if (total === 0) return null;
+    return {
+        items: total > 10 ? results.slice(0, 10) : results,
+        total: total
+    };
 }
 
 // returns a score which equals (# of adjacent pairs of letters) * 3 + (unused fuzzy points) * 10 + (words matching only the initial) * 1 + (full words) * 5
@@ -544,8 +661,16 @@ function backtrackSearch(text, words, fuzzy, wordLimit, computeHl) {
     return { score: score, hl: hl };
 }
 
+function safeDecodeURI(str) {
+    try {
+        return decodeURI(str);
+    } catch (_) {
+        return str;
+    }
+}
+
 function onHashChange() {
-    let hash = (decodeURI(window.location.hash) || '#').substring(1);
+    let hash = (safeDecodeURI(window.location.hash) || '#').substring(1);
     if (window.location.search) {
         let href = window.location.href;
         let params = new URL(href).searchParams;
@@ -631,7 +756,7 @@ function getIpaSelectors(isIndex) {
     const modes = [['broad', label('宽式音标','Broad IPA')], [isIndex ? 'std*' : 'std', label('窄式音标','Narrow IPA')]];
     if (!isIndex) modes.push(['audio', getString('ipa-selector-audio')]);
     for (const [value, text] of modes) {
-        const button = $('<button class="ipa-selector">').text(text).attr('aria-pressed', value === ipaType);
+        const button = $('<button type="button" class="ipa-selector">').text(text).attr('aria-pressed', value === ipaType);
         if (value === 'audio') button.addClass('hide-if-audio-is-std');
         button.click(() => {
             bar.children().attr('aria-pressed', 'false');
@@ -646,8 +771,29 @@ function getIpaSelectors(isIndex) {
 function audioButton(file, title) {
     const info = htmlEncode(label('播放发音', 'Play pronunciation') + (title ? ' · ' + title : ''));
     return '<button type="button" class="audio" aria-label="' + info + '" title="' + info + '">' +
-        '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></svg>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></svg>' +
         '<audio preload="none" src="./audio/' + file + '"></audio></button>';
+}
+
+function findAudioForPronLine(lines, pronIdx) {
+    const line = lines[pronIdx];
+    if (!line) return null;
+    const direct = line.match(/\{\{audio\|([^}|]+)/);
+    if (direct) return direct[1];
+    if (!line.replace(/^\*+/, '').startsWith('>')) {
+        let fallback = null;
+        for (let j = pronIdx + 1; j < lines.length; j++) {
+            const child = lines[j].replace(/^\*+/, '');
+            if (!child.startsWith('>')) break;
+            const match = child.match(/\{\{audio\|([^}|]+)/);
+            if (match) {
+                if (child.includes('|orig*}}') || child.includes('|orig|')) return match[1];
+                if (!fallback) fallback = match[1];
+            }
+        }
+        return fallback;
+    }
+    return null;
 }
 
 function makeRow(item, row) {
@@ -658,29 +804,36 @@ function makeRow(item, row) {
     const cells = [$('<div class="readings">'), $('<div class="readings">')];
     const lines = item.forms[0].prons;
     const seen = new Set();
-    row.children().each(function () {
+    const renderedBaseLangs = new Set();
+
+    row.children('[data-pron-idx]').each(function () {
+        const code = $(this).find('.lang-code').text();
+        if (code && code !== 'en~' && !code.includes('-')) {
+            renderedBaseLangs.add(code);
+        }
+    });
+
+    row.children('[data-pron-idx]').each(function () {
         const code = $(this).find('.lang-code').text();
         if (!code) return;
         const language = code.replace('~', '');
         const english = code === 'en~';
-        const line = lines.find(s => s.includes('{{' + language + '|' + (english ? 'aprx' : 'orig') + '}}'));
-        let sound = line && line.match(/\{\{audio\|([^}]+)\}\}/);
-        if (!sound && !english) {
-            const dialect = lines.find(s => s.includes('{{' + language + '-') && s.includes('|orig*}}') && s.includes('{{audio|'));
-            if (dialect) sound = dialect.match(/\{\{audio\|([^}]+)\}\}/);
-        }
-        if (!line && code.includes('-') && lines.some(s => s.includes('{{' + language.split('-')[0] + '|orig}}'))) return;
+        if (!english && language.includes('-') && renderedBaseLangs.has(language.split('-')[0])) return;
+        const pronIdx = Number(this.dataset.pronIdx);
+        const soundFile = findAudioForPronLine(lines, pronIdx);
         const block = $('<div class="reading">');
-        if (sound && !seen.has(sound[1])) {
-            block.append(audioButton(sound[1], item.forms[0].text + ' · ' + language));
-            seen.add(sound[1]);
-        } else block.append('<span class="silent"></span>');
+        if (soundFile && !seen.has(soundFile)) {
+            block.append(audioButton(soundFile, item.forms[0].text + ' · ' + language));
+            seen.add(soundFile);
+        } else {
+            block.append('<span class="silent"></span>');
+        }
         $(this).find('.center-dot').remove();
         block.append(this);
         cells[english ? 1 : 0].append(block);
     });
     row.empty().append(link, $('<div class="local-name">').append(localName), ...cells,
-        '<svg class="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>');
+        '<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>');
 }
 
 function loadIndex(initial) {
@@ -705,30 +858,30 @@ function loadIndex(initial) {
         $item.append($( '<span><span class="bold-term">' + item.title.replace('|', '</span>') + '</span>' ));
 
         if (initial.length === 1 && item.forms && item.forms[0].prons) {
-            item.forms[0].prons.forEach(function (str) {
-                var match = str.match(/[> ]*^\{\{(en)\|orig[^}]*\}\} \/([^\/]+)\//);
+            item.forms[0].prons.forEach(function (str, pronIdx) {
+                var match = str.match(/^[> ]*\{\{(en)\|orig[^}]*\}\} \/([^\/]+)\//);
                 if (match) { // native pronunciation in English
-                    $item.append($( '<span> <span class="center-dot">⋅</span>&nbsp;<span class="lang-code" title="' + langName(match[1]) + '">' + match[1] + '</span> /' + expandTemplates(match[2], 'index') + '/</span>' ));
+                    $item.append($( '<span data-pron-idx="' + pronIdx + '"> <span class="center-dot">⋅</span>&nbsp;<span class="lang-code" title="' + langName(match[1]) + '">' + match[1] + '</span> /' + expandTemplates(match[2], 'index') + '/</span>' ));
                     return;
                 }
                 match = str.match(/^[> ]*\{\{([^|}+]+)[^|}]*\|orig[^}]*\}\} (\{\{ip[ab]\|[^\}]+\}\})/);
                 if (match) { // native pronunciation in {{ipa|lang|...}}
-                    $item.append($( '<span> <span class="center-dot">⋅</span>&nbsp;<span class="lang-code" title="' + langName(match[1]) + '">' + match[1] + '</span> ' + expandTemplates(match[2], 'index') + '</span>' ));
+                    $item.append($( '<span data-pron-idx="' + pronIdx + '"> <span class="center-dot">⋅</span>&nbsp;<span class="lang-code" title="' + langName(match[1]) + '">' + match[1] + '</span> ' + expandTemplates(match[2], 'index') + '</span>' ));
                     return;
                 }
                 match = str.match(/^[> ]*\{\{([^|}+]+)[^|}]*\|orig[^}]*\}\} (.*?) (\{\{ip[ab]\|[^\}]+\}\})/);
                 if (match) { // native pronunciation with a different script
-                    $item.append($( '<span> <span class="center-dot">⋅</span>&nbsp;<span class="lang-code" title="' + langName(match[1]) + '">' + match[1] + '</span> ' + expandTemplates(match[2], 'index') + ' ' + expandTemplates(match[3], 'index') + '</span>' ));
+                    $item.append($( '<span data-pron-idx="' + pronIdx + '"> <span class="center-dot">⋅</span>&nbsp;<span class="lang-code" title="' + langName(match[1]) + '">' + match[1] + '</span> ' + expandTemplates(match[2], 'index') + ' ' + expandTemplates(match[3], 'index') + '</span>' ));
                     return;
                 }
                 match = str.match(/^[> ]*\{\{en\|aprx[^}]*\}\} (\{\{ip[ab]\|[^\}]+\}\})/);
                 if (match) { // English approximation
-                    $item.append($( '<span> <span class="center-dot">⋅</span>&nbsp;<span class="lang-code" title="' + langName('en').replace(/^(.+)$/, langName('aprx')) + '">en~</span> ' + expandTemplates(match[1], 'index') + '</span>' ));
+                    $item.append($( '<span data-pron-idx="' + pronIdx + '"> <span class="center-dot">⋅</span>&nbsp;<span class="lang-code" title="' + langName('en').replace(/^(.+)$/, langName('aprx')) + '">en~</span> ' + expandTemplates(match[1], 'index') + '</span>' ));
                 }
                 if (translit) {
                     match = str.match(translit);
                     if (match) {
-                        $item.append($( '<span> <span class="center-dot">⋅</span>&nbsp;<span class="index-translit">' + match[1] + '</span>' ));
+                        $item.append($( '<span> <span class="center-dot">⋅</span>&nbsp;<span class="index-translit">' + match[1] + '</span></span>' ));
                     }
                 }
             });
@@ -759,15 +912,17 @@ function appendPronList(array, $content, expanderGroup) {
     $content.append($list);
 
     if (anyStarred) {
-        const $expander = $( '<div><span class="expander no-select">⏷ ' + getString('show-more') + '<span></div>' );
+        const $expander = $('<div>').append(
+            $('<button type="button" class="expander no-select" aria-expanded="false">').text('⏷ ' + getString('show-more'))
+        );
         $content.append($expander);
         $expander.find('.expander').data('expanded', 'false').data('target', 'pron-optional-' + expanderGroup).click(function () {
             const $this = $(this), target = $this.data('target');
             if ($this.data('expanded') === 'true') {
-                $this.data('expanded', 'false').text('⏷ ' + getString('show-more'));
+                $this.data('expanded', 'false').attr('aria-expanded', 'false').text('⏷ ' + getString('show-more'));
                 $('li.' + target).addClass('hidden');
             } else {
-                $this.data('expanded', 'true').text('⏶ ' + getString('show-less'));
+                $this.data('expanded', 'true').attr('aria-expanded', 'true').text('⏶ ' + getString('show-less'));
                 $('li.' + target).removeClass('hidden');
             }
         });
@@ -916,12 +1071,6 @@ function initPage() {
         });
     });
 
-    // references
-    $('.ref-link').click(function () {
-        let html = $('html')[0];
-        $('html').animate({ scrollTop: html.scrollHeight - html.clientHeight }, 300);
-    });
-
     // show ipa
     changeIpaType(ipaType);
 
@@ -938,14 +1087,6 @@ function changeIpaType(type) {
     $('span.ipa[data-src]').each(function () {
         const $this = $(this);
         $this.html(getIpa($this.data('src'), $this.data('lang'), $this.hasClass('ipa-broad') ? 'broad' : $this.hasClass('ipa-keep') ? 'keep' : type));
-    });
-
-    // ipa explanation
-    $('span.ipa-word').click(onIpaClick).hover(function () {}, function () {
-        clearTimeout(setTimeoutHide);
-        setTimeoutHide = setTimeout(() => {
-            hideIpaExplainer();
-        }, 500);
     });
 }
 
@@ -1004,24 +1145,43 @@ function onIpaClick() {
     html = html.normalize('NFC');
     $explainer.find('span.ipa-display').html(html);
 
-    $explainer.find('span.ipa-unit').click(function () {
-        if ($(this).hasClass('ipa-unit-indirect-highlight')) return;
-        $('.ipa-unit-highlight').removeClass('ipa-unit-highlight');
-        $('.ipa-unit-indirect-highlight').removeClass('ipa-unit-indirect-highlight');
-        $(this).addClass('ipa-unit-highlight').parent('.ipa-unit').addClass('ipa-unit-indirect-highlight');
-        onIpaUnitClick();
-    }).hover(function () {
-        $(this).addClass('ipa-unit-highlight').parent('.ipa-unit').addClass('ipa-unit-indirect-highlight');
-    }, function () {
-        $(this).removeClass('ipa-unit-highlight').parent('.ipa-unit').removeClass('ipa-unit-indirect-highlight');
-    });
+    $explainer.find('span.ipa-unit')
+        .attr({ tabindex: '0', role: 'button' })
+        .on('click', function () {
+            if ($(this).hasClass('ipa-unit-indirect-highlight')) return;
+            $('.ipa-unit-highlight').removeClass('ipa-unit-highlight');
+            $('.ipa-unit-indirect-highlight').removeClass('ipa-unit-indirect-highlight');
+            $(this).addClass('ipa-unit-highlight').parent('.ipa-unit').addClass('ipa-unit-indirect-highlight');
+            onIpaUnitClick();
+        })
+        .on('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                $(this).trigger('click');
+            }
+        })
+        .hover(function () {
+            $(this).addClass('ipa-unit-highlight').parent('.ipa-unit').addClass('ipa-unit-indirect-highlight');
+        }, function () {
+            $(this).removeClass('ipa-unit-highlight').parent('.ipa-unit').removeClass('ipa-unit-indirect-highlight');
+        });
 
-    let left = position.left + $this.width() / 2 - $explainer.width() / 2;
-    left = Math.min(left, $container.width() - $explainer.width() - 5);
-    left = Math.max(left, 5)
-    let top = position.top + $this.height() + 10;
+    const popupWidth = $explainer.outerWidth();
+    const popupHeight = $explainer.outerHeight();
+    let left = position.left + $this.outerWidth() / 2 - popupWidth / 2;
+    left = Math.min(left, $container.width() - popupWidth - 8);
+    left = Math.max(left, 8);
+    const scrollTop = $(window).scrollTop();
+    const viewBottom = scrollTop + $(window).height();
+    let top = position.top + $this.outerHeight() + 10;
+    if (top + popupHeight > viewBottom - 12) {
+        const flippedTop = position.top - popupHeight - 10;
+        if (flippedTop >= scrollTop + 12) {
+            top = flippedTop;
+        }
+    }
     explainerShowing = true;
-    $explainer.css('left', left).css('top', top);
+    $explainer.css({ left: left, top: top });
     $explainer.show(200).focus();
 }
 
@@ -1379,7 +1539,7 @@ function expandTemplates(str, mode) {
                                 if (refNum === 0) {
                                     refNum = activeReferences.push(refStr);
                                 }
-                                result = '<sup><span class="ref-link" data-ref="ref-' + refNum + '">[' + (realName === 'ref' ? '' : getString('note')) + refNum + ']</span></sup>'
+                                result = '<sup><button type="button" class="ref-link" data-ref="ref-' + refNum + '" aria-label="' + htmlEncode(label('跳转到注释 ' + refNum, 'Jump to reference ' + refNum)) + '">[' + (realName === 'ref' ? '' : getString('note')) + refNum + ']</button></sup>';
                                 break;
                             case 'require':
                                 result = '<div data-require="' + htmlEncode(template.args[0]) + '"><span class="content-ajax-loading">' + getString('content-ajax-loading') + '</span></div>';
@@ -1414,7 +1574,7 @@ function expandTemplates(str, mode) {
                             default:
                                 let string = data.templates[template.name];
                                 if (string && string['en']) {
-                                    string = string[langLong] || string[langShort] || string[en];
+                                    string = string[langLong] || string[langShort] || string['en'];
                                 }
                                 if (string && string[template.args.length]) {
                                     let realString = string[template.args.length];
@@ -1444,7 +1604,7 @@ function expandTemplates(str, mode) {
     }
 
     if (mode === 'ipa') {
-        str = '<span class="ipa-word">' + str + '</span>';
+        str = '<span class="ipa-word" tabindex="0" role="button">' + str + '</span>';
     }
 
     return str;
@@ -1476,8 +1636,8 @@ function getIpa(str, lang, mode) {
     }
 
     if (mode === 'std' || mode === 'audio') {
-        str = str.replace(/ /g, '</span><span class="ipa-space"> </span><span class="ipa-word">')
-            .replace(/=(?!")/g, '</span><span class="ipa-liaison">‿</span><span class="ipa-word">');
+        str = str.replace(/ /g, '</span><span class="ipa-space"> </span><span class="ipa-word" tabindex="0" role="button">')
+            .replace(/=(?!")/g, '</span><span class="ipa-liaison">‿</span><span class="ipa-word" tabindex="0" role="button">');
     } else {
         str = str.replace(/ /g, '</span><span class="ipa-space"> </span><span class="ipa-word-non-interactive">')
             .replace(/=(?!")/g, '</span><span class="ipa-liaison">‿</span><span class="ipa-word-non-interactive">');
@@ -1487,7 +1647,7 @@ function getIpa(str, lang, mode) {
         .replace(/[ˈˌ¹²](?!<\/)/g, '<span class="ipa-stress-mark">$&</span>');
 
     if (mode === 'std' || mode === 'audio') {
-        str = '<span class="ipa-word">' + str + '</span>';
+        str = '<span class="ipa-word" tabindex="0" role="button">' + str + '</span>';
     } else {
         str = '<span class="ipa-word-non-interactive">' + str + '</span>';
     }
