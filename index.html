@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CHEN Yibo</title>
+  <title>CHEN Yibo 陳毅博 · Mathematics at CUHK</title>
   <meta
     name="description"
     content="Academic homepage of CHEN Yibo (陳 毅博), Ph.D. Student in Mathematics at The Chinese University of Hong Kong (CUHK). Research interests: Algebraic Geometry, Poisson and Symplectic Geometry, Deformation Theory, Arithmetic Geometry."
@@ -21,7 +21,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="homepage.css" />
 
   <!-- MathJax 3 for LaTeX mathematical expressions -->
   <script>
@@ -54,10 +54,19 @@
   </script>
 </head>
 <body>
+  <a class="skip" href="#top">Skip to main content</a>
   <!-- Sticky Top Navigation -->
   <header class="site-nav">
     <div class="nav-inner">
-      <a class="nav-brand" href="#top">CHEN Yibo</a>
+      <a class="nav-brand" href="#top">
+        <svg viewBox="-20 -20 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.45">
+          <ellipse id="orbit" rx="18" ry="7"/>
+          <use href="#orbit" transform="rotate(45)"/>
+          <use href="#orbit" transform="rotate(90)"/>
+          <use href="#orbit" transform="rotate(135)"/>
+        </svg>
+        CHEN Yibo
+      </a>
       <nav class="nav-links" aria-label="Primary Navigation">
         <a href="#research">Research</a>
         <a href="#education">Education</a>
@@ -71,8 +80,8 @@
         aria-label="Toggle color theme"
         title="Toggle light / dark mode"
       >
-        <span class="icon-sun" aria-hidden="true">☀</span>
-        <span class="icon-moon" aria-hidden="true">☾</span>
+        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
       </button>
     </div>
   </header>
@@ -80,99 +89,47 @@
   <main id="top" class="container">
     <!-- Hero / Header -->
     <section class="hero" aria-label="Introduction">
-      <div class="hero-top">
-        <div class="hero-identity">
-          <h1>
-            <span class="name-en">CHEN Yibo</span>
-            <span class="name-zh" lang="zh-Hant">陳 毅博</span>
-          </h1>
-          <p class="subtitle">Ph.D. Student in Mathematics</p>
-        </div>
-
-        <div class="hero-affiliation">
-          <p class="affil-dept">
-            <a href="https://www.math.cuhk.edu.hk/" target="_blank" rel="noopener noreferrer">
-              Department of Mathematics
-            </a>
-          </p>
-          <p class="affil-uni">The Chinese University of Hong Kong</p>
-          <p class="affil-loc">Sha Tin, N.T., Hong Kong SAR, China</p>
-        </div>
-      </div>
-
-      <hr class="hero-rule" />
-
-      <div class="hero-bio">
-        <p>
-          I am a Ph.D. student in the Department of Mathematics at
-          <strong>The Chinese University of Hong Kong (CUHK)</strong>, advised by
-          <a href="https://sites.google.com/view/mykola-matviichuk" target="_blank" rel="noopener noreferrer">Prof. Mykola Matviichuk</a>.
-          Previously, I was a Research Student in the Department of Mathematics at
-          <strong>Kyoto University</strong> (advised by <a href="https://www.math.kyoto-u.ac.jp/~tetsushi/" target="_blank" rel="noopener noreferrer">Prof. Ito Tetsushi</a>),
-          completed my Master of Mathematical Sciences at <strong>Nagoya University</strong>
-          (advised by <a href="https://shotanimoto.wordpress.com/" target="_blank" rel="noopener noreferrer">Prof. Tanimoto Sho</a>), and received my B.S. in
-          Mathematics &amp; Applied Mathematics (with a Minor in Japanese) from
-          <strong>Tongji University</strong>.
-        </p>
-
-        <div class="contact-bar">
-          <a class="contact-chip" href="mailto:ybchen@math.cuhk.edu.hk">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm0 2 8 5 8-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>ybchen@math.cuhk.edu.hk</span>
+      <div class="bio">
+        <a class="department" href="https://www.math.cuhk.edu.hk/">Department of Mathematics</a>
+        <h1>CHEN Yibo <span lang="zh-Hant">陳毅博</span></h1>
+        <p>I am a Ph.D. student in mathematics at <strong>The Chinese University of Hong Kong</strong>, advised by
+          <a href="https://sites.google.com/view/mykola-matviichuk">Prof.&nbsp;Mykola&nbsp;Matviichuk</a>.</p>
+        <p>My interests lie in algebraic geometry, particularly Poisson structures on algebraic varieties and log-symplectic geometry.</p>
+        <div class="contact">
+          <a class="cv" href="cv.pdf" target="_blank" rel="noopener">
+            CV (PDF)
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
           </a>
-          <button
-            id="copy-email"
-            class="contact-chip contact-chip-btn"
-            type="button"
-            data-email="ybchen@math.cuhk.edu.hk"
-            title="Copy email address"
-          >
-            Copy Email
-          </button>
-          <a
-            class="contact-chip"
-            href="https://www.math.cuhk.edu.hk/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5zm-6 7.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>CUHK Math</span>
-          </a>
-          <a
-            class="contact-chip"
-            href="cv.pdf"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6zm0 0v6h6M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>CV (PDF)</span>
-          </a>
+          <div class="email">
+            <a href="mailto:ybchen@math.cuhk.edu.hk">ybchen@math.cuhk.edu.hk</a>
+            <button hidden id="copy-email" aria-label="Copy email address" title="Copy email address">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>
+            </button>
+            <span role="status"></span>
+          </div>
         </div>
       </div>
+      <figure hidden>
+        <svg id="quadric" viewBox="-210 -176 420 352" aria-label="A one-sheeted hyperboloid with its two families of straight lines" role="img">
+          <g transform="rotate(25)">
+            <path class="axis" d="M-191 0H191 M0 -184V184 M-164 51 164 -51"/>
+            <g id="rulings" />
+          </g>
+        </svg>
+        <figcaption><i>x</i>² + <i>y</i>² − <i>z</i>² = 1</figcaption>
+      </figure>
     </section>
 
-    <!-- Research Interests -->
     <section id="research" class="section">
-      <h2>Research Interests</h2>
-      <div class="kv-grid">
-        <div class="kv-label">Primary Fields</div>
-        <div class="kv-content">
-          <ul class="tag-list">
-            <li>Algebraic Geometry</li>
-            <li>Poisson and Symplectic Geometry</li>
-            <li>Deformation Theory</li>
-            <li>Arithmetic Geometry</li>
-          </ul>
-        </div>
-
-        <div class="kv-label">Specific Topics</div>
-        <div class="kv-content">
-          <p>
-            Poisson structures on algebraic varieties, log-symplectic geometry,
-            deformation quantization, Higgs bundles, moduli spaces, and cohomological
-            methods in algebraic and arithmetic geometry.
-          </p>
-        </div>
+      <h2>Research interests</h2>
+      <div>
+        <ul class="fields">
+          <li>Algebraic geometry</li>
+          <li>Poisson and symplectic geometry</li>
+          <li>Deformation theory</li>
+          <li>Arithmetic geometry</li>
+        </ul>
+        <p>I am also interested in deformation quantization, Higgs bundles, moduli spaces, and cohomological methods in algebraic and arithmetic geometry.</p>
       </div>
     </section>
 
@@ -181,40 +138,40 @@
       <h2>Education</h2>
       <div class="entry-list">
         <article class="entry">
-          <div class="entry-date">Aug. 2026 – <br />Present</div>
+          <div class="entry-date">Aug. 2026 – Present</div>
           <div class="entry-body">
             <div class="entry-header">
               <strong>The Chinese University of Hong Kong (CUHK)</strong>, Hong Kong SAR, China
             </div>
             <div class="entry-sub">Doctor of Philosophy in Mathematics</div>
-            <div class="entry-meta">Advisor: Prof. Mykola Matviichuk</div>
+            <div class="entry-meta">Advisor: <a href="https://sites.google.com/view/mykola-matviichuk">Prof. Mykola Matviichuk</a></div>
           </div>
         </article>
 
         <article class="entry">
-          <div class="entry-date">Oct. 2025 – <br />Mar. 2026</div>
+          <div class="entry-date">Oct. 2025 – Mar. 2026</div>
           <div class="entry-body">
             <div class="entry-header">
               <strong>Kyoto University</strong>, Kyoto, Japan
             </div>
             <div class="entry-sub">Research Student, Department of Mathematics</div>
-            <div class="entry-meta">Advisor: Prof. Ito Tetsushi</div>
+            <div class="entry-meta">Advisor: <a href="https://www.math.kyoto-u.ac.jp/~tetsushi/">Prof. Ito Tetsushi</a></div>
           </div>
         </article>
 
         <article class="entry">
-          <div class="entry-date">Oct. 2023 – <br />Sep. 2025</div>
+          <div class="entry-date">Oct. 2023 – Sep. 2025</div>
           <div class="entry-body">
             <div class="entry-header">
               <strong>Nagoya University</strong>, Nagoya, Japan
             </div>
             <div class="entry-sub">Master of Mathematical Sciences, Graduate School of Mathematics</div>
-            <div class="entry-meta">Advisor: Prof. Tanimoto Sho</div>
+            <div class="entry-meta">Advisor: <a href="https://shotanimoto.wordpress.com/">Prof. Tanimoto Sho</a></div>
           </div>
         </article>
 
         <article class="entry">
-          <div class="entry-date">Sep. 2018 – <br />Jul. 2023</div>
+          <div class="entry-date">Sep. 2018 – Jul. 2023</div>
           <div class="entry-body">
             <div class="entry-header">
               <strong>Tongji University</strong>, Shanghai, China
@@ -224,7 +181,7 @@
         </article>
 
         <article class="entry">
-          <div class="entry-date">Sep. 2020 – <br />Jul. 2023</div>
+          <div class="entry-date">Sep. 2020 – Jul. 2023</div>
           <div class="entry-body">
             <div class="entry-header">
               <strong>Tongji University</strong>, Shanghai, China
@@ -254,7 +211,7 @@
               Deligne’s Proof of the Ramanujan Conjecture: A Geometric Approach via Étale Cohomology
             </div>
             <div class="entry-meta">
-              Advisor: Prof. Tanimoto Sho;
+              Advisor: <a href="https://shotanimoto.wordpress.com/">Prof. Tanimoto Sho</a> ·
               Co-advisor: Prof. Henrik Bachmann
             </div>
           </div>
@@ -282,7 +239,7 @@
 
     <!-- Teaching Experience -->
     <section id="teaching" class="section">
-      <h2>Teaching Experience</h2>
+      <h2>Teaching</h2>
       <div class="entry-list">
         <article class="entry">
           <div class="entry-date">Spring 2027</div>
@@ -316,7 +273,7 @@
 
     <!-- Languages & Technical Skills -->
     <section id="skills" class="section">
-      <h2>Languages &amp; Technical Skills</h2>
+      <h2>Languages &amp; skills</h2>
       <div class="kv-grid">
         <div class="kv-label">Languages</div>
         <div class="kv-content">Chinese (Native), English (Fluent), Japanese (Advanced).</div>
@@ -328,9 +285,9 @@
       </div>
     </section>
 
-    <!-- Interests beyond Mathematics -->
+    <!-- Beyond mathematics -->
     <section id="interests" class="section">
-      <h2>Interests beyond Mathematics</h2>
+      <h2>Beyond mathematics</h2>
       <div class="kv-grid">
         <div class="kv-label">Subjects</div>
         <div class="kv-content">
@@ -347,7 +304,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>&copy; 2026 CHEN Yibo &middot; Department of Mathematics, CUHK</span>
+      <span>&copy; 2026 CHEN Yibo &middot; CUHK &middot; Sha Tin, N.T., Hong Kong SAR, China</span>
       <span class="footer-right">
         <span>Last updated: December 2026</span>
         <a
@@ -381,44 +338,73 @@
         });
       }
 
-      // Copy email interaction
-      var copyBtn = document.getElementById('copy-email');
-      if (copyBtn && navigator.clipboard) {
-        copyBtn.addEventListener('click', function () {
-          var email = copyBtn.getAttribute('data-email');
-          navigator.clipboard.writeText(email).then(function () {
-            var orig = copyBtn.textContent;
-            copyBtn.textContent = 'Copied!';
-            copyBtn.classList.add('copied');
-            setTimeout(function () {
-              copyBtn.textContent = orig;
-              copyBtn.classList.remove('copied');
-            }, 1800);
-          });
+      const copy = document.querySelector('#copy-email');
+      const status = document.querySelector('[role="status"]');
+      let timer;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        copy.hidden = false;
+        copy.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(copy.previousElementSibling.textContent);
+            status.textContent = 'Copied!';
+          } catch {
+            status.textContent = 'Please copy the address manually.';
+          }
+          clearTimeout(timer);
+          timer = setTimeout(() => { status.textContent = ''; }, 2200);
         });
       }
 
-      // Highlight active navigation section on scroll
-      var sections = Array.prototype.slice.call(document.querySelectorAll('main section[id]'));
-      var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav-links a'));
-      if ('IntersectionObserver' in window && sections.length && navLinks.length) {
-        var observer = new IntersectionObserver(
-          function (entries) {
-            entries.forEach(function (entry) {
-              if (entry.isIntersecting) {
-                var id = entry.target.getAttribute('id');
-                navLinks.forEach(function (link) {
-                  link.classList.toggle('active', link.getAttribute('href') === '#' + id);
-                });
-              }
-            });
-          },
-          { rootMargin: '-20% 0px -68% 0px' }
-        );
-        sections.forEach(function (sec) {
-          observer.observe(sec);
-        });
+      const links = [...document.querySelectorAll('.nav-links a')];
+      const sections = [...document.querySelectorAll('.section')];
+      function markSection() {
+        const boundary = document.querySelector('header').offsetHeight + 55;
+        const current = sections.filter(s => s.getBoundingClientRect().top <= boundary).pop();
+        for (const link of links) {
+          if (current && link.hash === '#' + current.id) link.setAttribute('aria-current', 'location');
+          else link.removeAttribute('aria-current');
+        }
       }
+      markSection();
+      window.addEventListener('scroll', markSection, { passive: true });
+      window.addEventListener('resize', markSection);
+
+      // Orthographic projection of the two rulings through each point on the waist.
+      const mesh = document.querySelector('#rulings');
+      function draw(path, style) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        line.setAttribute('d', path);
+        line.setAttribute('class', style);
+        mesh.appendChild(line);
+      }
+      const scale = 63, limit = 1.82, slope = 0.35;
+      const front = Math.sqrt(1 - slope * slope);
+      function project(x, y, z) {
+        return (scale * x).toFixed(2) + ',' + (scale * (slope * y - front * z)).toFixed(2);
+      }
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 52; i++) {
+          const angle = i * 2 * Math.PI / 52;
+          const c = Math.cos(angle), s = Math.sin(angle);
+          const point = z => project(c - side*z*s, s + side*z*c, z);
+          const depth = z => front * (s + side*z*c) - slope*z;
+          const cuts = [-limit, limit];
+          if (depth(-limit) * depth(limit) < 0) cuts.splice(1, 0, -front*s / (side*front*c - slope));
+          for (let j = 1; j < cuts.length; j++) {
+            const a = cuts[j-1], b = cuts[j];
+            draw('M' + point(a) + 'L' + point(b), depth((a+b)/2) > 0 ? 'near' : 'far');
+          }
+        }
+      }
+      for (const z of [-limit, 0, limit]) {
+        let d = '';
+        for (let i = 0; i <= 144; i++) {
+          const a = i * Math.PI / 72, r = Math.hypot(1, z);
+          d += (i ? 'L' : 'M') + project(r*Math.cos(a), r*Math.sin(a), z);
+        }
+        draw(d, z ? 'rim' : 'waist');
+      }
+      document.querySelector('figure').hidden = false;
     })();
   </script>
 </body>
