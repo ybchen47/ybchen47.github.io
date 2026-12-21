@@ -295,14 +295,18 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const compact = window.matchMedia('(max-width: 760px), (max-height: 520px)');
   function collapseDrawer(collapsed) {
     drawerBody.classList.toggle('collapsed', collapsed);
-    drawerToggle.textContent = collapsed ? '展開' : '收起';
+    drawerToggle.title = collapsed ? '展開面板' : '收起面板';
+    drawerToggle.setAttribute('aria-label', drawerToggle.title);
     drawerToggle.setAttribute('aria-expanded', String(!collapsed));
   }
   collapseDrawer(compact.matches);
   compact.addEventListener('change', () => collapseDrawer(compact.matches));
 
   function setDrawerTab(tabName) {
-    drawerTabs.forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tabName));
+    drawerTabs.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+      btn.setAttribute('aria-pressed', String(btn.dataset.tab === tabName));
+    });
     tabShuttle.classList.toggle('hidden', tabName !== 'shuttle');
     tabDining.classList.toggle('hidden', tabName !== 'dining');
     tabCampus.classList.toggle('hidden', tabName !== 'campus');
@@ -413,7 +417,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
       const isCjk = /[\u4e00-\u9fff]/.test(r.code);
       const shortTitle = BUS_TILE_SHORT_NAMES[r.code] || r.zh;
       tile.innerHTML = `
-        <div class="bus-tile-shield ${r.textDark ? 'dark-text' : ''}" style="background:${r.gradient}">
+        <div class="bus-tile-shield ${(r.textDark || ['2S', '下行'].includes(r.code)) ? 'dark-text' : ''}" style="background:${r.color}">
           <span class="bus-tile-code ${isCjk ? 'is-cjk' : ''}">${escapeHtml(r.code)}</span>
           <span class="tile-status-dot ${st.state}" aria-label="${escapeHtml(st.label)}"></span>
         </div>
@@ -654,7 +658,10 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   // --- Color mode switch ---
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
       btn.classList.add('active');
       callbacks.onColorModeChange(btn.dataset.mode);
     });
@@ -684,7 +691,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     for (const btn of [diningOnlyBtn, diningOnlyBtnTab]) {
       if (!btn) continue;
       btn.classList.toggle('active', diningOnlyActive);
-      btn.textContent = diningOnlyActive ? '顯示全部樓宇' : '高亮餐飲樓宇';
+      btn.textContent = diningOnlyActive ? '顯示全部樓宇' : '顯示餐飲樓宇';
     }
     if (diningOnlyActive) {
       activeZoneKey = null;
@@ -703,6 +710,8 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const exagVal = document.getElementById('exag-val');
   exagSlider.addEventListener('input', () => {
     const val = parseFloat(exagSlider.value);
+    const pct = 100 * (val - exagSlider.min) / (exagSlider.max - exagSlider.min);
+    exagSlider.style.setProperty('--progress', pct + '%');
     exagVal.textContent = `${val.toFixed(1)}×`;
     callbacks.onExaggerationChange(val);
   });
@@ -737,7 +746,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
       for (const btn of [diningOnlyBtn, diningOnlyBtnTab]) {
         if (!btn) continue;
         btn.classList.remove('active');
-        btn.textContent = '高亮餐飲樓宇';
+        btn.textContent = '顯示餐飲樓宇';
       }
     }
     zoneChips.forEach((btn, key) => {
@@ -809,16 +818,28 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   btnZoomIn.addEventListener('click', () => callbacks.onZoomIn());
   btnZoomOut.addEventListener('click', () => callbacks.onZoomOut());
 
+  // Avoid rewriting the toolbar and forcing Safari to lay it out again
+  // on every animation frame while only the buses are moving.
+  let lastHeading, lastMode, lastPitch;
   function updateCameraControls({ is3D, pitchDeg, azimuth }) {
-    const deg = (azimuth * 180) / Math.PI;
-    compassNeedle.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-    btn3DToggle.classList.toggle('active', Boolean(is3D));
-    btn3DToggle.textContent = is3D ? '2D' : '3D';
-    btn3DToggle.title = is3D ? '切換回 2D 俯視地圖' : '切換至 3D 立體視角';
-    const clampedPitch = Math.max(0, Math.min(72, Math.round(pitchDeg)));
-    pitchReadout.textContent = `${clampedPitch}°`;
-    if (document.activeElement !== pitchSlider) {
-      pitchSlider.value = String(clampedPitch);
+    const heading = (azimuth * 180 / Math.PI).toFixed(1);
+    if (lastHeading !== heading) {
+      compassNeedle.style.transform = `rotate(${heading}deg)`;
+      lastHeading = heading;
+    }
+    if (lastMode !== is3D) {
+      btn3DToggle.classList.toggle('active', is3D);
+      btn3DToggle.textContent = is3D ? '2D' : '3D';
+      btn3DToggle.title = is3D ? '切換回 2D 俯視地圖' : '切換至 3D 立體視角';
+      lastMode = is3D;
+    }
+    const pitch = Math.max(0, Math.min(72, Math.round(pitchDeg)));
+    if (lastPitch !== pitch) {
+      pitchReadout.textContent = `${pitch}°`;
+      lastPitch = pitch;
+    }
+    if (document.activeElement !== pitchSlider && pitchSlider.valueAsNumber !== pitch) {
+      pitchSlider.value = String(pitch);
     }
   }
 

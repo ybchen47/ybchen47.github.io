@@ -431,14 +431,17 @@ function startScene(terrainData, featuresData) {
     ui.hideTooltip();
   });
 
-  renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (e.button === 0) {
-      pointerDownPos = { x: e.clientX, y: e.clientY };
-    }
+  const stage = document.getElementById('map-stage');
+  stage.addEventListener('pointerdown', (e) => {
+    // A second finger invalidates the pending tap, including when it
+    // lands on a label. Lifting it must not select a building or a bus.
+    pointerDownPos = e.target === renderer.domElement && e.isPrimary && e.button === 0
+      ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
   });
+  stage.addEventListener('pointercancel', () => { pointerDownPos = null; });
 
   renderer.domElement.addEventListener('pointerup', (e) => {
-    if (e.button !== 0 || !pointerDownPos) return;
+    if (e.button !== 0 || pointerDownPos?.id !== e.pointerId) return;
     const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
     pointerDownPos = null;
     if (dist > 5) return;

@@ -320,14 +320,21 @@ export class AppleMapController {
   _bindEvents() {
     const el = this.domElement;
 
+    // Map badges are real buttons above the canvas. A pinch or scroll can
+    // start on any of them and move to another element before it ends.
+    const map = el.closest?.('#map-stage') || el;
+    const capture = { capture: true, passive: false };
+
     // Suppress context menu on canvas so Right-Drag cleanly orbits/tilts
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    map.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // --- Mouse & Single-Pointer Events ---
-    el.addEventListener('pointerdown', (e) => {
+    map.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch' && e.target !== el) return;
       if (e.pointerType === 'touch') {
         this._activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (this._activeTouches.size === 2) {
+          this._gestureBase = null;
           this._dragMode = null;
           this._prevTouchState = this._computeTwoTouchState();
         } else if (this._activeTouches.size === 1) {
@@ -348,10 +355,10 @@ export class AppleMapController {
         return;
       }
       this._lastPtr = { x: e.clientX, y: e.clientY };
-      el.setPointerCapture?.(e.pointerId);
+      if (e.target === el) el.setPointerCapture?.(e.pointerId);
     });
 
-    el.addEventListener('pointermove', (e) => {
+    map.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') {
         if (!this._activeTouches.has(e.pointerId)) return;
         this._activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -405,7 +412,12 @@ export class AppleMapController {
       if (e.pointerType === 'touch') {
         this._activeTouches.delete(e.pointerId);
         this._prevTouchState = null;
-        if (this._activeTouches.size === 0) this._dragMode = null;
+        if (this._activeTouches.size === 1) {
+          this._lastPtr = this._activeTouches.values().next().value;
+          this._dragMode = 'pan';
+        } else {
+          this._dragMode = null;
+        }
         return;
       }
       this._dragMode = null;
@@ -413,21 +425,25 @@ export class AppleMapController {
         el.releasePointerCapture(e.pointerId);
       }
     };
-    el.addEventListener('pointerup', endPointer);
-    el.addEventListener('pointercancel', endPointer);
+    map.addEventListener('pointerup', endPointer);
+    map.addEventListener('pointercancel', endPointer);
 
     // Double-click gently zooms in (Apple Maps behavior)
-    el.addEventListener('dblclick', (e) => {
+    map.addEventListener('dblclick', (e) => {
+      if (e.target !== el) return;
       e.preventDefault();
       this.onUserInteract();
       this.zoomByFactor(0.68);
     });
 
     // --- Wheel Event: Multi-Directional Scroll = PAN, Trackpad Pinch (ctrlKey) / Cmd+Wheel = ZOOM ---
-    el.addEventListener(
+    window.addEventListener(
       'wheel',
       (e) => {
+        const zoom = e.ctrlKey || e.metaKey;
+        if (!zoom && !map.contains(e.target)) return; // normal panel scrolling
         e.preventDefault();
+        if (this._gestureBase || this._activeTouches.size >= 2) return;
         this.onUserInteract();
         this.cancelFlight();
 
@@ -442,7 +458,7 @@ export class AppleMapController {
           dy *= 240;
         }
 
-        if (e.ctrlKey || e.metaKey) {
+        if (zoom) {
           // Trackpad two-finger pinch-to-zoom (macOS browsers fire wheel with ctrlKey=true)
           const zoomSpeed = e.ctrlKey ? 0.0085 : 0.0025;
           const factor = Math.exp(dy * zoomSpeed);
@@ -459,53 +475,51 @@ export class AppleMapController {
           this.panByPixels(-dx * 1.15, -dy * 1.15);
         }
       },
-      { passive: false }
+      capture
     );
 
-    // --- Native macOS Trackpad Rotate & Pinch Events (Safari / WKWebView GestureEvent) ---
-    el.addEventListener(
-      'gesturestart',
-      (e) => {
-        e.preventDefault();
-        this.onUserInteract();
-        this.cancelFlight();
-        this._gestureBase = {
-          azimuth: this.target.azimuth,
-          distance: this.target.distance,
-        };
-      },
-      { passive: false }
-    );
+    // Safari can target the document, a label or a control rather than
+    // the canvas. Claim the full pinch sequence in the capture phase.
+    // On touchscreens Pointer Events already supply pan, zoom and twist.
+    window.addEventListener('gesturestart', (e) => {
+      e.preventDefault();
+      if (this._activeTouches.size >= 2) return;
+      this.onUserInteract();
+      this.cancelFlight();
+      this._gestureBase = { azimuth: this.target.azimuth, distance: this.target.distance };
+    }, capture);
 
-    el.addEventListener(
-      'gesturechange',
-      (e) => {
-        e.preventDefault();
-        if (!this._gestureBase) return;
-        this.onUserInteract();
-        this.cancelFlight();
-        // e.rotation is in degrees clockwise on macOS trackpad -> positive azimuth rotates map clockwise
-        if (typeof e.rotation === 'number') {
-          const rotRad = (e.rotation * Math.PI) / 180;
-          this.target.azimuth = this._gestureBase.azimuth + rotRad;
-        }
-        if (typeof e.scale === 'number' && e.scale > 0.05) {
-          this.target.distance = Math.max(
-            MIN_DIST,
-            Math.min(MAX_DIST, this._gestureBase.distance / e.scale)
-          );
-        }
-        this._emitChange();
-      },
-      { passive: false }
-    );
+    window.addEventListener('gesturechange', (e) => {
+      e.preventDefault();
+      const base = this._gestureBase;
+      if (!base || this._activeTouches.size >= 2) return;
+      if (Number.isFinite(e.rotation)) {
+        this.target.azimuth = base.azimuth + e.rotation * Math.PI / 180;
+      }
+      if (Number.isFinite(e.scale) && e.scale > 0) {
+        this.target.distance = THREE.MathUtils.clamp(base.distance / e.scale, MIN_DIST, MAX_DIST);
+      }
+      this._emitChange();
+    }, capture);
 
-    el.addEventListener('gestureend', () => {
+    window.addEventListener('gestureend', (e) => {
+      e.preventDefault();
       this._gestureBase = null;
+    }, capture);
+
+    map.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 1 && e.cancelable) e.preventDefault();
+    }, capture);
+
+    window.addEventListener('blur', () => {
+      this._gestureBase = this._dragMode = this._prevTouchState = null;
+      this._activeTouches.clear();
     });
 
     // --- Keyboard Shortcuts (+ / - zoom, Q / E rotate, R reset north) ---
     window.addEventListener('keydown', (e) => {
+      // Leave browser shortcuts such as Cmd +/- and Cmd R alone.
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (e.key === '=' || e.key === '+') {
         this.zoomByFactor(0.8);

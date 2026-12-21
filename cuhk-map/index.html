@@ -6,10 +6,18 @@
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
   <link rel="icon" type="image/png" href="../assets/images/favicon.png?v=2" />
   <link rel="apple-touch-icon" href="../assets/images/favicon.png?v=2" />
-  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/style.css?v=atlas-2" />
   <script type="importmap">
     {
       "imports": {
+        "./js/terrain.js": "./js/terrain.js?v=atlas-2",
+        "./js/buildings.js": "./js/buildings.js?v=atlas-2",
+        "./js/roads.js": "./js/roads.js?v=atlas-2",
+        "./js/landmarks.js": "./js/landmarks.js?v=atlas-2",
+        "./js/buses.js": "./js/buses.js?v=atlas-2",
+        "./js/cameraController.js": "./js/cameraController.js?v=atlas-2",
+        "./js/ui.js": "./js/ui.js?v=atlas-2",
+        "./js/surface.js": "./js/surface.js?v=atlas-2",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -17,10 +25,33 @@
   </script>
 </head>
 <body>
-  <div id="canvas-wrap"></div>
-  <div id="stop-labels-layer" aria-hidden="true"></div>
-  <div id="dining-labels-layer" aria-hidden="true"></div>
-  <div id="labels-layer" aria-hidden="true"></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="city-block" viewBox="0 0 56 36">
+      <path d="M1 22 25 10l30 12-25 13Z" fill="#d4dfd0"/>
+      <path d="m2 26 33-16m-14 3 30 15" stroke="#fff" stroke-width="1.6"/>
+      <g fill="var(--block-a,#e7e7e4)">
+        <path d="m6 14 9-4 8 4v10l-9 4-8-4Z"/>
+        <path d="m6 14 8 4v10l-8-4Z" fill="#28344c" opacity=".22"/>
+        <path d="m6 14 9-4 8 4-9 4Z" fill="white" opacity=".82"/>
+      </g>
+      <g fill="var(--block-b,#dedfe0)">
+        <path d="m21 6 10-5 9 5v14l-10 5-9-5Z"/>
+        <path d="m21 6 9 5v14l-9-5Z" fill="#28344c" opacity=".24"/>
+        <path d="m21 6 10-5 9 5-10 5Z" fill="white" opacity=".85"/>
+      </g>
+      <g fill="var(--block-c,#e9e8e6)">
+        <path d="m30 21 13-7 8 4v7l-13 7-8-4Z"/>
+        <path d="m30 21 8 4v7l-8-4Z" fill="#28344c" opacity=".24"/>
+        <path d="m30 21 13-7 8 4-13 7Z" fill="white" opacity=".82"/>
+      </g>
+    </symbol>
+  </svg>
+  <main id="map-stage" aria-label="香港中文大學互動地圖">
+    <div id="canvas-wrap"></div>
+    <div id="stop-labels-layer"></div>
+    <div id="dining-labels-layer"></div>
+    <div id="labels-layer"></div>
+  </main>
 
   <!-- Hover tooltip -->
   <div id="hover-tooltip" class="hover-tooltip hidden">
@@ -44,19 +75,35 @@
     <div class="sidebar-panel glass" id="control-drawer">
       <div class="sidebar-top">
         <div class="brand-top">
-          <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-            <rect width="36" height="36" rx="10" fill="currentColor"/>
-            <path d="m6 21 12 6 12-6M6 25l12 6 12-6" stroke="#efca72" stroke-width="1.6" stroke-linejoin="round"/>
-            <path d="m6 17 7-8 4 4 5-7 8 11-12 6Z" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+          <svg class="brand-mark" width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="plum" x2="1" y2="1">
+                <stop stop-color="#86476f"/><stop offset="1" stop-color="#482048"/>
+              </linearGradient>
+              <clipPath id="seal"><rect width="40" height="40" rx="12"/></clipPath>
+            </defs>
+            <g clip-path="url(#seal)">
+              <rect width="40" height="40" fill="url(#plum)"/>
+              <circle cx="26" cy="11" r="4" fill="#f3cd83"/>
+              <g stroke="#fff8ef" stroke-width="1.45" stroke-linejoin="round">
+                <path d="m-2 29 16-17 9 10 6-5 14 12"/>
+                <path d="m-2 33 16-16 9 10 6-5 14 12" opacity=".8"/>
+                <path d="m-2 38 16-16 9 10 6-5 14 12" opacity=".55"/>
+              </g>
+            </g>
           </svg>
           <div class="brand-titles">
-            <h1>香港中文大學 3D 校園地圖</h1>
+            <h1>香港中文大學校園地圖</h1>
             <p class="brand-sub">CUHK Campus Map</p>
           </div>
-          <button id="drawer-toggle" aria-controls="drawer-body" aria-expanded="true" class="chip-btn" title="展開/收起">收起</button>
+          <button id="drawer-toggle" aria-controls="drawer-body" aria-expanded="true" aria-label="收起面板" title="收起面板">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16m6.5-11-3 3 3 3"/>
+            </svg>
+          </button>
         </div>
         <div class="search-wrap">
-          <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
             <circle cx="9" cy="9" r="6"></circle>
             <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"></path>
           </svg>
@@ -74,9 +121,15 @@
       <div class="sidebar-collapsible" id="drawer-body">
         <div class="drawer-tabs-bar">
           <div class="drawer-tabs">
-            <button class="drawer-tab active" data-tab="campus">地圖</button>
-            <button class="drawer-tab" data-tab="shuttle">校巴</button>
-            <button class="drawer-tab" data-tab="dining">餐廳</button>
+            <button class="drawer-tab active" data-tab="campus" aria-pressed="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3Zm7-3v17m6-14v17"/></svg>地圖
+            </button>
+            <button class="drawer-tab" data-tab="shuttle" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="16" rx="4"/><path d="M4 12h16M8 7h8M7 19v3m10-3v3M8 15h.5m7 0h.5"/></svg>校巴
+            </button>
+            <button class="drawer-tab" data-tab="dining" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v6a3.5 3.5 0 0 0 7 0V3M7.5 3v18M19 3c-3 1-4 5-4 10h4m0-10v18"/></svg>餐廳
+            </button>
           </div>
         </div>
 
@@ -148,7 +201,7 @@
 
               <div class="dining-tools-row">
                 <label class="toggle-item"><input type="checkbox" id="toggle-open-only" /><span>僅看營業中</span></label>
-                <button id="dining-only-btn-tab" class="dining-filter-btn" type="button">高亮餐飲樓宇</button>
+                <button id="dining-only-btn-tab" class="dining-filter-btn" type="button">顯示餐飲樓宇</button>
               </div>
 
               <div class="status-legend-bar" aria-label="餐廳營業狀態圖例">
@@ -190,18 +243,26 @@
 
           <!-- Tab 3: Campus Display & 9 Colleges -->
           <div class="tab-panel" id="tab-campus">
-            <div class="mode-switch">
-              <button class="mode-btn active" data-mode="white">極簡白模</button>
-              <button class="mode-btn" data-mode="college">書院分色</button>
+            <div class="mode-switch" role="group" aria-label="建築風格">
+              <button class="mode-btn active" data-mode="white" aria-pressed="true">
+                <svg viewBox="0 0 56 36" width="50" height="34" aria-hidden="true">
+                  <use href="#city-block"/>
+                </svg>極簡白模
+              </button>
+              <button class="mode-btn" data-mode="college" aria-pressed="false">
+                <svg viewBox="0 0 56 36" width="50" height="34" aria-hidden="true">
+                  <use href="#city-block"/>
+                </svg>書院分色
+              </button>
             </div>
-
+            <div class="layer-heading">地圖圖層</div>
             <div class="toggle-grid">
               <label class="toggle-item"><input type="checkbox" id="toggle-contours" checked /><span>等高線</span></label>
               <label class="toggle-item"><input type="checkbox" id="toggle-labels" checked /><span>區域標籤</span></label>
               <label class="toggle-item"><input type="checkbox" id="toggle-dining" checked /><span>餐廳標記</span></label>
               <label class="toggle-item"><input type="checkbox" id="toggle-footpaths" checked /><span>校園步道</span></label>
               <label class="toggle-item"><input type="checkbox" id="toggle-context" checked /><span>周邊建築</span></label>
-              <button id="dining-only-btn" class="dining-filter-btn" type="button">高亮餐飲樓宇</button>
+              <button id="dining-only-btn" class="dining-filter-btn" type="button">顯示餐飲樓宇</button>
             </div>
 
             <div class="road-key" aria-label="道路圖例">
@@ -209,7 +270,7 @@
             </div>
             <div class="slider-row">
               <div class="slider-label">
-                <span>地形起伏倍率</span>
+                <span>地形起伏</span>
                 <strong id="exag-val">1.0×</strong>
               </div>
               <input type="range" id="exag-slider" aria-label="地形起伏倍率" min="1.0" max="2.2" step="0.1" value="1.0" />
@@ -217,7 +278,7 @@
 
             <div class="section-divider"></div>
             <div class="zones-head">
-              <span>九大書院與校區</span>
+              <span>書院與校區</span>
               <button id="zone-reset" class="link-btn hidden">顯示全部</button>
             </div>
             <div id="zone-list" class="zone-list"></div>
@@ -290,7 +351,7 @@
   <div class="map-controls-dock" aria-label="地圖視角控制">
     <!-- Draggable Compass Dial (drag to rotate, click to reset North) -->
     <button id="compass-btn" class="dock-btn compass-btn glass" type="button" title="點擊指北 · 左右拖動旋轉視角">
-      <svg id="compass-needle" viewBox="0 0 32 32">
+      <svg id="compass-needle" width="26" height="26" viewBox="0 0 32 32">
         <polygon points="16,4 20,16 16,14 12,16" fill="#c04736" />
         <polygon points="16,28 20,16 16,18 12,16" fill="#7c8794" />
       </svg>
@@ -323,6 +384,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=atlas-2"></script>
 </body>
 </html>
