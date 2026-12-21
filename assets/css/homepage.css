@@ -181,6 +181,7 @@ h2:before {display:flex;align-items:center;gap:12px;content:counter(chapter,deci
 .dictionary-title {display:inline-flex;align-items:center;gap:10px;font:600 26px/1.3 var(--serif)}
 .dictionary-title svg {width:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .dictionary p {margin-top:7px;max-width:59ch;text-wrap:pretty}
+.resource-list .dictionary+.dictionary {margin-top:24px;border-top:1px solid var(--rule);padding-top:24px}
 @media(max-width:930px) {
   .nav-inner {gap:16px}
   .nav-links {gap:16px}
@@ -197,6 +198,6 @@ h2:before {display:flex;align-items:center;gap:12px;content:counter(chapter,deci
 }
 @media print {
   .dictionary-title {font-size:14pt}
-  .dictionary-title:after {content:"ybchen47.github.io/mathpron/";font:10pt var(--sans)}
+  .dictionary-title:after {content:" (" attr(href) ")";font:10pt var(--sans)}
   .dictionary-title svg {display:none}
 }

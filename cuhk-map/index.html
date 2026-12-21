@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
+  <link rel="icon" type="image/png" href="../assets/images/favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="../assets/images/favicon.png?v=2" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js",
+        "three/addons/": "./vendor/three/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="stop-labels-layer" aria-hidden="true"></div>
+  <div id="dining-labels-layer" aria-hidden="true"></div>
+  <div id="labels-layer" aria-hidden="true"></div>
+
+  <!-- Hover tooltip -->
+  <div id="hover-tooltip" class="hover-tooltip hidden">
+    <div class="tt-zh" id="tt-zh"></div>
+    <div class="tt-en" id="tt-en"></div>
+    <div class="tt-meta" id="tt-meta"></div>
+  </div>
+
+  <!-- Loading overlay -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-card">
+      <div class="loading-crest">CUHK</div>
+      <div class="loading-title">香港中文大學三維校園沙盤</div>
+      <div class="loading-sub" id="loading-status">正在載入 5 米官方地形與建築數據…</div>
+      <div class="loading-bar"><div class="loading-fill" id="loading-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Unified Left Sidebar Card (Brand + Search + Tabs + Content) -->
+  <header class="top-left-bar">
+    <div class="sidebar-panel glass" id="control-drawer">
+      <div class="sidebar-top">
+        <div class="brand-top">
+          <span class="brand-dot"></span>
+          <div class="brand-titles">
+            <h1>香港中文大學 3D 校園地圖</h1>
+            <p class="brand-sub">CUHK Architectural Terrain &amp; Campus Map</p>
+          </div>
+          <button id="drawer-toggle" class="chip-btn" title="展開/收起">收起</button>
+        </div>
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="9" cy="9" r="6"></circle>
+            <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"></path>
+          </svg>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="搜尋樓宇、書院或餐廳…"
+            autocomplete="off"
+          />
+          <button id="search-clear" class="icon-btn hidden" title="清除">×</button>
+          <div id="search-results" class="search-results hidden"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-collapsible" id="drawer-body">
+        <div class="drawer-tabs-bar">
+          <div class="drawer-tabs">
+            <button class="drawer-tab active" data-tab="shuttle">
+              <span class="live-dot"></span>校巴
+            </button>
+            <button class="drawer-tab" data-tab="dining">
+              <span class="dining-dot"></span>餐廳
+            </button>
+            <button class="drawer-tab" data-tab="campus">顯示</button>
+          </div>
+        </div>
+
+        <div class="sidebar-scroll" id="sidebar-scroll">
+          <!-- Tab 1: CUHK Official Shuttle Bus & Paid Minibus (Sectioned 3-Col Icon Grid) -->
+          <div class="tab-panel" id="tab-shuttle">
+            <div id="shuttle-grid-view" class="sub-view">
+              <div class="shuttle-meta-bar">
+                <span class="live-summary-pill" id="bus-open-summary">服務中 — / 14</span>
+                <a href="https://transport.cuhk.edu.hk/tc/" target="_blank" rel="noopener noreferrer" class="official-src-link">中大交通處官網</a>
+              </div>
+
+              <div class="toggle-grid">
+                <label class="toggle-item"><input type="checkbox" id="toggle-shuttle" checked /><span>路線與車輛</span></label>
+                <label class="toggle-item"><input type="checkbox" id="toggle-stops" checked /><span>站點與標註</span></label>
+              </div>
+
+              <div class="playback-bar">
+                <button id="bus-pause-btn" class="play-btn" type="button">暫停</button>
+                <div class="speed-group">
+                  <button class="speed-btn" data-speed="0.5" type="button">0.5×</button>
+                  <button class="speed-btn active" data-speed="1" type="button">1×</button>
+                  <button class="speed-btn" data-speed="2" type="button">2×</button>
+                </div>
+              </div>
+
+              <div class="status-legend-bar two-col" aria-label="校巴服務狀態圖例">
+                <div class="status-legend-item"><span>服務正常</span><i class="sl-bar is-green"></i></div>
+                <div class="status-legend-item"><span>服務時間已過</span><i class="sl-bar is-red"></i></div>
+              </div>
+
+              <div id="route-sections" class="icon-sections"></div>
+            </div>
+
+            <div id="route-detail" class="detail-subview hidden">
+              <div class="detail-back-bar">
+                <button id="route-back-btn" class="back-btn" type="button">← 返回校巴列表</button>
+                <span class="detail-live-pill" id="rd-live-pill"></span>
+              </div>
+              <div class="rd-head">
+                <div class="rd-title-wrap">
+                  <span class="route-badge" id="rd-badge"></span>
+                  <div>
+                    <strong id="rd-title"></strong>
+                    <div class="rd-sub" id="rd-en"></div>
+                  </div>
+                </div>
+                <button id="rd-follow-btn" class="follow-btn" type="button">跟隨視角</button>
+              </div>
+              <div class="rd-schedule">
+                <div class="rd-row"><span>服務日子</span><strong id="rd-days"></strong></div>
+                <div class="rd-row"><span>服務時間</span><strong id="rd-hours"></strong></div>
+                <div class="rd-row"><span>開出班次</span><strong id="rd-freq"></strong></div>
+                <div class="rd-row"><span>車費規定</span><strong id="rd-fare"></strong></div>
+              </div>
+              <div class="rd-notes" id="rd-notes"></div>
+              <div class="rd-stops-head" id="rd-stops-head">官方行車路線圖（點擊站名定位）</div>
+              <div id="rd-stops" class="rd-stops"></div>
+            </div>
+          </div>
+
+          <!-- Tab 2: CUHK Campus Restaurants (Sectioned 3-Col Icon Grid) -->
+          <div class="tab-panel hidden" id="tab-dining">
+            <div id="dining-grid-view" class="sub-view">
+              <div class="shuttle-meta-bar">
+                <span class="live-summary-pill" id="dining-open-summary">營業中 — / 36</span>
+                <a href="https://ueatwhat.com" target="_blank" rel="noopener noreferrer" class="dining-src-link">中大今天吃什麼</a>
+              </div>
+
+              <div class="dining-tools-row">
+                <label class="toggle-item"><input type="checkbox" id="toggle-open-only" /><span>僅看營業中</span></label>
+                <button id="dining-only-btn-tab" class="dining-filter-btn" type="button">高亮餐飲樓宇</button>
+              </div>
+
+              <div class="status-legend-bar" aria-label="餐廳營業狀態圖例">
+                <div class="status-legend-item"><span>正在營業</span><i class="sl-bar is-green"></i></div>
+                <div class="status-legend-item"><span>稍後營業</span><i class="sl-bar is-yellow"></i></div>
+                <div class="status-legend-item"><span>今日關閉</span><i class="sl-bar is-red"></i></div>
+              </div>
+
+              <div id="dining-sections" class="icon-sections"></div>
+            </div>
+
+            <div id="dining-detail" class="detail-subview hidden">
+              <div class="detail-back-bar">
+                <button id="dining-back-btn" class="back-btn" type="button">← 返回餐廳列表</button>
+                <span class="rest-status" id="dd-status"></span>
+              </div>
+              <div class="dd-hero">
+                <div class="dd-logo-box"><img id="dd-logo" src="" alt="" /></div>
+                <div class="dd-hero-text">
+                  <strong id="dd-name"></strong>
+                  <div class="dd-alias" id="dd-alias"></div>
+                  <div class="dd-zone-pill" id="dd-zone"></div>
+                </div>
+              </div>
+              <div class="rd-schedule">
+                <div class="rd-row"><span>所在樓宇</span><strong id="dd-building"></strong></div>
+                <div class="rd-row"><span>具體位置</span><strong id="dd-location"></strong></div>
+                <div class="rd-row"><span>菜系類型</span><strong id="dd-types"></strong></div>
+                <div class="rd-row"><span>人均／評分</span><strong id="dd-price-rating"></strong></div>
+              </div>
+              <div class="rd-stops-head">每週及公眾假期營業時間</div>
+              <div id="dd-hours" class="rest-hours"></div>
+              <div class="dd-actions">
+                <button id="dd-focus-btn" class="primary-btn" type="button">聚焦所在樓宇</button>
+                <button id="dd-open-insp-btn" class="secondary-btn" type="button">樓宇完整詳情</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Campus Display & 9 Colleges -->
+          <div class="tab-panel hidden" id="tab-campus">
+            <div class="mode-switch">
+              <button class="mode-btn active" data-mode="white">極簡白模</button>
+              <button class="mode-btn" data-mode="college">書院分色</button>
+            </div>
+
+            <div class="toggle-grid">
+              <label class="toggle-item"><input type="checkbox" id="toggle-contours" checked /><span>等高線</span></label>
+              <label class="toggle-item"><input type="checkbox" id="toggle-labels" checked /><span>區域標籤</span></label>
+              <label class="toggle-item"><input type="checkbox" id="toggle-dining" checked /><span>餐廳標記</span></label>
+              <label class="toggle-item"><input type="checkbox" id="toggle-footpaths" checked /><span>校園步道</span></label>
+              <label class="toggle-item"><input type="checkbox" id="toggle-context" checked /><span>周邊建築</span></label>
+              <button id="dining-only-btn" class="dining-filter-btn" type="button">高亮餐飲樓宇</button>
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-label">
+                <span>地形起伏倍率</span>
+                <strong id="exag-val">1.0×</strong>
+              </div>
+              <input type="range" id="exag-slider" min="1.0" max="2.2" step="0.1" value="1.0" />
+            </div>
+
+            <div class="section-divider"></div>
+            <div class="zones-head">
+              <span>九大書院與校區</span>
+              <button id="zone-reset" class="link-btn hidden">顯示全部</button>
+            </div>
+            <div id="zone-list" class="zone-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Follow-Bus HUD banner -->
+  <div id="follow-hud" class="follow-hud glass hidden">
+    <span class="fh-badge" id="fh-badge">1A</span>
+    <div class="fh-info">
+      <div class="fh-title" id="fh-title">正在跟隨校巴</div>
+      <div class="fh-sub" id="fh-sub">下一站：—</div>
+    </div>
+    <button id="fh-exit" class="chip-btn" type="button">退出跟隨</button>
+  </div>
+
+  <!-- Right-side Building Inspector -->
+  <aside id="inspector" class="inspector glass hidden" aria-live="polite">
+    <div class="inspector-head">
+      <span class="zone-pill" id="insp-zone-pill">
+        <span class="zone-dot" id="insp-zone-dot"></span>
+        <span id="insp-zone-name"></span>
+      </span>
+      <button id="insp-close" class="icon-btn" title="關閉">×</button>
+    </div>
+    <h2 id="insp-zh" class="insp-zh"></h2>
+    <div id="insp-en" class="insp-en"></div>
+    <div id="insp-zone-desc" class="insp-desc"></div>
+
+    <div class="metrics-grid">
+      <div class="metric-box">
+        <span class="metric-label">建築類型</span>
+        <strong id="insp-cat">—</strong>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">樓層 / 估算高度</span>
+        <strong id="insp-height">—</strong>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">基底海拔</span>
+        <strong id="insp-elev">—</strong>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">建築佔地</span>
+        <strong id="insp-area">—</strong>
+      </div>
+    </div>
+
+    <div id="insp-dining" class="insp-dining hidden">
+      <div class="insp-dining-head">
+        <span id="insp-dining-title">樓內餐廳與營業時間</span>
+        <a href="https://ueatwhat.com" target="_blank" rel="noopener noreferrer" class="dining-src-link">中大今天吃什麼</a>
+      </div>
+      <div id="insp-dining-list" class="insp-dining-list"></div>
+    </div>
+
+    <div class="insp-actions">
+      <button id="insp-focus" class="primary-btn">拉近聚焦此樓宇</button>
+      <button id="insp-zone-filter" class="secondary-btn">高亮同區域建築</button>
+    </div>
+  </aside>
+
+  <!-- Bottom Camera Viewpoints Bar -->
+  <nav class="viewpoints-bar glass" id="viewpoints-bar" aria-label="快捷視角"></nav>
+
+  <!-- Apple Maps Style Right-Side Navigation Dock (Compass · 3D/Pitch · Zoom) -->
+  <div class="map-controls-dock" aria-label="地圖視角控制">
+    <!-- Draggable Compass Dial (drag to rotate, click to reset North) -->
+    <button id="compass-btn" class="dock-btn compass-btn glass" type="button" title="點擊指北 · 左右拖動旋轉視角">
+      <svg id="compass-needle" viewBox="0 0 32 32">
+        <polygon points="16,4 20,16 16,14 12,16" fill="#c04736" />
+        <polygon points="16,28 20,16 16,18 12,16" fill="#7c8794" />
+      </svg>
+      <span>N</span>
+    </button>
+
+    <!-- 3D / 2D Toggle + Pitch Angle Control -->
+    <div class="pitch-dock glass" id="pitch-dock">
+      <button id="btn-3d-toggle" class="btn-3d" type="button" title="切換 2D / 3D 視角">3D</button>
+      <div class="pitch-readout" id="pitch-readout">0°</div>
+      <div class="pitch-slider-wrap" title="拖動調整俯仰角度 (0°–72°)">
+        <input id="pitch-slider" type="range" min="0" max="72" step="1" value="0" aria-label="3D 俯仰角度" />
+      </div>
+    </div>
+
+    <!-- Apple Maps + / - Zoom Stack -->
+    <div class="zoom-stack glass">
+      <button id="btn-zoom-in" class="zoom-btn" type="button" title="放大 (+)">+</button>
+      <div class="zoom-sep"></div>
+      <button id="btn-zoom-out" class="zoom-btn" type="button" title="縮小 (-)">−</button>
+    </div>
+  </div>
+
+  <!-- Bottom-right attribution & Apple Maps gesture hint -->
+  <div class="bottom-right-meta">
+    <div class="attribution glass">
+      拖動／各向滾輪平移 · 捏合或 +/- 縮放 · 觸控板旋轉／拖動指南針／右鍵旋轉 · 點擊 3D 調俯仰角
+      <span class="attr-sep">|</span>
+      地形: 香港地政總署 5m DTM · 矢量: OpenStreetMap · 餐廳: 中大今天吃什麼
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

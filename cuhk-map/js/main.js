@@ -1,0 +1,501 @@
+import * as THREE from 'three';
+import { buildTerrain, createTerrainSampler } from './terrain.js';
+import { buildBuildings } from './buildings.js';
+import { buildRoads } from './roads.js';
+import { buildLandmarks, createZoneLabels, createDiningLabels } from './landmarks.js';
+import { buildShuttleSystem } from './buses.js';
+import { AppleMapController } from './cameraController.js';
+import { initUI, createHongKongOpenChecker } from './ui.js';
+
+const loadingEl = document.getElementById('loading-screen');
+const loadingStatus = document.getElementById('loading-status');
+const loadingFill = document.getElementById('loading-fill');
+
+function setProgress(pct, text) {
+  loadingFill.style.width = `${pct}%`;
+  loadingStatus.textContent = text;
+}
+
+async function boot() {
+  try {
+    setProgress(22, '正在讀取香港地政總署 5m 地形網格…');
+    const [terrainRes, featuresRes] = await Promise.all([
+      fetch('./data/terrain.json'),
+      fetch('./data/features.json'),
+    ]);
+
+    if (!terrainRes.ok || !featuresRes.ok) {
+      throw new Error('無法載入本地數據文件，請確認已透過 HTTP 伺服器開啟專案');
+    }
+
+    setProgress(52, '正在解析校園建築、路網與校巴路線…');
+    const [terrainData, featuresData] = await Promise.all([
+      terrainRes.json(),
+      featuresRes.json(),
+    ]);
+
+    setProgress(78, '正在構建校園地形、道路與校巴系統…');
+    startScene(terrainData, featuresData);
+
+    setProgress(100, '完成！');
+    setTimeout(() => {
+      loadingEl.classList.add('fade-out');
+      setTimeout(() => loadingEl.remove(), 500);
+    }, 180);
+  } catch (err) {
+    console.error(err);
+    loadingStatus.textContent = `載入失敗：${err.message}`;
+    loadingFill.style.background = '#c0392b';
+  }
+}
+
+function startScene(terrainData, featuresData) {
+  const wrap = document.getElementById('canvas-wrap');
+  const stopLabelsLayer = document.getElementById('stop-labels-layer');
+  const diningLabelsLayer = document.getElementById('dining-labels-layer');
+  const labelsLayer = document.getElementById('labels-layer');
+
+  // --- Renderer ---
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  wrap.appendChild(renderer.domElement);
+
+  // --- Scene & Atmospheric Mist ---
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#e4ebf1');
+  scene.fog = new THREE.FogExp2('#e4ebf1', 0.00018);
+
+  // --- Camera ---
+  const camera = new THREE.PerspectiveCamera(
+    42,
+    window.innerWidth / window.innerHeight,
+    5,
+    12000
+  );
+
+  // --- Architectural Daylight Lighting Rig ---
+  const hemiLight = new THREE.HemisphereLight('#f6f9ff', '#b9c4be', 0.88);
+  hemiLight.position.set(0, 800, 0);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight('#fff6e8', 1.62);
+  sunLight.position.set(920, 1280, 680);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 150;
+  sunLight.shadow.camera.far = 3600;
+  const d = 1350;
+  sunLight.shadow.camera.left = -d;
+  sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d;
+  sunLight.shadow.camera.bottom = -d;
+  sunLight.shadow.bias = -0.00045;
+  sunLight.shadow.normalBias = 0.6;
+  scene.add(sunLight);
+
+  const fillLight = new THREE.DirectionalLight('#c6dbf5', 0.44);
+  fillLight.position.set(-900, 620, -750);
+  scene.add(fillLight);
+
+  // --- Build World Layers ---
+  const sampler = createTerrainSampler(terrainData);
+
+  const terrain = buildTerrain(terrainData);
+  scene.add(terrain.group);
+
+  const roads = buildRoads(featuresData.roads, featuresData.campusOutline, sampler);
+  scene.add(roads.group);
+
+  const landmarks = buildLandmarks(featuresData);
+  scene.add(landmarks.group);
+
+  const bldgs = buildBuildings(featuresData);
+  scene.add(bldgs.group);
+
+  let currentExag = 1.0;
+  let followedBus = null;
+
+  // --- Apple Maps Style Camera Controller (Default: 2D Top-Down) ---
+  const mapCtrl = new AppleMapController(camera, renderer.domElement, sampler, {
+    onUserInteract: () => {
+      if (followedBus) stopFollowBus();
+    },
+    onChange: (state) => {
+      if (ui) ui.updateCameraControls(state);
+    },
+  });
+
+  const shuttle = buildShuttleSystem(featuresData, sampler, stopLabelsLayer, (s) => {
+    stopFollowBus();
+    mapCtrl.flyTo({
+      x: s.x,
+      z: s.z,
+      distance: mapCtrl.is3D() ? 240 : 420,
+      durationMs: 700,
+    });
+  });
+  scene.add(shuttle.group);
+
+  // --- Navigation Helpers ---
+  function stopFollowBus() {
+    if (!followedBus) return;
+    followedBus = null;
+    ui.updateFollowHud(null);
+  }
+
+  function startFollowBus(busEntry) {
+    if (!busEntry) return;
+    followedBus = busEntry;
+    ui.updateFollowHud(busEntry);
+  }
+
+  function focusBuilding(b) {
+    stopFollowBus();
+    const dist = mapCtrl.is3D()
+      ? Math.max(220, Math.min(380, Math.sqrt(b.area) * 5.2 + b.h * 3.5))
+      : Math.max(360, Math.min(620, Math.sqrt(b.area) * 8.0));
+    mapCtrl.flyTo({
+      x: b.cx,
+      y: b.gElev * currentExag + Math.min(18, b.h * 0.35),
+      z: b.cz,
+      distance: dist,
+      durationMs: 750,
+    });
+  }
+
+  function focusZone(zoneKey) {
+    stopFollowBus();
+    const anchor = featuresData.zoneAnchors[zoneKey];
+    if (!anchor) return;
+    mapCtrl.flyTo({
+      x: anchor[0],
+      z: anchor[2],
+      distance: mapCtrl.is3D() ? 420 : 680,
+      durationMs: 800,
+    });
+  }
+
+  function frameRoute(code) {
+    stopFollowBus();
+    const b = shuttle.getRouteBounds(code);
+    if (!b) return;
+    const dist = mapCtrl.is3D()
+      ? Math.max(460, b.span * 0.92)
+      : Math.max(680, b.span * 1.38);
+    mapCtrl.flyTo({
+      x: b.cx,
+      z: b.cz,
+      distance: dist,
+      durationMs: 820,
+    });
+  }
+
+  // --- 3D Projected Zone & Dining Labels ---
+  const isRestaurantOpen = createHongKongOpenChecker(featuresData.holidays);
+
+  const zoneLabels = createZoneLabels(featuresData, labelsLayer, (zoneKey) => {
+    ui.setDrawerTab('campus');
+    ui.setActiveZone(zoneKey, true);
+  });
+
+  const diningLabels = createDiningLabels(
+    featuresData,
+    diningLabelsLayer,
+    isRestaurantOpen,
+    (b) => {
+      bldgs.setSelected(b.id);
+      ui.showInspector(b);
+      focusBuilding(b);
+    }
+  );
+
+  // --- UI Wiring ---
+  var ui = initUI(featuresData, {
+    onColorModeChange: (mode) => bldgs.setColorMode(mode),
+    onContoursToggle: (v) => terrain.setContoursVisible(v),
+    onLabelsToggle: (v) => zoneLabels.setVisible(v),
+    onDiningLabelsToggle: (v) => diningLabels.setVisible(v),
+    onDiningOnlyToggle: (v) => bldgs.setDiningOnly(v),
+    onFootpathsToggle: (v) => roads.setFootpathsVisible(v),
+    onContextToggle: (v) => bldgs.setContextVisible(v),
+    onExaggerationChange: (exag) => {
+      currentExag = exag;
+      mapCtrl.setExaggeration(exag);
+      terrain.setExaggeration(exag);
+      roads.setExaggeration(exag);
+      landmarks.setExaggeration(exag);
+      bldgs.setExaggeration(exag);
+      shuttle.setExaggeration(exag);
+      zoneLabels.setExaggeration(exag);
+      diningLabels.setExaggeration(exag);
+    },
+    onZoneFilterChange: (zoneKey, shouldFly) => {
+      bldgs.setZoneFilter(zoneKey);
+      if (zoneKey && shouldFly) {
+        focusZone(zoneKey);
+      }
+    },
+    onSelectViewpoint: (lm) => {
+      stopFollowBus();
+      if (lm.key === 'overview') {
+        mapCtrl.flyTo({
+          x: 40,
+          z: 40,
+          distance: mapCtrl.is3D() ? 1420 : 2150,
+          azimuth: mapCtrl.is3D() ? 0.45 : 0,
+          durationMs: 820,
+        });
+        return;
+      }
+      const off = lm.camOffset || [240, 170, 240];
+      const baseDist = Math.hypot(off[0], off[1], off[2]);
+      mapCtrl.flyTo({
+        x: lm.x,
+        z: lm.z,
+        distance: mapCtrl.is3D() ? baseDist : Math.max(520, baseDist * 1.45),
+        durationMs: 820,
+      });
+    },
+    onFocusBuilding: (b) => focusBuilding(b),
+    onClearSelection: () => bldgs.setSelected(null),
+    onSearchSelectBuilding: (b) => {
+      bldgs.setZoneFilter(null);
+      bldgs.setSelected(b.id);
+      ui.showInspector(b);
+      focusBuilding(b);
+    },
+    onSelectRestaurantBuilding: (b, openInspector) => {
+      bldgs.setSelected(b.id);
+      focusBuilding(b);
+      if (openInspector) {
+        ui.showInspector(b);
+      }
+    },
+    // Apple Maps right-side controls
+    onToggle3D: () => {
+      stopFollowBus();
+      mapCtrl.toggle3D();
+    },
+    onPitchChange: (deg) => {
+      stopFollowBus();
+      mapCtrl.setPitchDeg(deg);
+    },
+    onRotateDelta: (rad) => {
+      stopFollowBus();
+      mapCtrl.rotateByRad(rad);
+    },
+    onResetNorth: () => {
+      stopFollowBus();
+      mapCtrl.resetNorth();
+    },
+    onZoomIn: () => {
+      stopFollowBus();
+      mapCtrl.zoomByFactor(0.75);
+    },
+    onZoomOut: () => {
+      stopFollowBus();
+      mapCtrl.zoomByFactor(1.33);
+    },
+    // Shuttle Bus & Paid Minibus callbacks
+    onShuttleToggle: (v) => {
+      shuttle.setVisible(v);
+      if (!v) stopFollowBus();
+    },
+    onStopsToggle: (v) => shuttle.setStopsVisible(v),
+    onBusPauseToggle: (paused) => shuttle.setPaused(paused),
+    onBusSpeedChange: (speed) => shuttle.setSpeed(speed),
+    onCategoryChange: (cat) => {
+      stopFollowBus();
+      shuttle.setCategory(cat);
+    },
+    onRouteSelect: (code, shouldFrame) => {
+      shuttle.setActiveRoute(code);
+      if (!code) {
+        stopFollowBus();
+      } else if (shouldFrame) {
+        frameRoute(code);
+      }
+    },
+    onFocusStop: (stopId) => {
+      const s = shuttle.getStopById(stopId);
+      if (!s) return;
+      stopFollowBus();
+      mapCtrl.flyTo({
+        x: s.x,
+        z: s.z,
+        distance: mapCtrl.is3D() ? 240 : 420,
+        durationMs: 700,
+      });
+    },
+    onStartFollowRoute: (code) => {
+      const bus = shuttle.getFirstBus(code);
+      if (bus) startFollowBus(bus);
+    },
+    onStopFollowBus: () => stopFollowBus(),
+  }, isRestaurantOpen);
+
+  // Sync initial 2D UI state
+  ui.updateCameraControls({
+    is3D: mapCtrl.is3D(),
+    pitchDeg: mapCtrl.getTargetPitchDeg(),
+    azimuth: mapCtrl.getAzimuth(),
+  });
+
+  // --- Raycasting: Hover & Click Picking (Buses -> Stops -> Campus Buildings) ---
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let pointerDownPos = null;
+
+  function pickInteractive(clientX, clientY) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+
+    if (shuttle.group.visible) {
+      const busHits = raycaster.intersectObjects(shuttle.busPickMeshes, false);
+      const visibleBusHit = busHits.find((h) => h.object.parent && h.object.parent.visible);
+      if (visibleBusHit) {
+        return { kind: 'bus', entry: visibleBusHit.object.userData.busEntry };
+      }
+
+      const stopHits = raycaster.intersectObjects(shuttle.stopPickMeshes, false);
+      const visibleStopHit = stopHits.find((h) => h.object.parent && h.object.parent.visible);
+      if (visibleStopHit) {
+        return { kind: 'stop', stop: visibleStopHit.object.userData.stop };
+      }
+    }
+
+    const bldgHits = raycaster.intersectObjects(bldgs.campusMeshes, false);
+    if (bldgHits.length > 0) {
+      return { kind: 'building', mesh: bldgHits[0].object };
+    }
+    return null;
+  }
+
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (e.buttons !== 0) {
+      ui.hideTooltip();
+      renderer.domElement.style.cursor = 'grabbing';
+      return;
+    }
+    const hit = pickInteractive(e.clientX, e.clientY);
+    if (!hit) {
+      bldgs.setHovered(null);
+      renderer.domElement.style.cursor = 'grab';
+      ui.hideTooltip();
+      return;
+    }
+
+    renderer.domElement.style.cursor = 'pointer';
+    if (hit.kind === 'bus') {
+      bldgs.setHovered(null);
+      ui.showBusTooltip(hit.entry, e.clientX, e.clientY);
+    } else if (hit.kind === 'stop') {
+      bldgs.setHovered(null);
+      ui.showStopTooltip(hit.stop, e.clientX, e.clientY);
+    } else {
+      bldgs.setHovered(hit.mesh);
+      ui.showTooltip(hit.mesh.userData.building, e.clientX, e.clientY);
+    }
+  });
+
+  renderer.domElement.addEventListener('pointerleave', () => {
+    bldgs.setHovered(null);
+    ui.hideTooltip();
+  });
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.button === 0) {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    }
+  });
+
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (e.button !== 0 || !pointerDownPos) return;
+    const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+    pointerDownPos = null;
+    if (dist > 5) return;
+
+    const hit = pickInteractive(e.clientX, e.clientY);
+    if (!hit) {
+      bldgs.setSelected(null);
+      ui.hideInspector();
+      return;
+    }
+
+    if (hit.kind === 'bus') {
+      ui.setDrawerTab('shuttle');
+      ui.setActiveRoute(hit.entry.route.code, false);
+      startFollowBus(hit.entry);
+    } else if (hit.kind === 'stop') {
+      stopFollowBus();
+      mapCtrl.flyTo({
+        x: hit.stop.x,
+        z: hit.stop.z,
+        distance: mapCtrl.is3D() ? 240 : 420,
+        durationMs: 700,
+      });
+    } else {
+      bldgs.setSelected(hit.mesh);
+      ui.showInspector(hit.mesh.userData.building);
+    }
+  });
+
+  // Expose debug handle
+  window.__CUHK_MAP__ = {
+    scene,
+    camera,
+    controller: mapCtrl,
+    shuttle,
+    featuresMeta: featuresData.meta,
+  };
+
+  // --- Resize Handling ---
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // --- Render Loop ---
+  let lastTime = performance.now();
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = (now - lastTime) * 0.001;
+    lastTime = now;
+
+    shuttle.update(dt);
+
+    if (followedBus) {
+      mapCtrl.followVehicle(followedBus.worldPos, followedBus.forward, dt);
+      ui.updateFollowHud(followedBus);
+    } else {
+      mapCtrl.update(now, dt);
+    }
+
+    renderer.render(scene, camera);
+    shuttle.updateStopLabels(camera, window.innerWidth, window.innerHeight);
+    diningLabels.update(camera, window.innerWidth, window.innerHeight);
+    zoneLabels.update(camera, window.innerWidth, window.innerHeight);
+    ui.updateCameraControls({
+      is3D: mapCtrl.is3D(),
+      pitchDeg: mapCtrl.getPitchDeg(),
+      azimuth: mapCtrl.getAzimuth(),
+    });
+  }
+
+  requestAnimationFrame(animate);
+}
+
+boot();

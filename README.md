@@ -8,6 +8,8 @@ The academic homepage lives in `index.html`. Keep `cv.pdf` and `favicon.ico` at 
 
 [Mathpron](https://ybchen47.github.io/mathpron/) is a public pronunciation dictionary linked from the main navigation and Resources. Its standalone web assets live under `mathpron/`. The original [Mathpron snapshot](https://github.com/ssunqf/mathpron.github.io/tree/7bc4e76a8a00a05b8d2dd45504292e4f198648a7) supplied the dictionary entries and recordings. The redesigned interface includes inline audio, keyboard navigation and a generated Gauss illustration. The original project’s licensable content and adaptations thereof are under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Third-party recordings may have separate terms, including [Forvo’s restrictions on commercial use](https://forvo.com/license/). See [credits and licenses](https://ybchen47.github.io/mathpron/#About), [software license](mathpron/LICENSE), [font notices](mathpron/fonts/OFL.txt) and [jQuery license](mathpron/jquery-license.txt).
 
+[CUHK 3D Campus Map](https://ybchen47.github.io/cuhk-map/) is an interactive 3D terrain and campus map of The Chinese University of Hong Kong linked from Resources. Its standalone web assets live under `cuhk-map/`.
+
 All changes to Private Links and its contents belong in `private/`.
 
 | Path | Contents |
