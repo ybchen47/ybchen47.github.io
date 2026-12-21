@@ -20,8 +20,15 @@
 
   <script>
     (function () {
+      var TTL = 6 * 60 * 60 * 1000;
       try {
         var saved = localStorage.getItem('theme');
+        var ts = parseInt(localStorage.getItem('theme_ts'), 10);
+        if (saved && (!ts || Date.now() - ts > TTL)) {
+          localStorage.removeItem('theme');
+          localStorage.removeItem('theme_ts');
+          saved = null;
+        }
         if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.setAttribute('data-theme', 'dark');
         }
