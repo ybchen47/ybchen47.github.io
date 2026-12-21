@@ -8,6 +8,7 @@
       document.documentElement.setAttribute('data-theme', next);
       try {
         localStorage.setItem('theme', next);
+        localStorage.setItem('theme_ts', String(Date.now()));
       } catch (e) {}
     });
   }
