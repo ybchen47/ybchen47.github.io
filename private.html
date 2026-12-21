@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Private Links — CHEN Yibo</title>
+
+  <link rel="icon" type="image/png" href="favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="favicon.png?v=2" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="style.css" />
+
+  <script>
+    (function () {
+      var TTL = 6 * 60 * 60 * 1000;
+      try {
+        var saved = localStorage.getItem('theme');
+        var ts = parseInt(localStorage.getItem('theme_ts'), 10);
+        if (saved && (!ts || Date.now() - ts > TTL)) {
+          localStorage.removeItem('theme');
+          localStorage.removeItem('theme_ts');
+          saved = null;
+        }
+        if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="nav-brand" href="index.html">CHEN Yibo</a>
+      <nav class="nav-links" aria-label="Secondary Navigation">
+        <a href="index.html">&larr; Back to Homepage</a>
+      </nav>
+      <button
+        id="theme-toggle"
+        class="theme-toggle"
+        type="button"
+        aria-label="Toggle color theme"
+        title="Toggle light / dark mode"
+      >
+        <span class="icon-sun" aria-hidden="true">☀</span>
+        <span class="icon-moon" aria-hidden="true">☾</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container private-container">
+    <section class="unlocked-view" aria-label="Private Links">
+      <div class="unlocked-header">
+        <div>
+          <h1>Private Links</h1>
+          <p class="unlocked-meta">Updated 2026-12-20</p>
+        </div>
+      </div>
+
+      <hr class="hero-rule" />
+
+      <div class="private-sections">
+        <section class="section private-category">
+          <h2>Private Links</h2>
+          <div class="private-grid">
+            <a
+              class="private-link-card"
+              href="calculator.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <div class="private-link-top">
+                <span class="private-link-title" lang="zh-Hans">佣金计算器</span>
+                <span class="private-link-host private-app-badge">calculator.html</span>
+              </div>
+              <p class="private-link-note" lang="zh-Hans">个人寿险佣金试算工具</p>
+            </a>
+
+            <a
+              class="private-link-card"
+              href="latiao.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <div class="private-link-top">
+                <span class="private-link-title" lang="zh-Hans">穿过世界的每一扇窗</span>
+                <span class="private-link-host private-app-badge">latiao.html</span>
+              </div>
+              <p class="private-link-note" lang="zh-Hans">《致辣条：穿过世界的每一扇窗》交互放映短片</p>
+            </a>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>&copy; 2026 CHEN Yibo &middot; Department of Mathematics, CUHK</span>
+      <a href="index.html">Return to Public Homepage</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var themeBtn = document.getElementById('theme-toggle');
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+          var next = isDark ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try {
+            localStorage.setItem('theme', next);
+            localStorage.setItem('theme_ts', String(Date.now()));
+          } catch (e) {}
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
