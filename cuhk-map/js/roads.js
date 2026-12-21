@@ -42,21 +42,25 @@ export function buildRoads(roadsData, campusOutline, sampler) {
     const border = radius + (radius < 1.5 ? 0.18 : 0.38);
     const ends = new Set();
     for (const line of lines) {
-      const pts = stations(line);
-      if (pts.length < 2) continue;
-      strip(deck, pts, radius);
-      strip(edge, pts, border);
-      for (const p of [pts[0], pts.at(-1)]) {
-        const key = p.x + ',' + p.z;
-        if (ends.has(key)) continue;
-        ends.add(key);
-        cap(deck, p, radius);
-        cap(edge, p, border);
-      }
-      if (spec.dash) dashes(marks, pts, ...spec.dash);
-      if (tier === 'rail') {
-        strip(marks, pts, 0.36, 1.15);
-        strip(marks, pts, 0.36, -1.15);
+      const chains = splitSharpCorners(line);
+      let dashOffset = 0;
+      for (const chain of chains) {
+        const pts = stations(chain);
+        if (pts.length < 2) continue;
+        strip(deck, pts, radius);
+        strip(edge, pts, border);
+        for (const p of [pts[0], pts.at(-1)]) {
+          const key = p.x.toFixed(2) + ',' + p.z.toFixed(2);
+          if (ends.has(key)) continue;
+          ends.add(key);
+          cap(deck, p, radius);
+          cap(edge, p, border);
+        }
+        if (spec.dash) dashOffset = dashes(marks, pts, ...spec.dash, dashOffset);
+        if (tier === 'rail') {
+          strip(marks, pts, 0.36, 1.15);
+          strip(marks, pts, 0.36, -1.15);
+        }
       }
     }
     draw(layer, edge, radius < 1.5 ? '#ab9b82' : '#e0ded3', spec.y - 0.055, 'Edge');
@@ -83,6 +87,29 @@ export function buildRoads(roadsData, campusOutline, sampler) {
     group.traverse(child => { if (child.isMesh) child.scale.y = exag; });
   }
   return { group, setFootpathsVisible, setExaggeration };
+}
+
+// Split polylines wherever the interior turn angle exceeds 45° so each side
+// uses clean segment normals and the vertex receives a round cap() join instead
+// of a pinched or folded clamped miter.
+const SHARP_COS = Math.cos((45 * Math.PI) / 180);
+
+function splitSharpCorners(line) {
+  const pts = line.filter(([x, z], i) => !i || x !== line[i - 1][0] || z !== line[i - 1][1]);
+  if (pts.length < 3) return pts.length >= 2 ? [pts] : [];
+  const chains = [];
+  let start = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const dx1 = pts[i][0] - pts[i - 1][0], dz1 = pts[i][1] - pts[i - 1][1];
+    const dx2 = pts[i + 1][0] - pts[i][0], dz2 = pts[i + 1][1] - pts[i][1];
+    const l1 = Math.hypot(dx1, dz1), l2 = Math.hypot(dx2, dz2);
+    if (l1 > 1e-6 && l2 > 1e-6 && (dx1 * dx2 + dz1 * dz2) / (l1 * l2) < SHARP_COS) {
+      chains.push(pts.slice(start, i + 1));
+      start = i;
+    }
+  }
+  chains.push(pts.slice(start));
+  return chains;
 }
 
 function stations(line) {
@@ -114,14 +141,15 @@ function cap(surface, p, radius) {
   surface.add(ring);
 }
 
-// Keep the dash phase continuous through short segments and follow the
-// same miter normals as the pavement, including at either end of a bend.
-function dashes(surface, pts, dash, gap, width) {
+// Keep the dash phase continuous through short segments and across sharp-corner splits,
+// following the same miter normals as the pavement.
+function dashes(surface, pts, dash, gap, width, startDistance = 0) {
   const cycle = dash + gap;
-  let distance = 0;
+  let distance = startDistance;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
     const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 1e-6) continue;
     function at(d) {
       const t = (d - distance) / len;
       return {
@@ -135,6 +163,7 @@ function dashes(surface, pts, dash, gap, width) {
     }
     distance += len;
   }
+  return distance;
 }
 
 function computeMiterPerp(pts, i, halfW) {

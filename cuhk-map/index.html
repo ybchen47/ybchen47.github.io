@@ -6,19 +6,20 @@
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
   <link rel="icon" type="image/png" href="../assets/images/favicon.png?v=2" />
   <link rel="apple-touch-icon" href="../assets/images/favicon.png?v=2" />
-  <link rel="stylesheet" href="./css/style.css?v=atlas-4" />
+  <link rel="stylesheet" href="./css/style.css?v=atlas-5" />
   <script type="importmap">
     {
       "imports": {
-        "./js/terrain.js": "./js/terrain.js?v=atlas-4",
-        "./js/buildings.js": "./js/buildings.js?v=atlas-4",
-        "./js/roads.js": "./js/roads.js?v=atlas-4",
-        "./js/landmarks.js": "./js/landmarks.js?v=atlas-4",
-        "./js/buses.js": "./js/buses.js?v=atlas-4",
-        "./js/cameraController.js": "./js/cameraController.js?v=atlas-4",
-        "./js/ui.js": "./js/ui.js?v=atlas-4",
-        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-4",
-        "./js/surface.js": "./js/surface.js?v=atlas-4",
+        "./js/terrain.js": "./js/terrain.js?v=atlas-5",
+        "./js/buildings.js": "./js/buildings.js?v=atlas-5",
+        "./js/roads.js": "./js/roads.js?v=atlas-5",
+        "./js/landmarks.js": "./js/landmarks.js?v=atlas-5",
+        "./js/buses.js": "./js/buses.js?v=atlas-5",
+        "./js/driverView.js": "./js/driverView.js?v=atlas-5",
+        "./js/cameraController.js": "./js/cameraController.js?v=atlas-5",
+        "./js/ui.js": "./js/ui.js?v=atlas-5",
+        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-5",
+        "./js/surface.js": "./js/surface.js?v=atlas-5",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -266,7 +267,46 @@
       <div class="fh-title" id="fh-title">正在跟隨校巴</div>
       <div class="fh-sub" id="fh-sub">下一站：—</div>
     </div>
+    <button id="fh-driver-btn" class="driver-enter-btn" type="button">司機視角</button>
     <button id="fh-exit" class="chip-btn" type="button">退出跟隨</button>
+  </div>
+
+  <!-- First-Person Driver's View Windshield & Dashboard HUD -->
+  <div id="driver-hud" class="driver-hud hidden" aria-live="polite">
+    <div class="driver-windshield" aria-hidden="true">
+      <div class="dw-visor"></div>
+      <div class="dw-pillar-left"></div>
+      <div class="dw-pillar-right"></div>
+    </div>
+    <div id="dv-stop-banner" class="driver-stop-banner" aria-hidden="true"></div>
+    <div class="driver-console glass">
+      <div class="dc-route">
+        <span class="dv-badge" id="dv-badge">1</span>
+        <div class="dc-route-meta">
+          <div class="dc-route-name" id="dv-route-name">本部線</div>
+          <div class="dc-hint">拖動環顧四周 · Esc 退出</div>
+        </div>
+      </div>
+      <div class="dc-telemetry">
+        <div class="dc-speed-box">
+          <strong id="dv-speed">0</strong>
+          <span>km/h</span>
+        </div>
+        <div class="dc-next-box">
+          <div class="dc-next-label">下一站</div>
+          <div class="dc-next-val"><strong id="dv-next-stop">—</strong> <span id="dv-next-dist"></span></div>
+        </div>
+      </div>
+      <div class="dc-controls">
+        <button id="dv-pause-btn" class="play-btn" type="button">暫停</button>
+        <div class="speed-group">
+          <button class="speed-btn dv-speed-btn" data-speed="0.5" type="button">0.5×</button>
+          <button class="speed-btn dv-speed-btn active" data-speed="1" type="button">1×</button>
+          <button class="speed-btn dv-speed-btn" data-speed="2" type="button">2×</button>
+        </div>
+        <button id="dv-exit-btn" class="dv-exit-btn" type="button">退出</button>
+      </div>
+    </div>
   </div>
 
   <!-- Right-side Building Inspector -->
@@ -359,6 +399,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=atlas-4"></script>
+  <script type="module" src="./js/main.js?v=atlas-5"></script>
 </body>
 </html>

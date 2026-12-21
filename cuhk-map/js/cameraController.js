@@ -58,6 +58,7 @@ export class AppleMapController {
     this._anim = null;
 
     // Pointer / gesture tracking
+    this.enabled = true;
     this._dragMode = null; // 'pan' | 'orbit'
     this._lastPtr = { x: 0, y: 0 };
     this._activeTouches = new Map();
@@ -72,6 +73,18 @@ export class AppleMapController {
   setExaggeration(exag) {
     this._releaseAnchor();
     this.exaggeration = exag;
+  }
+
+  setEnabled(v) {
+    this.enabled = Boolean(v);
+    if (!this.enabled) {
+      this._releaseAnchor();
+      this.cancelFlight();
+      this._dragMode = null;
+      this._prevTouchState = null;
+      this._gestureBase = null;
+      this._activeTouches.clear();
+    }
   }
 
   is3D() {
@@ -353,6 +366,7 @@ export class AppleMapController {
   }
 
   update(now, dt) {
+    if (!this.enabled) return;
     if (this._anim) {
       const t = Math.min(1, (now - this._anim.startTime) / this._anim.duration);
       const ease = 1 - Math.pow(1 - t, 3);
@@ -455,6 +469,7 @@ export class AppleMapController {
 
     // --- Mouse & Single-Pointer Events ---
     map.addEventListener('pointerdown', (e) => {
+      if (!this.enabled) return;
       if (e.pointerType !== 'touch' && e.target !== el) return;
       this._releaseAnchor();
       if (e.pointerType === 'touch') {
@@ -486,6 +501,7 @@ export class AppleMapController {
     });
 
     map.addEventListener('pointermove', (e) => {
+      if (!this.enabled) return;
       if (e.pointerType === 'touch') {
         if (!this._activeTouches.has(e.pointerId)) return;
         this._activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -565,6 +581,7 @@ export class AppleMapController {
 
     // Double-click gently zooms in (Apple Maps behavior)
     map.addEventListener('dblclick', (e) => {
+      if (!this.enabled) return;
       if (e.target !== el) return;
       e.preventDefault();
       this.onUserInteract();
@@ -576,6 +593,7 @@ export class AppleMapController {
     window.addEventListener(
       'wheel',
       (e) => {
+        if (!this.enabled) return;
         const zoom = e.ctrlKey || e.metaKey;
         if (!zoom && !map.contains(e.target)) return; // normal panel scrolling
         e.preventDefault();
@@ -624,6 +642,7 @@ export class AppleMapController {
     // the canvas. Claim the full pinch sequence in the capture phase.
     // On touchscreens Pointer Events already supply pan, zoom and twist.
     window.addEventListener('gesturestart', (e) => {
+      if (!this.enabled) return;
       e.preventDefault();
       if (this._activeTouches.size >= 2) return;
       this.onUserInteract();
@@ -633,6 +652,7 @@ export class AppleMapController {
     }, capture);
 
     window.addEventListener('gesturechange', (e) => {
+      if (!this.enabled) return;
       e.preventDefault();
       const base = this._gestureBase;
       if (!base || this._activeTouches.size >= 2) return;
@@ -663,6 +683,7 @@ export class AppleMapController {
 
     // --- Keyboard Shortcuts (+ / - zoom, Q / E rotate, R reset north) ---
     window.addEventListener('keydown', (e) => {
+      if (!this.enabled) return;
       // Leave browser shortcuts such as Cmd +/- and Cmd R alone.
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;

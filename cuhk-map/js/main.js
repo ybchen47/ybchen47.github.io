@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { buildTerrain, createTerrainSampler, gradeRoadCorridors } from './terrain.js';
+import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain } from './terrain.js';
 import { buildBuildings } from './buildings.js';
 import { buildRoads } from './roads.js';
 import { buildLandmarks, createZoneLabels, createDiningLabels } from './landmarks.js';
 import { buildShuttleSystem } from './buses.js';
+import { createDriverView } from './driverView.js';
 import { AppleMapController } from './cameraController.js';
 import { initUI, createHongKongOpenChecker } from './ui.js';
 
@@ -121,11 +122,16 @@ function startScene(terrainData, featuresData) {
   fillLight.position.set(-900, 620, -750);
   scene.add(fillLight);
 
-  // --- Build World Layers ---
-  const displayGrid = gradeRoadCorridors(terrainData, featuresData.roads);
+  // --- Build World Layers (gradeRoadCorridors 16m -> upsampleTerrain 5m -> sampler / terrain / roads / buildings / shuttle) ---
+  const tBuildStart = performance.now();
+  const graded10m = gradeRoadCorridors(terrainData, featuresData.roads, 16.0, 4.0);
+  const tGradeEnd = performance.now();
+  const displayGrid = upsampleTerrain(graded10m, 2);
+  const tUpsampleEnd = performance.now();
+  const sampler10m = createTerrainSampler(graded10m);
   const sampler = createTerrainSampler(displayGrid);
 
-  const terrain = buildTerrain(displayGrid);
+  const terrain = buildTerrain(displayGrid, graded10m);
   scene.add(terrain.group);
 
   const roads = buildRoads(featuresData.roads, featuresData.campusOutline, sampler);
@@ -139,6 +145,36 @@ function startScene(terrainData, featuresData) {
 
   let currentExag = 1.0;
   let followedBus = null;
+  let labelsSuppressed = false;
+  let userLabelsPref = { zone: true, dining: true, busStops: true, miniStops: true };
+
+  function applyExaggeration(exag) {
+    currentExag = exag;
+    renderer.shadowMap.needsUpdate = true;
+    mapCtrl.setExaggeration(exag);
+    terrain.setExaggeration(exag);
+    roads.setExaggeration(exag);
+    landmarks.setExaggeration(exag);
+    bldgs.setExaggeration(exag);
+    shuttle.setExaggeration(exag);
+    zoneLabels.setExaggeration(exag);
+    diningLabels.setExaggeration(exag);
+    if (ui) ui.syncExaggerationUI(exag);
+  }
+
+  function setLabelsSuppressed(suppressed) {
+    labelsSuppressed = Boolean(suppressed);
+    if (labelsSuppressed) {
+      zoneLabels.setVisible(false);
+      diningLabels.setVisible(false);
+      stopLabelsLayer.style.display = 'none';
+      if (ui) ui.hideTooltip();
+    } else {
+      zoneLabels.setVisible(userLabelsPref.zone);
+      diningLabels.setVisible(userLabelsPref.dining);
+      shuttle.setStopsVisible(userLabelsPref.busStops, userLabelsPref.miniStops);
+    }
+  }
 
   // --- Apple Maps Style Camera Controller (Default: 2D Top-Down) ---
   const mapCtrl = new AppleMapController(camera, renderer.domElement, sampler, {
@@ -174,6 +210,9 @@ function startScene(terrainData, featuresData) {
 
   // --- Navigation Helpers ---
   function stopFollowBus() {
+    if (driverView && driverView.isActive()) {
+      driverView.exit(false);
+    }
     if (!followedBus) return;
     followedBus = null;
     ui.updateFollowHud(null);
@@ -184,6 +223,42 @@ function startScene(terrainData, featuresData) {
     followedBus = busEntry;
     ui.updateFollowHud(busEntry);
   }
+
+  var driverView = createDriverView({
+    scene,
+    camera,
+    renderer,
+    sunLight,
+    mapCtrl,
+    terrain,
+    shuttle,
+    getCurrentExag: () => currentExag,
+    applyExaggeration,
+    setLabelsSuppressed,
+    onHudUpdate: (busEntry) => {
+      if (ui) ui.updateDriverHud(busEntry, shuttle.getSpeedMul(), shuttle.isPaused());
+    },
+    onModeChange: (active, busEntry) => {
+      if (!active) {
+        lastShift = undefined;
+        lastRise = undefined;
+      }
+      if (ui) {
+        ui.setDriverMode(active);
+        if (active && busEntry) {
+          ui.updateDriverHud(busEntry, shuttle.getSpeedMul(), shuttle.isPaused());
+        } else if (!active && followedBus) {
+          ui.updateFollowHud(followedBus);
+        }
+      }
+    },
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && driverView.isActive()) {
+      driverView.exit(false);
+    }
+  });
 
   function focusBuilding(b) {
     stopFollowBus();
@@ -265,26 +340,21 @@ function startScene(terrainData, featuresData) {
   // --- UI Wiring ---
   var ui = initUI(featuresData, {
     onContoursToggle: (v) => terrain.setContoursVisible(v),
-    onLabelsToggle: (v) => zoneLabels.setVisible(v),
-    onDiningLabelsToggle: (v) => diningLabels.setVisible(v),
+    onLabelsToggle: (v) => {
+      userLabelsPref.zone = v;
+      if (!labelsSuppressed) zoneLabels.setVisible(v);
+    },
+    onDiningLabelsToggle: (v) => {
+      userLabelsPref.dining = v;
+      if (!labelsSuppressed) diningLabels.setVisible(v);
+    },
     onDiningOnlyToggle: (v) => bldgs.setDiningOnly(v),
     onFootpathsToggle: (v) => roads.setFootpathsVisible(v),
     onContextToggle: (v) => {
       bldgs.setContextVisible(v);
       renderer.shadowMap.needsUpdate = true;
     },
-    onExaggerationChange: (exag) => {
-      currentExag = exag;
-      renderer.shadowMap.needsUpdate = true;
-      mapCtrl.setExaggeration(exag);
-      terrain.setExaggeration(exag);
-      roads.setExaggeration(exag);
-      landmarks.setExaggeration(exag);
-      bldgs.setExaggeration(exag);
-      shuttle.setExaggeration(exag);
-      zoneLabels.setExaggeration(exag);
-      diningLabels.setExaggeration(exag);
-    },
+    onExaggerationChange: (exag) => applyExaggeration(exag),
     onZoneFilterChange: (zoneKey, shouldFly) => {
       bldgs.setZoneFilter(zoneKey);
       if (zoneKey && shouldFly) {
@@ -346,7 +416,11 @@ function startScene(terrainData, featuresData) {
       shuttle.setVisible(v);
       if (!v) stopFollowBus();
     },
-    onStopsToggle: (bus, mini) => shuttle.setStopsVisible(bus, mini),
+    onStopsToggle: (bus, mini) => {
+      userLabelsPref.busStops = bus;
+      userLabelsPref.miniStops = mini;
+      if (!labelsSuppressed) shuttle.setStopsVisible(bus, mini);
+    },
     onBusPauseToggle: (paused) => shuttle.setPaused(paused),
     onBusSpeedChange: (speed) => shuttle.setSpeed(speed),
     onCategoryChange: (cat) => {
@@ -377,6 +451,12 @@ function startScene(terrainData, featuresData) {
       if (bus) startFollowBus(bus);
     },
     onStopFollowBus: () => stopFollowBus(),
+    onEnterDriverView: () => {
+      if (followedBus) driverView.enter(followedBus);
+    },
+    onExitDriverView: () => {
+      driverView.exit(false);
+    },
   }, isRestaurantOpen);
 
   // Sync initial 2D UI state
@@ -419,6 +499,11 @@ function startScene(terrainData, featuresData) {
   }
 
   renderer.domElement.addEventListener('pointermove', (e) => {
+    if (driverView.isActive()) {
+      ui.hideTooltip();
+      renderer.domElement.style.cursor = e.buttons !== 0 ? 'grabbing' : 'grab';
+      return;
+    }
     if (e.buttons !== 0) {
       ui.hideTooltip();
       renderer.domElement.style.cursor = 'grabbing';
@@ -467,16 +552,21 @@ function startScene(terrainData, featuresData) {
 
     const hit = pickInteractive(e.clientX, e.clientY);
     if (!hit) {
+      if (driverView.isActive()) return;
       bldgs.setSelected(null);
       ui.hideInspector();
       return;
     }
 
     if (hit.kind === 'bus') {
+      if (driverView.isActive() && hit.entry !== driverView.getActiveBus()) {
+        driverView.exit(false);
+      }
       ui.setDrawerTab('shuttle');
       ui.setActiveRoute(hit.entry.route.code, false);
       startFollowBus(hit.entry);
     } else if (hit.kind === 'stop') {
+      if (driverView.isActive()) return;
       stopFollowBus();
       mapCtrl.flyTo({
         x: hit.stop.x,
@@ -485,18 +575,42 @@ function startScene(terrainData, featuresData) {
         durationMs: 700,
       });
     } else {
+      if (driverView.isActive()) {
+        stopFollowBus();
+      }
       bldgs.setSelected(hit.mesh);
       ui.showInspector(hit.mesh.userData.building);
     }
   });
 
-  // Expose debug handle
+  // Expose debug handle & verification metrics
   window.__CUHK_MAP__ = {
     scene,
     camera,
     controller: mapCtrl,
     shuttle,
+    driverView,
     featuresMeta: featuresData.meta,
+  };
+  window.__cuhkMetrics = {
+    gradeMs: +(tGradeEnd - tBuildStart).toFixed(1),
+    upsampleMs: +(tUpsampleEnd - tGradeEnd).toFixed(1),
+    totalBuildMs: +(performance.now() - tBuildStart).toFixed(1),
+    terrain10mVertices: terrainData.cols * terrainData.rows,
+    terrain5mVertices: displayGrid.cols * displayGrid.rows,
+    verifyOriginalNodes() {
+      let maxDiff = 0;
+      const { cols, rows, step, xMin, zMin } = graded10m;
+      for (let r = 0; r < rows; r++) {
+        const z = zMin + r * step;
+        for (let c = 0; c < cols; c++) {
+          const x = xMin + c * step;
+          const d = Math.abs(sampler.sampleRaw(x, z) - sampler10m.sampleRaw(x, z));
+          if (d > maxDiff) maxDiff = d;
+        }
+      }
+      return { checkedNodes: cols * rows, maxDiff };
+    },
   };
 
   // --- Resize Handling ---
@@ -566,6 +680,12 @@ function startScene(terrainData, featuresData) {
 
     shuttle.update(dt);
 
+    if (driverView.isActive()) {
+      driverView.update(dt);
+      renderer.render(scene, camera);
+      return;
+    }
+
     if (followedBus) {
       mapCtrl.followVehicle(followedBus.worldPos, followedBus.forward, dt);
       ui.updateFollowHud(followedBus);
@@ -579,17 +699,19 @@ function startScene(terrainData, featuresData) {
       lastShadow = now;
     }
     renderer.render(scene, camera);
-    if (diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, true);
-    const routeFocus = shuttle.hasSelection();
-    if (routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
-    zoneLabels.update(camera, innerWidth, innerHeight, place);
-    if (!routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
-    if (!diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, false);
-    ui.updateCameraControls({
-      is3D: mapCtrl.is3D(),
-      pitchDeg: mapCtrl.getPitchDeg(),
-      azimuth: mapCtrl.getAzimuth(),
-    });
+    if (!labelsSuppressed) {
+      if (diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, true);
+      const routeFocus = shuttle.hasSelection();
+      if (routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
+      zoneLabels.update(camera, innerWidth, innerHeight, place);
+      if (!routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
+      if (!diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, false);
+      ui.updateCameraControls({
+        is3D: mapCtrl.is3D(),
+        pitchDeg: mapCtrl.getPitchDeg(),
+        azimuth: mapCtrl.getAzimuth(),
+      });
+    }
   }
 
   requestAnimationFrame(animate);

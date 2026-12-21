@@ -255,7 +255,19 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const fhBadgeEl = document.getElementById('fh-badge');
   const fhTitleEl = document.getElementById('fh-title');
   const fhSubEl = document.getElementById('fh-sub');
+  const fhDriverBtn = document.getElementById('fh-driver-btn');
   const fhExitBtn = document.getElementById('fh-exit');
+
+  // Driver's View HUD refs
+  const driverHudEl = document.getElementById('driver-hud');
+  const dvStopBannerEl = document.getElementById('dv-stop-banner');
+  const dvBadgeEl = document.getElementById('dv-badge');
+  const dvRouteNameEl = document.getElementById('dv-route-name');
+  const dvSpeedEl = document.getElementById('dv-speed');
+  const dvNextStopEl = document.getElementById('dv-next-stop');
+  const dvNextDistEl = document.getElementById('dv-next-dist');
+  const dvPauseBtn = document.getElementById('dv-pause-btn');
+  const dvExitBtn = document.getElementById('dv-exit-btn');
 
   // Dining Tab DOM refs
   const diningGridView = document.getElementById('dining-grid-view');
@@ -344,17 +356,37 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   });
   syncStopLayers();
 
+  function syncPlaybackUI() {
+    const lbl = isPaused ? '播放' : '暫停';
+    busPauseBtn.textContent = lbl;
+    if (dvPauseBtn) dvPauseBtn.textContent = lbl;
+  }
+
   busPauseBtn.addEventListener('click', () => {
     isPaused = !isPaused;
-    busPauseBtn.textContent = isPaused ? '播放' : '暫停';
+    syncPlaybackUI();
     callbacks.onBusPauseToggle(isPaused);
   });
 
+  if (dvPauseBtn) {
+    dvPauseBtn.addEventListener('click', () => {
+      isPaused = !isPaused;
+      syncPlaybackUI();
+      callbacks.onBusPauseToggle(isPaused);
+    });
+  }
+
+  function setSpeedUI(speedVal) {
+    document.querySelectorAll('.speed-btn').forEach((b) => {
+      b.classList.toggle('active', parseFloat(b.dataset.speed) === speedVal);
+    });
+  }
+
   document.querySelectorAll('.speed-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.speed-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      callbacks.onBusSpeedChange(parseFloat(btn.dataset.speed));
+      const s = parseFloat(btn.dataset.speed);
+      setSpeedUI(s);
+      callbacks.onBusSpeedChange(s);
     });
   });
 
@@ -454,6 +486,12 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   });
 
   fhExitBtn.addEventListener('click', () => callbacks.onStopFollowBus());
+  if (fhDriverBtn) {
+    fhDriverBtn.addEventListener('click', () => callbacks.onEnterDriverView?.());
+  }
+  if (dvExitBtn) {
+    dvExitBtn.addEventListener('click', () => callbacks.onExitDriverView?.());
+  }
 
   function setActiveRoute(code, shouldFrame = false) {
     activeRouteCode = code || null;
@@ -1066,6 +1104,56 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     }
   });
 
+  function setDriverMode(active) {
+    document.body.classList.toggle('driver-mode', Boolean(active));
+    if (driverHudEl) driverHudEl.classList.toggle('hidden', !active);
+    if (!active && dvStopBannerEl) {
+      dvStopBannerEl.classList.remove('visible', 'arrived');
+      dvStopBannerEl.textContent = '';
+    }
+  }
+
+  function updateDriverHud(busEntry, speedMul = 1.0, paused = false) {
+    if (!busEntry || !driverHudEl) return;
+    const r = busEntry.route;
+    dvBadgeEl.textContent = r.code;
+    dvBadgeEl.style.background = r.gradient || r.color;
+    dvBadgeEl.classList.toggle('dark-text', Boolean(r.textDark));
+    dvRouteNameEl.textContent = `${r.zh} · ${r.vehicle === 'minibus' ? '收費小巴' : '校園校巴'}`;
+
+    const kmh = paused ? 0 : Math.round((r.speed || 28) * (busEntry.speedFactor ?? 1) * speedMul * 3.6);
+    dvSpeedEl.textContent = String(kmh);
+
+    const isArrived = busEntry.dwellTimer > 0;
+    const nextName = isArrived
+      ? busEntry.currentStopName || '車站'
+      : busEntry.nextStop
+        ? busEntry.nextStop.zh
+        : '行駛中';
+    const remM = Math.max(0, Math.round(busEntry.nextStopDist || 0));
+
+    dvNextStopEl.textContent = nextName;
+    dvNextDistEl.textContent = isArrived ? '停靠中' : `${remM} m`;
+
+    if (isArrived) {
+      dvStopBannerEl.textContent = `${nextName} 到了`;
+      dvStopBannerEl.classList.add('visible', 'arrived');
+    } else if (remM <= 150 && busEntry.nextStop) {
+      dvStopBannerEl.textContent = `下一站：${nextName}`;
+      dvStopBannerEl.classList.add('visible');
+      dvStopBannerEl.classList.remove('arrived');
+    } else {
+      dvStopBannerEl.classList.remove('visible', 'arrived');
+    }
+  }
+
+  function syncExaggerationUI(val) {
+    exagSlider.value = String(val);
+    const pct = 100 * (Number(val) - exagSlider.min) / (exagSlider.max - exagSlider.min);
+    exagSlider.style.setProperty('--progress', pct + '%');
+    exagVal.textContent = `${Number(val).toFixed(1)}×`;
+  }
+
   return {
     showInspector,
     hideInspector,
@@ -1077,6 +1165,9 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     setActiveRoute,
     setDrawerTab,
     updateFollowHud,
+    setDriverMode,
+    updateDriverHud,
+    syncExaggerationUI,
     updateCameraControls,
   };
 }

@@ -48,6 +48,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   let speedMul = 1.0;
   let activeCategory = 'all';     // Show all 3 sections on map unless a single route is selected
   let activeRouteCode = null;     // null = show activeCategory
+  let hiddenBusEntry = null;      // hidden when sitting inside this bus in driver view
   let exaggeration = 1.0;
 
   const routeObjects = new Map();
@@ -63,13 +64,22 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   let drawnRoute = null;
   const vehicleAssets = createSharedVehicleAssets();
 
+  const stopsById = new Map();
+  for (const s of stopsData) stopsById.set(s.id, s);
+
   // --- 1. Build All 14 Official Route Ribbons, Directional Chevrons & Vehicles ---
   // Only the selected route is drawn. Keep its overlays just above the markings.
   routesData.forEach((route, idx) => {
     const leftLaneOffset = LEFT_LANE_SLOTS[idx % LEFT_LANE_SLOTS.length];
     const routeColor = new THREE.Color(route.color);
-    const offsetPts = buildLeftOffsetPolyline(route.path, leftLaneOffset, route.isLoop)
-      .map(point => clearWalls(point, nearby));
+    // Dynamic road-width LEFT-lane offset (15m ramp + miter cap 2 + inner-loop trim + clearWalls + 5-pt smooth)
+    const offsetPts = buildLeftOffsetPolyline(
+      route.path,
+      route.pathHalfWidth,
+      leftLaneOffset,
+      Boolean(route.isLoop),
+      nearby
+    );
     const cumDists = [0];
     let totalLen = 0;
     for (let i = 1; i < offsetPts.length; i++) {
@@ -78,6 +88,41 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         offsetPts[i][1] - offsetPts[i - 1][1]
       );
       cumDists.push(totalLen);
+    }
+
+    // Project every stop monotonically onto this route's actual offset lane polyline (stop.distOnLane)
+    const centerLen = Math.max(1.0, route.lengthM || totalLen);
+    let prevLaneD = 0;
+    for (let si = 0; si < (route.stops || []).length; si++) {
+      const st = route.stops[si];
+      const stopMeta = stopsById.get(st.id);
+      if (si === 0 || !stopMeta || offsetPts.length < 2) {
+        st.distOnLane = si === 0 ? 0 : Math.min(totalLen, (st.dist / centerLen) * totalLen);
+        prevLaneD = st.distOnLane;
+        continue;
+      }
+      const expD = (st.dist / centerLen) * totalLen;
+      let bestScore = Infinity;
+      let bestD = Math.max(prevLaneD, expD);
+      for (let k = 0; k < offsetPts.length - 1; k++) {
+        if (cumDists[k + 1] + 1.0 < prevLaneD) continue;
+        const ax = offsetPts[k][0], az = offsetPts[k][1];
+        const bx = offsetPts[k + 1][0], bz = offsetPts[k + 1][1];
+        const dx = bx - ax, dz = bz - az;
+        const l2 = dx * dx + dz * dz;
+        const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((stopMeta.x - ax) * dx + (stopMeta.z - az) * dz) / l2)) : 0;
+        const qx = ax + t * dx, qz = az + t * dz;
+        const dSeg = Math.hypot(stopMeta.x - qx, stopMeta.z - qz);
+        const candD = cumDists[k] + t * (cumDists[k + 1] - cumDists[k]);
+        if (candD < prevLaneD - 0.5) continue;
+        const score = dSeg + 0.04 * Math.abs(candD - expD);
+        if (score < bestScore) {
+          bestScore = score;
+          bestD = Math.max(prevLaneD, candD);
+        }
+      }
+      st.distOnLane = Math.min(totalLen, bestD);
+      prevLaneD = st.distOnLane;
     }
 
     // Create 3D vehicles (full-size CUHK bus vs compact Paid Shuttle Light Bus)
@@ -112,8 +157,11 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         lastStopIdx: -1,
         currentStopName: route.stops[0] ? route.stops[0].zh : '',
         nextStop: route.stops[1] || route.stops[0] || null,
+        nextStopDist: 0,
+        speedFactor: 1.0,
         worldPos: new THREE.Vector3(),
         forward: new THREE.Vector3(0, 0, 1),
+        hasHeading: false,
       };
       hitbox.userData.busEntry = entry;
       routeBuses.push(entry);
@@ -279,6 +327,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const tmpPos = new THREE.Vector3();
   const tmpAhead = new THREE.Vector3();
   const tmpBack = new THREE.Vector3();
+  const tmpTargetFwd = new THREE.Vector3();
 
   applyVisibility();
   update(0.016);
@@ -293,6 +342,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
       if (!paused && shown) {
         if (entry.dwellTimer > 0) {
+          entry.speedFactor = 0.0;
+          entry.nextStopDist = 0.0;
           entry.dwellTimer -= safeDt * Math.max(0.5, speedMul);
           // For one-way routes finished dwelling at end terminus, dispatch fresh run from start
           if (entry.dwellTimer <= 0 && !route.isLoop && entry.dist >= totalLen - 6) {
@@ -308,7 +359,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
           let minAhead = totalLen;
 
           for (let si = 0; si < stops.length; si++) {
-            let gap = stops[si].dist - entry.dist;
+            const stopLaneD = stops[si].distOnLane !== undefined ? stops[si].distOnLane : stops[si].dist;
+            let gap = stopLaneD - entry.dist;
             if (route.isLoop) {
               if (gap < 0) gap += totalLen;
             } else {
@@ -332,6 +384,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
             speedFactor = 0.42 + 0.58 * (minAhead / 22);
           }
 
+          entry.speedFactor = speedFactor;
+          entry.nextStopDist = minAhead;
           entry.nextStop = nextStopObj;
           const step = route.speed * speedMul * speedFactor * safeDt;
           if (route.isLoop) {
@@ -345,7 +399,11 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
           }
 
           if (entry.lastStopIdx >= 0 && stops[entry.lastStopIdx]) {
-            let away = Math.abs(entry.dist - stops[entry.lastStopIdx].dist);
+            const lastD =
+              stops[entry.lastStopIdx].distOnLane !== undefined
+                ? stops[entry.lastStopIdx].distOnLane
+                : stops[entry.lastStopIdx].dist;
+            let away = Math.abs(entry.dist - lastD);
             if (route.isLoop) away = Math.min(away, totalLen - away);
             if (away > 18) entry.lastStopIdx = -1;
           }
@@ -354,18 +412,27 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
       if (!shown) continue;
 
+      const lookDist = Math.max(4.5, (route.speed || 28) * 0.25);
       sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist, route.isLoop, tmpPos);
-      sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist + 4.5, route.isLoop, tmpAhead);
-      sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist - 4.5, route.isLoop, tmpBack);
+      sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist + lookDist, route.isLoop, tmpAhead);
+      sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist - lookDist, route.isLoop, tmpBack);
 
       entry.worldPos.set(tmpPos.x, Math.max(tmpPos.y, (tmpAhead.y + tmpBack.y) / 2) + yBias, tmpPos.z);
       entry.mesh.position.copy(entry.worldPos);
 
       tmpAhead.y += yBias;
       tmpBack.y += yBias;
-      entry.forward.subVectors(tmpAhead, tmpBack);
-      if (entry.forward.lengthSq() > 1e-6) {
-        entry.forward.normalize();
+      tmpTargetFwd.subVectors(tmpAhead, tmpBack);
+      if (tmpTargetFwd.lengthSq() > 1e-6) {
+        tmpTargetFwd.normalize();
+        if (!entry.hasHeading || safeDt <= 0) {
+          entry.forward.copy(tmpTargetFwd);
+          entry.hasHeading = true;
+        } else {
+          // Exponential heading smoothing (tau = 0.15s) to prevent yaw jitter on tight curves
+          const alpha = 1.0 - Math.exp(-safeDt / 0.15);
+          entry.forward.lerp(tmpTargetFwd, alpha).normalize();
+        }
         entry.mesh.lookAt(
           entry.worldPos.x + entry.forward.x * 10,
           entry.worldPos.y + entry.forward.y * 10,
@@ -416,7 +483,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     for (const [code, obj] of routeObjects) {
       const matches = isRouteShown(obj.route);
       if (matches) visibleRouteCodes.add(code);
-      for (const b of obj.buses) b.mesh.visible = visible && matches;
+      for (const b of obj.buses) b.mesh.visible = visible && matches && b !== hiddenBusEntry;
     }
     stopsGroup.visible = busStopsVisible || miniStopsVisible;
     group.visible = visible || stopsGroup.visible;
@@ -574,6 +641,25 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     return obj && obj.buses.length ? obj.buses[0] : null;
   }
 
+  function setHiddenBus(entry) {
+    hiddenBusEntry = entry || null;
+    applyVisibility();
+  }
+
+  function sampleBusAhead(entry, aheadM, targetVec) {
+    if (!entry) return targetVec;
+    sampleRoutePoint(
+      entry.offsetPts,
+      entry.cumDists,
+      entry.totalLen,
+      entry.dist + aheadM,
+      entry.route.isLoop,
+      targetVec
+    );
+    targetVec.y += entry.yBias;
+    return targetVec;
+  }
+
   return {
     group,
     busPickMeshes,
@@ -589,6 +675,10 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     setPaused,
     setSpeed,
     setExaggeration,
+    setHiddenBus,
+    sampleBusAhead,
+    getSpeedMul: () => speedMul,
+    isPaused: () => paused,
     getRouteBounds,
     getStopById,
     getFirstBus,
@@ -605,25 +695,144 @@ function escapeLabel(str) {
 // ---------- Hong Kong Left-Hand Traffic (LHT) Polyline & Arrow Geometry ----------
 
 /**
- * Offsets every point strictly to the LEFT of its forward travel direction (dx, dz).
+ * Offsets every point strictly to the LEFT of its forward travel direction (dx, dz)
+ * using dynamic road half-widths, 15m linear transition ramps, angle-bisector miters
+ * (capped at 2.0 and road-edge clamped), inner-turn self-intersection loop trimming,
+ * building wall clearance, and post-clearWalls 5-point smoothing.
  * In Three.js right-handed Y-up (+X East, +Z South): Left = U x F = (+dz, -dx).
  */
-function buildLeftOffsetPolyline(pts, leftOffset, loop) {
-  const out = [];
+function buildLeftOffsetPolyline(pts, pathHalfWidth, slotOffset, isLoop = false, nearby = null) {
   const n = pts.length;
+  if (n < 2) return pts.slice();
+
+  // 1. Dynamic per-vertex target offset = min(slotOffset, halfWidth - 1.3), < 0.3 -> 0 (single lane)
+  const hws = new Float32Array(n);
+  const rawOffs = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    if (loop && i === n - 1) { out.push(out[0]); break; }
-    const prev = pts[i - 1] || (loop ? pts[n - 2] : pts[i]);
-    const next = pts[i + 1] || pts[i];
-    let dx = next[0] - prev[0];
-    let dz = next[1] - prev[1];
-    const len = Math.hypot(dx, dz) || 1;
-    dx /= len;
-    dz /= len;
-    // Left vector = (+dz, -dx)
-    out.push([pts[i][0] + dz * leftOffset, pts[i][1] - dx * leftOffset]);
+    const hw = pathHalfWidth && pathHalfWidth[i] !== undefined ? pathHalfWidth[i] : 3.4;
+    hws[i] = hw;
+    const o = Math.min(slotOffset, hw - 1.3);
+    rawOffs[i] = o < 0.3 ? 0.0 : o;
   }
-  return out;
+
+  // 2. Smooth offset transitions linearly over a 15m window (±7.5m along arc length)
+  const cum = new Float32Array(n);
+  for (let i = 1; i < n; i++) {
+    cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  }
+  const halfWin = 7.5;
+  const offs = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const ci = cum[i];
+    let wSum = 0;
+    let vSum = 0;
+    for (let j = i; j >= 0 && ci - cum[j] <= halfWin; j--) {
+      const w = 1.0 - (ci - cum[j]) / (halfWin + 1e-6);
+      wSum += w;
+      vSum += w * rawOffs[j];
+    }
+    for (let j = i + 1; j < n && cum[j] - ci <= halfWin; j++) {
+      const w = 1.0 - (cum[j] - ci) / (halfWin + 1e-6);
+      wSum += w;
+      vSum += w * rawOffs[j];
+    }
+    offs[i] = wSum > 1e-6 ? vSum / wSum : rawOffs[i];
+  }
+
+  // 3. Angle-bisector left-normal offset with miter scale cap 2.0 + pavement safety clamp
+  const rawOut = [];
+  for (let i = 0; i < n; i++) {
+    const pPrev = isLoop && n >= 3 ? (i === 0 ? pts[n - 2] : pts[i - 1]) : pts[Math.max(0, i - 1)];
+    const pNext = isLoop && n >= 3 ? (i === n - 1 ? pts[1] : pts[i + 1]) : pts[Math.min(n - 1, i + 1)];
+    const l1 = Math.hypot(pts[i][0] - pPrev[0], pts[i][1] - pPrev[1]);
+    const l2 = Math.hypot(pNext[0] - pts[i][0], pNext[1] - pts[i][1]);
+
+    let nx = 0, nz = 0, scale = 1.0;
+    if (l1 > 1e-5 && l2 > 1e-5) {
+      const n1x = (pts[i][1] - pPrev[1]) / l1;
+      const n1z = -(pts[i][0] - pPrev[0]) / l1;
+      const n2x = (pNext[1] - pts[i][1]) / l2;
+      const n2z = -(pNext[0] - pts[i][0]) / l2;
+      const bx = n1x + n2x;
+      const bz = n1z + n2z;
+      const blen = Math.hypot(bx, bz);
+      if (blen < 1e-4) {
+        nx = n1x;
+        nz = n1z;
+      } else {
+        nx = bx / blen;
+        nz = bz / blen;
+        const dot = nx * n1x + nz * n1z;
+        scale = Math.min(2.0, 1.0 / Math.max(0.5, dot));
+      }
+    } else if (l2 > 1e-5) {
+      nx = (pNext[1] - pts[i][1]) / l2;
+      nz = -(pNext[0] - pts[i][0]) / l2;
+    } else if (l1 > 1e-5) {
+      nx = (pts[i][1] - pPrev[1]) / l1;
+      nz = -(pts[i][0] - pPrev[0]) / l1;
+    }
+
+    const maxSafe = Math.max(0.0, hws[i] - 1.3);
+    const o = Math.min(offs[i] * scale, maxSafe);
+    rawOut.push([pts[i][0] + nx * o, pts[i][1] + nz * o]);
+  }
+
+  // 4. Trim local inner-turn self-intersection loops (window 2..12)
+  function segIntersect(a1, a2, b1, b2) {
+    const ccw = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    const d1 = ccw(a1, a2, b1), d2 = ccw(a1, a2, b2);
+    const d3 = ccw(b1, b2, a1), d4 = ccw(b1, b2, a2);
+    if (!(((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))) {
+      return null;
+    }
+    const denom = (a1[0] - a2[0]) * (b1[1] - b2[1]) - (a1[1] - a2[1]) * (b1[0] - b2[0]);
+    if (Math.abs(denom) < 1e-9) return null;
+    const t = ((a1[0] - b1[0]) * (b1[1] - b2[1]) - (a1[1] - b1[1]) * (b1[0] - b2[0])) / denom;
+    return [a1[0] + t * (a2[0] - a1[0]), a1[1] + t * (a2[1] - a1[1])];
+  }
+
+  let cleaned = rawOut;
+  let i = 0;
+  while (i < cleaned.length - 3) {
+    let trimmed = false;
+    const maxJ = Math.min(cleaned.length - 2, i + 12);
+    for (let j = i + 2; j <= maxJ; j++) {
+      const ix = segIntersect(cleaned[i], cleaned[i + 1], cleaned[j], cleaned[j + 1]);
+      if (ix) {
+        cleaned = [...cleaned.slice(0, i + 1), ix, ...cleaned.slice(j + 1)];
+        trimmed = true;
+        break;
+      }
+    }
+    if (!trimmed) i++;
+  }
+
+  // 5. Push any grazing samples cleanly away from building walls
+  if (nearby) {
+    cleaned = cleaned.map((point) => clearWalls(point, nearby));
+  }
+
+  // 6. 5-point smoothing window [0.1, 0.2, 0.4, 0.2, 0.1] after clearWalls() to remove small kinks
+  const m = cleaned.length;
+  if (m >= 5) {
+    const w5 = [0.1, 0.2, 0.4, 0.2, 0.1];
+    const sm = cleaned.map((p) => [p[0], p[1]]);
+    for (let k = 0; k < m; k++) {
+      if (!isLoop && (k < 2 || k >= m - 2)) continue;
+      let sx = 0, sz = 0;
+      for (let d = 0; d < 5; d++) {
+        const idxK = isLoop ? (k + d - 2 + (m - 1)) % (m - 1) : k + d - 2;
+        sx += cleaned[idxK][0] * w5[d];
+        sz += cleaned[idxK][1] * w5[d];
+      }
+      sm[k] = [sx, sz];
+    }
+    if (isLoop) sm[m - 1] = [sm[0][0], sm[0][1]];
+    cleaned = sm;
+  }
+
+  return cleaned;
 }
 
 // ---------- Stylized 3D Vehicle Models (CUHK Bus Coach vs Paid Shuttle Light Bus) ----------

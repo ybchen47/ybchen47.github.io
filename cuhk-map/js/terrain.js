@@ -35,14 +35,35 @@ export function createTerrainSampler(terrainData) {
 }
 
 /**
- * Builds the stylized architectural terrain diorama from Hong Kong 5m DTM data:
- * - Smooth elevation- & slope-tinted limestone/sage terrain surface
- * - Screen-space anti-aliased topographic contour lines (10m minor / 50m major) via shader injection
- * - Architectural geological plinth skirt walls around all 4 edges
- * - Tolo Harbour shoreline blended into the terrain
+ * Builds a HalfFloat RedFormat DataTexture of the original 10m elevation grid (in metres)
+ * for GPU fragment-shader 4-tap bilinear bicubic contour evaluation (zero triangle kinks).
  */
-export function buildTerrain(terrainData) {
-  const { cols, rows, width, depth, heights, scale, elevMax } = terrainData;
+function createBicubicHeightTexture(srcData) {
+  const { cols, rows, heights, scale } = srcData;
+  const halfData = new Uint16Array(cols * rows);
+  for (let i = 0; i < heights.length; i++) {
+    halfData[i] = THREE.DataUtils.toHalfFloat(heights[i] * scale);
+  }
+  const tex = new THREE.DataTexture(halfData, cols, rows, THREE.RedFormat, THREE.HalfFloatType);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = false;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Builds the stylized architectural terrain diorama from Hong Kong 5m DTM data:
+ * - Upsampled 5m smooth elevation- & slope-tinted limestone/sage terrain surface
+ * - Scheme C 4-tap bicubic DataTexture contour lines (10m minor / 50m major) via shader injection
+ * - Architectural geological plinth skirt walls around all 4 edges
+ * - Tolo Harbour shoreline blended directly on the terrain surface
+ */
+export function buildTerrain(terrainData, contourSourceData = null) {
+  const { cols, rows, width, depth, xMin, zMin, heights, scale, elevMax } = terrainData;
   const group = new THREE.Group();
   group.name = 'TerrainGroup';
 
@@ -100,9 +121,16 @@ export function buildTerrain(terrainData) {
   }
   geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
+  const texSrc = contourSourceData || terrainData;
+  const heightTex = createBicubicHeightTexture(texSrc);
+
   const contourUniforms = {
     uContourVisible: { value: 1.0 },
     uExaggeration: { value: 1.0 },
+    uHeightTex: { value: heightTex },
+    uHeightTexSize: { value: new THREE.Vector2(texSrc.cols, texSrc.rows) },
+    uTerrainOrigin: { value: new THREE.Vector2(xMin, zMin) },
+    uTerrainStep: { value: texSrc.step },
   };
 
   const mat = new THREE.MeshStandardMaterial({
@@ -112,21 +140,28 @@ export function buildTerrain(terrainData) {
     flatShading: false,
   });
 
-  // Inject crisp anti-aliased world-elevation contour lines (10m minor, 50m major)
+  // Inject Scheme C 4-tap bilinear bicubic anti-aliased world-elevation contours (10m minor, 50m major)
+  // while keeping shoreline colouring directly on the terrain surface.
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uContourVisible = contourUniforms.uContourVisible;
     shader.uniforms.uExaggeration = contourUniforms.uExaggeration;
+    shader.uniforms.uHeightTex = contourUniforms.uHeightTex;
+    shader.uniforms.uHeightTexSize = contourUniforms.uHeightTexSize;
+    shader.uniforms.uTerrainOrigin = contourUniforms.uTerrainOrigin;
+    shader.uniforms.uTerrainStep = contourUniforms.uTerrainStep;
 
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-        varying float vRawElev;`
+        varying float vRawElev;
+        varying vec2 vTerrainXZ;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vRawElev = position.y;`
+        vRawElev = position.y;
+        vTerrainXZ = vec2(position.x, position.z);`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -134,29 +169,67 @@ export function buildTerrain(terrainData) {
         '#include <common>',
         `#include <common>
         varying float vRawElev;
+        varying vec2 vTerrainXZ;
         uniform float uContourVisible;
-        uniform float uExaggeration;`
+        uniform float uExaggeration;
+        uniform sampler2D uHeightTex;
+        uniform vec2 uHeightTexSize;
+        uniform vec2 uTerrainOrigin;
+        uniform float uTerrainStep;
+
+        // GPU Gems 2: 4 bilinear texture taps for smooth C2 bicubic B-spline elevation
+        float sampleBicubicHeight(vec2 worldXZ) {
+          vec2 tc = (worldXZ - uTerrainOrigin) / uTerrainStep;
+          vec2 f = fract(tc);
+          vec2 f2 = f * f;
+          vec2 f3 = f2 * f;
+
+          vec2 w0 = (1.0 / 6.0) * (-f3 + 3.0 * f2 - 3.0 * f + 1.0);
+          vec2 w1 = (1.0 / 6.0) * (3.0 * f3 - 6.0 * f2 + 4.0);
+          vec2 w2 = (1.0 / 6.0) * (-3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0);
+          vec2 w3 = (1.0 / 6.0) * f3;
+
+          vec2 g0 = w0 + w1;
+          vec2 g1 = w2 + w3;
+          vec2 h0 = (w1 / max(g0, vec2(1e-5))) - 1.0;
+          vec2 h1 = (w3 / max(g1, vec2(1e-5))) + 1.0;
+
+          vec2 base = floor(tc) + 0.5;
+          vec2 invSize = 1.0 / uHeightTexSize;
+          vec2 uv0 = (base + h0) * invSize;
+          vec2 uv1 = (base + h1) * invSize;
+
+          float s00 = texture2D(uHeightTex, vec2(uv0.x, uv0.y)).r;
+          float s10 = texture2D(uHeightTex, vec2(uv1.x, uv0.y)).r;
+          float s01 = texture2D(uHeightTex, vec2(uv0.x, uv1.y)).r;
+          float s11 = texture2D(uHeightTex, vec2(uv1.x, uv1.y)).r;
+
+          return mix(mix(s11, s01, g0.x), mix(s10, s00, g0.x), g0.y);
+        }`
       )
       .replace(
         '#include <dithering_fragment>',
-        `float trueElev = vRawElev / max(0.01, uExaggeration);
+        `float meshElev = vRawElev / max(0.01, uExaggeration);
         // Colour the sea on the same surface so a second water plane
         // cannot flicker at grazing angles or cover the waterfront path.
-        float shore = smoothstep(0.4, 0.9, trueElev);
+        float shore = smoothstep(0.4, 0.9, meshElev);
         gl_FragColor.rgb = mix(vec3(0.51, 0.68, 0.76), gl_FragColor.rgb, shore);
-        if (uContourVisible > 0.5 && trueElev > 1.2) {
-          float minorStep = 10.0;
-          float majorStep = 50.0;
+        if (uContourVisible > 0.5 && meshElev > 1.2) {
+          float trueElev = sampleBicubicHeight(vTerrainXZ);
+          if (trueElev > 1.2) {
+            float minorStep = 10.0;
+            float majorStep = 50.0;
 
-          float fMinor = abs(fract(trueElev / minorStep - 0.5) - 0.5) / max(fwidth(trueElev / minorStep), 0.0005);
-          float lineMinor = 1.0 - smoothstep(0.0, 1.35, fMinor);
+            float fMinor = abs(fract(trueElev / minorStep - 0.5) - 0.5) / max(fwidth(trueElev / minorStep), 0.0005);
+            float lineMinor = 1.0 - smoothstep(0.0, 1.35, fMinor);
 
-          float fMajor = abs(fract(trueElev / majorStep - 0.5) - 0.5) / max(fwidth(trueElev / majorStep), 0.0005);
-          float lineMajor = 1.0 - smoothstep(0.0, 1.55, fMajor);
+            float fMajor = abs(fract(trueElev / majorStep - 0.5) - 0.5) / max(fwidth(trueElev / majorStep), 0.0005);
+            float lineMajor = 1.0 - smoothstep(0.0, 1.55, fMajor);
 
-          vec3 contourCol = vec3(0.24, 0.28, 0.30);
-          float alpha = max(lineMinor * 0.14, lineMajor * 0.30);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, contourCol, alpha);
+            vec3 contourCol = vec3(0.24, 0.28, 0.30);
+            float alpha = max(lineMinor * 0.14, lineMajor * 0.30);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, contourCol, alpha);
+          }
         }
         #include <dithering_fragment>`
       );
@@ -201,11 +274,18 @@ export function buildTerrain(terrainData) {
     contourUniforms.uContourVisible.value = visible ? 1.0 : 0.0;
   }
 
+  function setPlinthVisible(visible) {
+    skirtMesh.visible = Boolean(visible);
+    basePlate.visible = Boolean(visible);
+  }
+
   return {
     group,
     terrainMesh,
+    vertexCount: count,
     setExaggeration,
     setContoursVisible,
+    setPlinthVisible,
   };
 }
 
@@ -276,10 +356,13 @@ function updateSkirtHeights(skirtMesh, cols, rows, terrainPos) {
 
 // The packaged grid has a 10 m pitch. On a switchback a single sample can
 // fall on a retaining wall instead of the carriageway. Blend only the road
-// corridor towards its local centre-line profile, on a separate display grid.
-export function gradeRoadCorridors(data, roads) {
+// corridor towards its local centre-line profile using a physical metric radius
+// (16 m converted via step), on a separate display grid.
+export function gradeRoadCorridors(data, roads, radiusMeters = 16.0, maxDeltaM = 4.0) {
   const { cols, rows, xMin, zMin, heights, step, scale } = data;
   const { sampleRaw } = createTerrainSampler(data);
+  const radiusCells = radiusMeters / step;
+  const radiusSq = radiusCells * radiusCells;
   const sums = new Float64Array(heights.length);
   const weights = new Float64Array(heights.length);
   const influence = new Float32Array(heights.length);
@@ -288,11 +371,11 @@ export function gradeRoadCorridors(data, roads) {
       for (const [x, z] of line) {
         const cx = (x - xMin) / step, cz = (z - zMin) / step;
         const h = sampleRaw(x, z) / scale;
-        for (let r = Math.max(0, Math.ceil(cz - 1.6)); r <= Math.min(rows - 1, cz + 1.6); r++) {
-          for (let c = Math.max(0, Math.ceil(cx - 1.6)); c <= Math.min(cols - 1, cx + 1.6); c++) {
+        for (let r = Math.max(0, Math.ceil(cz - radiusCells)); r <= Math.min(rows - 1, cz + radiusCells); r++) {
+          for (let c = Math.max(0, Math.ceil(cx - radiusCells)); c <= Math.min(cols - 1, cx + radiusCells); c++) {
             const d2 = (c - cx) ** 2 + (r - cz) ** 2;
-            if (d2 >= 1.6 ** 2) continue;
-            const w = 1 - d2 / (1.6 ** 2);
+            if (d2 >= radiusSq) continue;
+            const w = 1 - d2 / radiusSq;
             const i = r * cols + c;
             sums[i] += h * w;
             weights[i] += w;
@@ -302,10 +385,108 @@ export function gradeRoadCorridors(data, roads) {
       }
     }
   }
-  const display = heights.map((h, i) => {
-    if (!weights[i] || h <= 0) return h;
+  const maxDeltaUnits = maxDeltaM / scale;
+  const display = new Float32Array(heights.length);
+  for (let i = 0; i < heights.length; i++) {
+    const h = heights[i];
+    if (!weights[i] || h <= 0) {
+      display[i] = h;
+      continue;
+    }
     const delta = (sums[i] / weights[i] - h) * influence[i];
-    return h + THREE.MathUtils.clamp(delta, -4 / scale, 4 / scale);
-  });
+    display[i] = Math.max(0, h + THREE.MathUtils.clamp(delta, -maxDeltaUnits, maxDeltaUnits));
+  }
   return { ...data, heights: display };
+}
+
+/**
+ * Runtime terrain upsampling (default 2x: 10m -> 5m) using monotone-clamped
+ * 2D separable bicubic Catmull-Rom interpolation.
+ * - Interpolating: original grid nodes keep their EXACT heights (error == 0).
+ * - Anti-overshoot: every sub-cell sample is clamped to [min, max] of its 4 cell corners.
+ * - Sea preservation: cells with original heights <= 0 never lift above 0.
+ */
+export function upsampleTerrain(data, factor = 2) {
+  const { cols, rows, step, heights } = data;
+  const f = Math.max(1, Math.round(factor));
+  if (f === 1) return data;
+
+  const newCols = (cols - 1) * f + 1;
+  const newRows = (rows - 1) * f + 1;
+  const newStep = step / f;
+  const out = new Float32Array(newCols * newRows);
+
+  function getH(c, r) {
+    const cc = c < 0 ? 0 : c >= cols ? cols - 1 : c;
+    const rr = r < 0 ? 0 : r >= rows ? rows - 1 : r;
+    return heights[rr * cols + cc];
+  }
+
+  function catmullRom(p0, p1, p2, p3, t) {
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (
+      0.5 *
+      (2.0 * p1 +
+        (-p0 + p2) * t +
+        (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 +
+        (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+    );
+  }
+
+  for (let nr = 0; nr < newRows; nr++) {
+    const r0 = Math.min(rows - 2, Math.floor(nr / f));
+    const rv = (nr - r0 * f) / f;
+    const isOrigRow = nr % f === 0;
+    const origR = Math.min(rows - 1, nr / f);
+
+    for (let nc = 0; nc < newCols; nc++) {
+      const isOrigCol = nc % f === 0;
+      if (isOrigRow && isOrigCol) {
+        out[nr * newCols + nc] = heights[origR * cols + Math.min(cols - 1, nc / f)];
+        continue;
+      }
+
+      const c0 = Math.min(cols - 2, Math.floor(nc / f));
+      const cu = (nc - c0 * f) / f;
+
+      const rowVals = [0, 0, 0, 0];
+      for (let j = -1; j <= 2; j++) {
+        rowVals[j + 1] = catmullRom(
+          getH(c0 - 1, r0 + j),
+          getH(c0, r0 + j),
+          getH(c0 + 1, r0 + j),
+          getH(c0 + 2, r0 + j),
+          cu
+        );
+      }
+      let val = catmullRom(rowVals[0], rowVals[1], rowVals[2], rowVals[3], rv);
+
+      const h00 = getH(c0, r0);
+      const h10 = getH(c0 + 1, r0);
+      const h01 = getH(c0, r0 + 1);
+      const h11 = getH(c0 + 1, r0 + 1);
+      const lo = Math.min(h00, h10, h01, h11);
+      const hi = Math.max(h00, h10, h01, h11);
+      if (val < lo) val = lo;
+      if (val > hi) val = hi;
+
+      if (hi <= 0) {
+        val = Math.min(0, val);
+      } else if (lo <= 0) {
+        const bilin = (h00 * (1 - cu) + h10 * cu) * (1 - rv) + (h01 * (1 - cu) + h11 * cu) * rv;
+        if (bilin <= 0.01) val = Math.min(0, val);
+      }
+
+      out[nr * newCols + nc] = val;
+    }
+  }
+
+  return {
+    ...data,
+    cols: newCols,
+    rows: newRows,
+    step: newStep,
+    heights: out,
+  };
 }
