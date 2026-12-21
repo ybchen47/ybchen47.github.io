@@ -42,7 +42,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   // State
   let visible = true;
-  let stopsVisible = true;
+  let busStopsVisible = true;
+  let miniStopsVisible = true;
   let paused = false;
   let speedMul = 1.0;
   let activeCategory = 'all';     // Show all 3 sections on map unless a single route is selected
@@ -196,6 +197,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       labelEl.type = 'button';
       labelEl.className = `stop-map-label ${isMinibusStop ? 'is-minibus' : 'is-bus'}`;
       const tag = isMinibusStop ? '小巴站' : '校巴站';
+      labelEl.setAttribute('aria-label', tag + ' ' + stop.zh);
+      labelEl.title = tag + ' · ' + stop.zh;
       labelEl.innerHTML = `<span class="sml-tag">${tag}</span><span class="sml-name">${escapeLabel(stop.zh)}</span>`;
       labelEl.style.display = 'none';
       labelEl.addEventListener('click', (e) => {
@@ -222,8 +225,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const rippleGeo = new THREE.RingGeometry(2.5, 4.0, 24);
   rippleGeo.rotateX(-Math.PI / 2);
 
-  function spawnStopRipple(x, z, colorHex) {
-    if (!visible || !stopsVisible) return;
+  function spawnStopRipple(stObj, colorHex) {
+    if (!stObj.pin.visible) return;
+    const { x, z } = stObj.stop;
     const rawH = sampler.sampleRaw(x, z);
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
@@ -236,7 +240,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     mesh.position.set(x, rawH * exaggeration + 1.95, z);
     mesh.renderOrder = 7;
     ripplesGroup.add(mesh);
-    activeRipples.push({ mesh, mat, age: 0, maxAge: 1.15, rawH });
+    activeRipples.push({ mesh, mat, pin: stObj.pin, age: 0, maxAge: 1.15, rawH });
   }
 
   // --- Arc-length sampler (handles both closed loops and open one-way routes) ---
@@ -319,7 +323,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
               entry.dwellTimer = !route.isLoop && si === stops.length - 1 ? 1.6 : 1.15;
               entry.currentStopName = stops[si].zh;
               const stObj = stopObjects.get(stops[si].id);
-              if (stObj) spawnStopRipple(stObj.stop.x, stObj.stop.z, route.color);
+              if (stObj) spawnStopRipple(stObj, route.color);
               break;
             }
           }
@@ -406,27 +410,16 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       drawnRoute = activeRouteCode;
     }
     routesGroup.visible = visible && !!activeRouteCode;
+    // Route/vehicle visibility is independent of the two stop layers.
+    // During a route preview keep the stop list scoped to that route.
     const visibleRouteCodes = new Set();
-
-    for (const [code, obj] of routeObjects.entries()) {
-      const inCategory = activeCategory === 'all' || obj.route.category === activeCategory;
-      const isSolo = activeRouteCode === code;
-
-      if (!visible) {
-        for (const b of obj.buses) b.mesh.visible = false;
-        continue;
-      }
-
-      if (activeRouteCode) {
-        // Only highlight the selected route prominently on entering its detail page
-        for (const b of obj.buses) b.mesh.visible = isSolo;
-        if (isSolo) visibleRouteCodes.add(code);
-      } else {
-        // Overview mode: keep all operating buses moving on the roads, hide route ribbons until a route is clicked
-        for (const b of obj.buses) b.mesh.visible = inCategory;
-        if (inCategory) visibleRouteCodes.add(code);
-      }
+    for (const [code, obj] of routeObjects) {
+      const matches = isRouteShown(obj.route);
+      if (matches) visibleRouteCodes.add(code);
+      for (const b of obj.buses) b.mesh.visible = visible && matches;
     }
+    stopsGroup.visible = busStopsVisible || miniStopsVisible;
+    group.visible = visible || stopsGroup.visible;
 
     // Highlight stops strictly by type & active routes (校巴站 purple vs 小巴站 emerald)
     const activeRouteObj = activeRouteCode ? routeObjects.get(activeRouteCode) : null;
@@ -441,7 +434,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
     for (const stObj of stopObjects.values()) {
       const servesVisible = stObj.stop.routes.some((rc) => visibleRouteCodes.has(rc));
-      stObj.pin.visible = visible && stopsVisible && servesVisible;
+      const enabled = stObj.isMinibusStop ? miniStopsVisible : busStopsVisible;
+      stObj.pin.visible = enabled && servesVisible;
       stObj.baseRing.visible = stObj.pin.visible;
       if (stObj.labelEl) {
         stObj.labelEl.classList.toggle('on-route', !!activeRouteObj && servesVisible);
@@ -456,20 +450,24 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         stObj.labelEl.style.display = 'none';
       }
     }
+    for (const r of activeRipples) r.mesh.visible = visible && r.pin.visible;
   }
 
+  const dotSize = [8, 8];
   const labelTmp = new THREE.Vector3();
 
   function updateStopLabels(camera, width, height, place) {
     if (!stopLabelsEl) return;
-    if (!visible || !stopsVisible) {
+    if (!stopsGroup.visible) {
       stopLabelsEl.style.display = 'none';
       return;
     }
     stopLabelsEl.style.display = 'block';
 
-    // Show stop labels generously when focused on a route / minibus view, or within mid-close range
-    const maxDist = activeRouteCode || activeCategory === 'paid_minibus' ? 2600 : 1050;
+    // Keep both networks legible in the overview. Expand names on zoom,
+    // when isolating either network, or when inspecting a single route.
+    const isolated = activeRouteCode || activeCategory !== 'all' || busStopsVisible !== miniStopsVisible;
+    const maxDist = isolated ? 2600 : 1050;
     const candidates = [];
 
     for (const stObj of stopObjects.values()) {
@@ -480,10 +478,6 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       }
       labelTmp.set(stObj.stop.x, stObj.rawH * exaggeration + 13.5, stObj.stop.z);
       const dist = camera.position.distanceTo(labelTmp);
-      if (dist > maxDist) {
-        stObj.labelEl.style.display = 'none';
-        continue;
-      }
       labelTmp.project(camera);
       if (labelTmp.z >= 1.0 || labelTmp.z <= -1.0 || Math.abs(labelTmp.x) > 0.98 || Math.abs(labelTmp.y) > 0.96) {
         stObj.labelEl.style.display = 'none';
@@ -496,20 +490,24 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
     candidates.sort((a, b) => a.dist - b.dist);
     for (const c of candidates) {
-      place(c.stObj.labelEl, c.sx, c.sy);
-      c.stObj.labelEl.style.opacity = c.dist > maxDist * 0.82 ? '0.78' : '0.96';
+      const el = c.stObj.labelEl;
+      // When a name would overlap a neighbouring badge, try its dot first
+      // before hiding the stop. Placement uses premeasured sizes.
+      const compact = c.dist > maxDist || !place(el, c.sx, c.sy);
+      if (compact) place(el, c.sx, c.sy, dotSize);
+      el.classList.toggle('compact', compact);
+      el.style.opacity = compact ? '1' : '0.96';
     }
   }
 
   function setVisible(v) {
     visible = v;
-    group.visible = v;
     applyVisibility();
   }
 
-  function setStopsVisible(v) {
-    stopsVisible = v;
-    stopsGroup.visible = v;
+  function setStopsVisible(bus, mini = bus) {
+    busStopsVisible = bus;
+    miniStopsVisible = mini;
     applyVisibility();
   }
 

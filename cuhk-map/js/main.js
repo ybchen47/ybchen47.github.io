@@ -52,10 +52,10 @@ async function boot() {
 function startScene(terrainData, featuresData) {
   // Share one palette between the buildings, map badges and zone legend.
   const accents = {
-    central: '#9562e2', chung_chi: '#17bb79', new_asia: '#ff733c',
-    united: '#3884f5', shaw: '#ffb21e', morningside: '#e950ba',
-    sh_ho: '#fa465b', wu_yee_sun: '#00babe', lee_woo_sing: '#9dbb24',
-    cw_chu: '#5654d9', area39: '#219dcf', east_station: '#6584ac',
+    central: '#ab92c7', chung_chi: '#70ad91', new_asia: '#dc926b',
+    united: '#729bce', shaw: '#dbaf60', morningside: '#c685af',
+    sh_ho: '#cf787d', wu_yee_sun: '#55a9af', lee_woo_sing: '#a7ae67',
+    cw_chu: '#797ec2', area39: '#679eb4', east_station: '#889cad',
   };
   for (const [key, color] of Object.entries(accents)) {
     if (featuresData.zones[key]) featuresData.zones[key].accent = color;
@@ -291,24 +291,13 @@ function startScene(terrainData, featuresData) {
         focusZone(zoneKey);
       }
     },
-    onSelectViewpoint: (lm) => {
+    onOverview: () => {
       stopFollowBus();
-      if (lm.key === 'overview') {
-        mapCtrl.flyTo({
-          x: 40,
-          z: 40,
-          distance: mapCtrl.is3D() ? 1420 : 2150,
-          azimuth: mapCtrl.is3D() ? 0.45 : 0,
-          durationMs: 820,
-        });
-        return;
-      }
-      const off = lm.camOffset || [240, 170, 240];
-      const baseDist = Math.hypot(off[0], off[1], off[2]);
       mapCtrl.flyTo({
-        x: lm.x,
-        z: lm.z,
-        distance: mapCtrl.is3D() ? baseDist : Math.max(520, baseDist * 1.45),
+        x: 40,
+        z: 40,
+        distance: mapCtrl.is3D() ? 1420 : 2150,
+        azimuth: mapCtrl.is3D() ? 0.45 : 0,
         durationMs: 820,
       });
     },
@@ -357,7 +346,7 @@ function startScene(terrainData, featuresData) {
       shuttle.setVisible(v);
       if (!v) stopFollowBus();
     },
-    onStopsToggle: (v) => shuttle.setStopsVisible(v),
+    onStopsToggle: (bus, mini) => shuttle.setStopsVisible(bus, mini),
     onBusPauseToggle: (paused) => shuttle.setPaused(paused),
     onBusSpeedChange: (speed) => shuttle.setSpeed(speed),
     onCategoryChange: (cat) => {
@@ -523,7 +512,7 @@ function startScene(terrainData, featuresData) {
   // and reserve the current panel bounds before placing any map badges.
   const badges = document.querySelectorAll('.zone-label, .dining-map-pill, .stop-map-label');
   const panels = document.querySelectorAll(
-    '.sidebar-panel, .search-results, .inspector, .map-controls-dock, .viewpoints-bar, .follow-hud, .attribution'
+    '.sidebar-panel, .search-results, .inspector, .map-controls-dock, .follow-hud, .attribution'
   );
   const sizes = new Map();
   for (const el of badges) el.style.display = 'inline-flex';
@@ -531,16 +520,17 @@ function startScene(terrainData, featuresData) {
   for (const el of badges) el.style.display = 'none';
 
   const occupied = [];
-  function place(el, x, y) {
-    const [w, h] = sizes.get(el);
+  function place(el, x, y, size = sizes.get(el)) {
+    const [w, h] = size;
     const left = x - w / 2 - 4, right = x + w / 2 + 4, top = y - h - 4, bottom = y + 4;
     const blocked = left < 0 || right > innerWidth || top < 0 || bottom > innerHeight ||
       occupied.some(r => left < r.right && right > r.left && top < r.bottom && bottom > r.top);
     el.style.display = blocked ? 'none' : 'inline-flex';
-    if (blocked) return;
+    if (blocked) return false;
     occupied.push({ left, right, top, bottom });
     el.style.left = x + 'px';
     el.style.top = y + 'px';
+    return true;
   }
 
   const drawer = document.getElementById('drawer-body');

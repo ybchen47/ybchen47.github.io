@@ -4,7 +4,7 @@
  * - Bilingual search across all campus buildings & zones
  * - Color mode switcher, layer toggles, terrain exaggeration slider
  * - 9 Colleges + Campus Zone interactive filter list
- * - Camera viewpoint presets strip & hover tooltip
+ * - Campus overview control & hover tooltip
  */
 
 const CATEGORY_LABELS = {
@@ -183,7 +183,7 @@ export function createHongKongOpenChecker(holidaysList = []) {
 
 export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const checkOpen = isRestaurantOpen || createHongKongOpenChecker(featuresData.holidays);
-  const { zones, buildings, landmarks } = featuresData;
+  const { zones, buildings } = featuresData;
   const campusBuildings = buildings.filter((b) => b.campus);
 
   // Count buildings per zone
@@ -224,7 +224,6 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const sidebarScroll = document.getElementById('sidebar-scroll');
   const zoneListEl = document.getElementById('zone-list');
   const zoneResetBtn = document.getElementById('zone-reset');
-  const viewpointsBar = document.getElementById('viewpoints-bar');
   const compassBtn = document.getElementById('compass-btn');
   const compassNeedle = document.getElementById('compass-needle');
   const btn3DToggle = document.getElementById('btn-3d-toggle');
@@ -265,7 +264,6 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const diningDetailEl = document.getElementById('dining-detail');
   const diningBackBtn = document.getElementById('dining-back-btn');
   const toggleOpenOnly = document.getElementById('toggle-open-only');
-  const diningOnlyBtnTab = document.getElementById('dining-only-btn-tab');
   const ddStatusEl = document.getElementById('dd-status');
   const ddLogoEl = document.getElementById('dd-logo');
   const ddNameEl = document.getElementById('dd-name');
@@ -330,9 +328,21 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   document.getElementById('toggle-shuttle').addEventListener('change', (e) => {
     callbacks.onShuttleToggle(e.target.checked);
   });
-  document.getElementById('toggle-stops').addEventListener('change', (e) => {
-    callbacks.onStopsToggle(e.target.checked);
+  const allStops = document.getElementById('toggle-stops');
+  const busStops = document.getElementById('toggle-bus-stops');
+  const miniStops = document.getElementById('toggle-minibus-stops');
+  function syncStopLayers() {
+    allStops.checked = busStops.checked && miniStops.checked;
+    allStops.indeterminate = busStops.checked !== miniStops.checked;
+    callbacks.onStopsToggle(busStops.checked, miniStops.checked);
+  }
+  busStops.addEventListener('change', syncStopLayers);
+  miniStops.addEventListener('change', syncStopLayers);
+  allStops.addEventListener('change', () => {
+    busStops.checked = miniStops.checked = allStops.checked;
+    syncStopLayers();
   });
+  syncStopLayers();
 
   busPauseBtn.addEventListener('click', () => {
     isPaused = !isPaused;
@@ -676,11 +686,9 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   let diningOnlyActive = false;
   function syncDiningOnlyUI(active) {
     diningOnlyActive = Boolean(active);
-    for (const btn of [diningOnlyBtn, diningOnlyBtnTab]) {
-      if (!btn) continue;
-      btn.classList.toggle('active', diningOnlyActive);
-      btn.textContent = diningOnlyActive ? '顯示全部樓宇' : '顯示餐飲樓宇';
-    }
+    diningOnlyBtn.classList.toggle('active', diningOnlyActive);
+    diningOnlyBtn.setAttribute('aria-pressed', String(diningOnlyActive));
+    diningOnlyBtn.textContent = diningOnlyActive ? '顯示全部樓宇' : '顯示餐飲樓宇';
     if (diningOnlyActive) {
       activeZoneKey = null;
       zoneChips.forEach((btn) => btn.classList.remove('active'));
@@ -689,9 +697,6 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     callbacks.onDiningOnlyToggle(diningOnlyActive);
   }
   diningOnlyBtn.addEventListener('click', () => syncDiningOnlyUI(!diningOnlyActive));
-  if (diningOnlyBtnTab) {
-    diningOnlyBtnTab.addEventListener('click', () => syncDiningOnlyUI(!diningOnlyActive));
-  }
 
   // --- Exaggeration slider ---
   const exagSlider = document.getElementById('exag-slider');
@@ -729,14 +734,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
 
   function setActiveZone(zoneKey, flyToZone = false) {
     activeZoneKey = zoneKey;
-    if (zoneKey && diningOnlyActive) {
-      diningOnlyActive = false;
-      for (const btn of [diningOnlyBtn, diningOnlyBtnTab]) {
-        if (!btn) continue;
-        btn.classList.remove('active');
-        btn.textContent = '顯示餐飲樓宇';
-      }
-    }
+    if (zoneKey && diningOnlyActive) syncDiningOnlyUI(false);
     zoneChips.forEach((btn, key) => {
       btn.classList.toggle('active', key === zoneKey);
     });
@@ -745,26 +743,10 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     callbacks.onZoneFilterChange(zoneKey, flyToZone);
   }
 
-  // --- Viewpoints bar ---
-  const vpButtons = new Map();
-  for (const lm of landmarks) {
-    const btn = document.createElement('button');
-    btn.className = 'vp-btn';
-    btn.type = 'button';
-    btn.textContent = lm.zh;
-    if (lm.key === 'overview') btn.classList.add('active');
-    btn.addEventListener('click', () => {
-      if (compact.matches) collapseDrawer(true);
-      setActiveViewpoint(lm.key);
-      callbacks.onSelectViewpoint(lm);
-    });
-    viewpointsBar.appendChild(btn);
-    vpButtons.set(lm.key, btn);
-  }
-
-  function setActiveViewpoint(key) {
-    vpButtons.forEach((btn, k) => btn.classList.toggle('active', k === key));
-  }
+  document.getElementById('btn-overview').addEventListener('click', () => {
+    if (compact.matches) collapseDrawer(true);
+    callbacks.onOverview();
+  });
 
   // --- Apple Maps Draggable Compass (drag left/right to rotate, click to reset North) ---
   let compassDrag = null;
@@ -1095,7 +1077,6 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     setActiveRoute,
     setDrawerTab,
     updateFollowHud,
-    setActiveViewpoint,
     updateCameraControls,
   };
 }
