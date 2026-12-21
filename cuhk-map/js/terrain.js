@@ -490,3 +490,230 @@ export function upsampleTerrain(data, factor = 2) {
     heights: out,
   };
 }
+
+/**
+ * Benches (terraces) the 5m upsampled terrain across road carriageways so roads
+ * hugging steep Hong Kong retaining walls (e.g. Chan Chun Ha Hostel / Central Ave)
+ * sit level laterally instead of tilting sideways up adjacent cliff faces.
+ *
+ * 1. Builds a connected road graph across highway / campus / rail / service.
+ * 2. Computes per-node DTM trust from local raw 10m terrain gradient (low trust on
+ *    vertical retaining walls, high trust on gentle slopes).
+ * 3. Relaxes centerline elevations via Symmetric Gauss-Seidel + physical max-grade
+ *    projection so cliff-edge spikes smooth cleanly to adjacent reliable segments.
+ * 4. Stamps flat carriageway shelves + smooth outer embankments onto the 5m grid,
+ *    using inverse-distance-cubed priority (so switchbacks stay separated) and
+ *    building roof caps (so no building is ever buried or artificially lifted).
+ */
+export function benchRoadCarriageways(terrain5m, raw10m, roadsData, buildings = []) {
+  if (!roadsData) return terrain5m;
+  const { cols, rows, step, xMin, zMin, heights, scale } = terrain5m;
+  const s5 = createTerrainSampler(terrain5m);
+  const sRaw = createTerrainSampler(raw10m || terrain5m);
+
+  function rawGrad(x, z) {
+    const d = 6.0;
+    const gx = (sRaw.sampleRaw(x + d, z) - sRaw.sampleRaw(x - d, z)) / (2.0 * d);
+    const gz = (sRaw.sampleRaw(x, z + d) - sRaw.sampleRaw(x, z - d)) / (2.0 * d);
+    return Math.hypot(gx, gz);
+  }
+
+  const TIER_CFG = {
+    highway: { shelf: 8.0, outer: 14.5, prio: 4.0, maxSlope: 0.16 },
+    campus:  { shelf: 5.8, outer: 12.0, prio: 3.0, maxSlope: 0.21 },
+    rail:    { shelf: 4.5, outer: 10.0, prio: 2.5, maxSlope: 0.12 },
+    service: { shelf: 4.5, outer: 9.5,  prio: 1.8, maxSlope: 0.23 },
+  };
+
+  // 1. Build connected road graph across way boundaries (0.5m merge bucket)
+  const nodeMap = new Map();
+  const nodeX = [];
+  const nodeZ = [];
+  const nodeH0 = [];
+  const nodeConf = [];
+  const nodePrio = [];
+  const nodeAdj = [];
+  const edges = [];
+  const lineEntries = [];
+
+  function getNode(x, z, prio) {
+    const key = Math.round(x * 2) * 100000 + Math.round(z * 2);
+    let nid = nodeMap.get(key);
+    if (nid !== undefined) {
+      if (prio > nodePrio[nid]) nodePrio[nid] = prio;
+      return nid;
+    }
+    nid = nodeX.length;
+    nodeMap.set(key, nid);
+    nodeX.push(x);
+    nodeZ.push(z);
+    nodeH0.push(s5.sampleRaw(x, z));
+    const g = rawGrad(x, z);
+    const excess = Math.max(0, g - 0.18) / 0.18;
+    nodeConf.push(Math.max(0.015, 1.0 / (1.0 + Math.pow(excess, 2.6))));
+    nodePrio.push(prio);
+    nodeAdj.push([]);
+    return nid;
+  }
+
+  for (const tier of ['highway', 'campus', 'rail', 'service']) {
+    const cfg = TIER_CFG[tier];
+    for (const line of roadsData[tier] || []) {
+      if (line.length < 2) continue;
+      const ids = new Int32Array(line.length);
+      for (let i = 0; i < line.length; i++) {
+        ids[i] = getNode(line[i][0], line[i][1], cfg.prio);
+      }
+      lineEntries.push({ cfg, line, ids });
+      for (let i = 0; i < ids.length - 1; i++) {
+        const a = ids[i], b = ids[i + 1];
+        if (a === b) continue;
+        const dist = Math.hypot(nodeX[a] - nodeX[b], nodeZ[a] - nodeZ[b]);
+        if (dist < 0.05) continue;
+        nodeAdj[a].push(b, dist);
+        nodeAdj[b].push(a, dist);
+        edges.push(a, b, dist, cfg.maxSlope);
+      }
+    }
+  }
+
+  // 2. Symmetric Gauss-Seidel confidence-weighted relaxation + hard edge max-slope clamp
+  const nNodes = nodeX.length;
+  const sh = Float32Array.from(nodeH0);
+  const nEdges = edges.length / 4;
+
+  for (let it = 0; it < 55; it++) {
+    const fwd = (it & 1) === 0;
+    for (let k = 0; k < nNodes; k++) {
+      const i = fwd ? k : nNodes - 1 - k;
+      const adj = nodeAdj[i];
+      const deg2 = adj.length;
+      if (deg2 === 0) continue;
+      let wSum = 0;
+      let hSum = 0;
+      for (let j = 0; j < deg2; j += 2) {
+        const nb = adj[j];
+        const w = 1.0 / Math.max(0.5, adj[j + 1]);
+        wSum += w;
+        hSum += w * sh[nb];
+      }
+      const avg = hSum / wSum;
+      const avgLen = (deg2 * 0.5) / wSum;
+      const anchor = Math.min(0.35, 0.08 * avgLen) * nodeConf[i];
+      sh[i] = (1.0 - anchor) * avg + anchor * nodeH0[i];
+    }
+    for (let k = 0; k < nEdges; k++) {
+      const eOff = (fwd ? k : nEdges - 1 - k) * 4;
+      const a = edges[eOff], b = edges[eOff + 1];
+      const dist = edges[eOff + 2], ms = edges[eOff + 3];
+      const dh = sh[b] - sh[a];
+      const lim = Math.max(0.05, dist * ms);
+      if (Math.abs(dh) > lim) {
+        const excess = dh - (dh > 0 ? lim : -lim);
+        const wa = nodeConf[a] * nodePrio[a];
+        const wb = nodeConf[b] * nodePrio[b];
+        const inv = 0.85 / (wa + wb + 1e-6);
+        sh[a] += excess * wb * inv;
+        sh[b] -= excess * wa * inv;
+      }
+    }
+  }
+
+  // 3. Per-cell building roof cap (with 1-cell margin) so benching never lifts any building
+  const cellCount = cols * rows;
+  const roofCap = new Float32Array(cellCount);
+  roofCap.fill(1e9);
+  for (const b of buildings) {
+    const o = b.o;
+    if (!o || o.length < 3) continue;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < o.length; i++) {
+      const px = o[i][0], pz = o[i][1];
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (pz < minZ) minZ = pz;
+      if (pz > maxZ) maxZ = pz;
+    }
+    const c0 = Math.max(0, Math.floor((minX - xMin) / step));
+    const c1 = Math.min(cols - 1, Math.ceil((maxX - xMin) / step));
+    const r0 = Math.max(0, Math.floor((minZ - zMin) / step));
+    const r1 = Math.min(rows - 1, Math.ceil((maxZ - zMin) / step));
+    const capU = (b.topY - 2.0) / scale;
+    for (let r = r0; r <= r1; r++) {
+      const rowOff = r * cols;
+      for (let c = c0; c <= c1; c++) {
+        if (capU < roofCap[rowOff + c]) roofCap[rowOff + c] = capU;
+      }
+    }
+  }
+
+  // 4. Stamp carriageway shelves & embankments onto the 5m grid
+  const targetSum = new Float64Array(cellCount);
+  const weightSum = new Float64Array(cellCount);
+  const blendMax = new Float32Array(cellCount);
+  const invScale = 1.0 / scale;
+
+  for (let li = 0; li < lineEntries.length; li++) {
+    const { cfg, line, ids } = lineEntries[li];
+    const { shelf, outer, prio } = cfg;
+    const invSpan = 1.0 / (outer - shelf);
+    for (let k = 0; k < line.length - 1; k++) {
+      const ax = line[k][0], az = line[k][1];
+      const bx = line[k + 1][0], bz = line[k + 1][1];
+      const ha = sh[ids[k]], hb = sh[ids[k + 1]];
+      const dx = bx - ax, dz = bz - az;
+      const l2 = dx * dx + dz * dz;
+      if (l2 < 1e-6) continue;
+      const c0 = Math.max(0, Math.floor((Math.min(ax, bx) - outer - xMin) / step));
+      const c1 = Math.min(cols - 1, Math.ceil((Math.max(ax, bx) + outer - xMin) / step));
+      const r0 = Math.max(0, Math.floor((Math.min(az, bz) - outer - zMin) / step));
+      const r1 = Math.min(rows - 1, Math.ceil((Math.max(az, bz) + outer - zMin) / step));
+      for (let r = r0; r <= r1; r++) {
+        const gz = zMin + r * step;
+        const rowOff = r * cols;
+        for (let c = c0; c <= c1; c++) {
+          const gx = xMin + c * step;
+          let t = ((gx - ax) * dx + (gz - az) * dz) / l2;
+          if (t < 0) t = 0;
+          else if (t > 1) t = 1;
+          const d = Math.hypot(gx - (ax + t * dx), gz - (az + t * dz));
+          if (d >= outer) continue;
+          let bw;
+          if (d <= shelf) {
+            bw = 1.0;
+          } else {
+            const u = (d - shelf) * invSpan;
+            bw = 1.0 - u * u * (3.0 - 2.0 * u);
+          }
+          const dAdj = d + 0.7;
+          const pw = (prio * bw) / (dAdj * dAdj * dAdj);
+          const hSeg = (ha + t * (hb - ha)) * invScale;
+          const idx = rowOff + c;
+          targetSum[idx] += hSeg * pw;
+          weightSum[idx] += pw;
+          if (bw > blendMax[idx]) blendMax[idx] = bw;
+        }
+      }
+    }
+  }
+
+  const out = new Float32Array(heights);
+  for (let i = 0; i < cellCount; i++) {
+    const orig = heights[i];
+    if (orig <= 0 || weightSum[i] <= 0) continue;
+    const tgt = targetSum[i] / weightSum[i];
+    const bw = blendMax[i];
+    const capU = (4.0 + 16.0 * bw) * invScale;
+    const delta = THREE.MathUtils.clamp((tgt - orig) * bw, -capU, capU);
+    let newH = Math.max(0, orig + delta);
+    if (newH > orig && roofCap[i] < 1e8) {
+      newH = Math.min(newH, Math.max(orig, roofCap[i]));
+    }
+    out[i] = newH;
+  }
+
+  return {
+    ...terrain5m,
+    heights: out,
+  };
+}

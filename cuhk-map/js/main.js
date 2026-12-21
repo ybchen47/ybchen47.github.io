@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain } from './terrain.js';
+import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain, benchRoadCarriageways } from './terrain.js';
 import { buildBuildings } from './buildings.js';
 import { buildRoads } from './roads.js';
 import { buildLandmarks, createZoneLabels, createDiningLabels } from './landmarks.js';
@@ -22,7 +22,7 @@ async function boot() {
     setProgress(22, '正在讀取香港地政總署 5m 地形網格…');
     const [terrainRes, featuresRes] = await Promise.all([
       fetch('./data/terrain.json'),
-      fetch('./data/features.json'),
+      fetch('./data/features.json?v=atlas-6'),
     ]);
 
     if (!terrainRes.ok || !featuresRes.ok) {
@@ -122,12 +122,14 @@ function startScene(terrainData, featuresData) {
   fillLight.position.set(-900, 620, -750);
   scene.add(fillLight);
 
-  // --- Build World Layers (gradeRoadCorridors 16m -> upsampleTerrain 5m -> sampler / terrain / roads / buildings / shuttle) ---
+  // --- Build World Layers (gradeRoadCorridors 16m -> upsampleTerrain 5m -> benchRoadCarriageways -> sampler / terrain / roads / buildings / shuttle) ---
   const tBuildStart = performance.now();
   const graded10m = gradeRoadCorridors(terrainData, featuresData.roads, 16.0, 4.0);
   const tGradeEnd = performance.now();
-  const displayGrid = upsampleTerrain(graded10m, 2);
+  const upsampled5m = upsampleTerrain(graded10m, 2);
   const tUpsampleEnd = performance.now();
+  const displayGrid = benchRoadCarriageways(upsampled5m, terrainData, featuresData.roads, featuresData.buildings);
+  const tBenchEnd = performance.now();
   const sampler10m = createTerrainSampler(graded10m);
   const sampler = createTerrainSampler(displayGrid);
 
@@ -595,17 +597,19 @@ function startScene(terrainData, featuresData) {
   window.__cuhkMetrics = {
     gradeMs: +(tGradeEnd - tBuildStart).toFixed(1),
     upsampleMs: +(tUpsampleEnd - tGradeEnd).toFixed(1),
+    benchMs: +(tBenchEnd - tUpsampleEnd).toFixed(1),
     totalBuildMs: +(performance.now() - tBuildStart).toFixed(1),
     terrain10mVertices: terrainData.cols * terrainData.rows,
     terrain5mVertices: displayGrid.cols * displayGrid.rows,
     verifyOriginalNodes() {
+      const s5Raw = createTerrainSampler(upsampled5m);
       let maxDiff = 0;
       const { cols, rows, step, xMin, zMin } = graded10m;
       for (let r = 0; r < rows; r++) {
         const z = zMin + r * step;
         for (let c = 0; c < cols; c++) {
           const x = xMin + c * step;
-          const d = Math.abs(sampler.sampleRaw(x, z) - sampler10m.sampleRaw(x, z));
+          const d = Math.abs(s5Raw.sampleRaw(x, z) - sampler10m.sampleRaw(x, z));
           if (d > maxDiff) maxDiff = d;
         }
       }
