@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { footprintTriangles, splitOnTerrain } from './surface.js';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 /**
@@ -29,7 +30,7 @@ const SELECT_COLOR = new THREE.Color('#7c4ab8');
 const SELECT_EMISSIVE = new THREE.Color('#4a2078');
 const DIM_COLOR = new THREE.Color('#d8dde3');
 
-export function buildBuildings(featuresData) {
+export function buildBuildings(featuresData, sampler, maxExag) {
   const { buildings, zones } = featuresData;
   const group = new THREE.Group();
   group.name = 'BuildingsGroup';
@@ -42,6 +43,7 @@ export function buildBuildings(featuresData) {
   const campusById = new Map();
   const contextGeos = [];
   const contextMeta = [];
+  const footprints = [];
 
   const edgeMat = new THREE.LineBasicMaterial({
     color: '#5c6672',
@@ -56,8 +58,15 @@ export function buildBuildings(featuresData) {
   });
 
   for (const b of buildings) {
-    const geom = createBuildingGeometry(b);
+    if (!b.o || b.o.length < 3) continue;
+    const site = measureSite(b, sampler);
+    // Reserve enough foundation for the largest downhill gap including
+    // any upward roof correction required on the uphill side.
+    const bottom = Math.min(b.baseY, site.low * maxExag - lift(site, maxExag)) - 1;
+    const geom = createBuildingGeometry(b, bottom);
     if (!geom) continue;
+    geom.translate(0, lift(site, 1), 0);
+    footprints.push(site);
 
     if (b.campus) {
       const whiteHex = WHITE_CAT_PALETTE[b.cat] || '#f5f3ee';
@@ -81,7 +90,7 @@ export function buildBuildings(featuresData) {
         building: b,
         whiteColor: new THREE.Color(whiteHex),
         collegeColor: collegeTinted,
-        basePosY: 0,
+        site,
       };
 
       // Subtle architectural linework on every campus building
@@ -98,7 +107,7 @@ export function buildBuildings(featuresData) {
       const nonIdx = geom.index ? geom.toNonIndexed() : geom;
       const vertCount = nonIdx.attributes.position.count;
       contextGeos.push(nonIdx);
-      contextMeta.push({ vertCount, gElev: b.gElev });
+      contextMeta.push({ vertCount, site });
     }
   }
 
@@ -248,7 +257,7 @@ export function buildBuildings(featuresData) {
       applyVisualState(selectedMesh);
       const haloGeo = new THREE.EdgesGeometry(selectedMesh.geometry, 20);
       selectionHalo = new THREE.LineSegments(haloGeo, selectEdgeMat);
-      selectionHalo.scale.setScalar(1.004);
+      // Geometry uses world coordinates. Scaling would offset the outline from the walls.
       selectionHalo.raycast = () => {};
       selectedMesh.add(selectionHalo);
     }
@@ -260,25 +269,45 @@ export function buildBuildings(featuresData) {
 
   function setExaggeration(exag) {
     for (const mesh of campusMeshes) {
-      const b = mesh.userData.building;
-      mesh.position.y = b.gElev * (exag - 1.0);
+      const site = mesh.userData.site;
+      mesh.position.y = lift(site, exag) - lift(site, 1);
     }
     if (contextMesh && contextBaseY) {
       const pos = contextMesh.geometry.attributes.position;
       let ptr = 0;
       for (const item of contextMeta) {
-        const dy = item.gElev * (exag - 1.0);
+        const dy = lift(item.site, exag) - lift(item.site, 1);
         for (let k = 0; k < item.vertCount; k++) {
           pos.setY(ptr, contextBaseY[ptr] + dy);
           ptr++;
         }
       }
       pos.needsUpdate = true;
+      contextMesh.geometry.computeBoundingSphere();
     }
+  }
+
+  // Conservative roof clearance with a gradual approach to the walls.
+  function cameraFloor(x, z, exag) {
+    let floor = 0;
+    for (const site of footprints) {
+      if (!site.b.campus && !contextMesh?.visible) continue;
+      const dx = Math.max(0, site.xMin - x, x - site.xMax);
+      const dz = Math.max(0, site.zMin - z, z - site.zMax);
+      if (dx > 120 || dz > 120) continue;
+      const falloff = Math.max(0, Math.hypot(dx, dz) - 6) * 2;
+      floor = Math.max(floor, site.b.topY + lift(site, exag) + 10 - falloff);
+    }
+    return floor;
   }
 
   return {
     group,
+    cameraFloor,
+    roofHeight(b, exag) {
+      const site = campusById.get(b.id)?.userData.site;
+      return site ? b.topY + lift(site, exag) : b.gElev * exag + b.h;
+    },
     campusMeshes,
     campusById,
     setColorMode,
@@ -292,7 +321,32 @@ export function buildBuildings(featuresData) {
   };
 }
 
-function createBuildingGeometry(b) {
+function measureSite(b, sampler) {
+  const site = { b, low: Infinity, high: -Infinity,
+    xMin: Infinity, xMax: -Infinity, zMin: Infinity, zMax: -Infinity };
+  // A terrain extremum inside the footprint must be a vertex of one
+  // of the clipped polygons, including grid vertices inside large roofs.
+  function visit(poly) {
+    for (const [x, z] of poly) {
+      const h = sampler.sampleRaw(x, z);
+      site.low = Math.min(site.low, h);
+      site.high = Math.max(site.high, h);
+      site.xMin = Math.min(site.xMin, x);
+      site.xMax = Math.max(site.xMax, x);
+      site.zMin = Math.min(site.zMin, z);
+      site.zMax = Math.max(site.zMax, z);
+    }
+  }
+  visit(b.o);
+  for (const tri of footprintTriangles(b.o, b.i)) splitOnTerrain(tri, sampler.grid, visit);
+  return site;
+}
+
+function lift({ b, high }, exag) {
+  return Math.max(b.gElev * (exag - 1), high * exag + 1 - b.topY);
+}
+
+function createBuildingGeometry(b, bottom) {
   const outer = b.o;
   if (!outer || outer.length < 3) return null;
 
@@ -317,17 +371,14 @@ function createBuildingGeometry(b) {
       }
     }
 
-    // Add 6m extra subterranean foundation skirt so steep hillsides never show gaps at high exaggeration
-    const extraDepth = 6.0;
-    const depth = Math.max(2.5, b.topY - (b.baseY - extraDepth));
-
+    const depth = b.topY - bottom;
     const geom = new THREE.ExtrudeGeometry(shape, {
       depth,
       bevelEnabled: false,
       curveSegments: 1,
     });
     geom.rotateX(-Math.PI / 2);
-    geom.translate(0, b.baseY - extraDepth, 0);
+    geom.translate(0, bottom, 0);
     geom.computeVertexNormals();
     return geom;
   } catch (err) {

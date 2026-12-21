@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildTerrain, createTerrainSampler } from './terrain.js';
+import { buildTerrain, createTerrainSampler, gradeRoadCorridors } from './terrain.js';
 import { buildBuildings } from './buildings.js';
 import { buildRoads } from './roads.js';
 import { buildLandmarks, createZoneLabels, createDiningLabels } from './landmarks.js';
@@ -107,18 +107,19 @@ function startScene(terrainData, featuresData) {
   scene.add(fillLight);
 
   // --- Build World Layers ---
-  const sampler = createTerrainSampler(terrainData);
+  const displayGrid = gradeRoadCorridors(terrainData, featuresData.roads);
+  const sampler = createTerrainSampler(displayGrid);
 
-  const terrain = buildTerrain(terrainData);
+  const terrain = buildTerrain(displayGrid);
   scene.add(terrain.group);
 
   const roads = buildRoads(featuresData.roads, featuresData.campusOutline, sampler);
   scene.add(roads.group);
 
-  const landmarks = buildLandmarks(featuresData);
+  const landmarks = buildLandmarks(featuresData, sampler);
   scene.add(landmarks.group);
 
-  const bldgs = buildBuildings(featuresData);
+  const bldgs = buildBuildings(featuresData, sampler, Number(document.getElementById('exag-slider').max));
   scene.add(bldgs.group);
 
   let currentExag = 1.0;
@@ -126,6 +127,7 @@ function startScene(terrainData, featuresData) {
 
   // --- Apple Maps Style Camera Controller (Default: 2D Top-Down) ---
   const mapCtrl = new AppleMapController(camera, renderer.domElement, sampler, {
+    cameraFloor: bldgs.cameraFloor,
     onUserInteract: () => {
       if (followedBus) stopFollowBus();
     },
@@ -188,9 +190,23 @@ function startScene(terrainData, featuresData) {
     stopFollowBus();
     const b = shuttle.getRouteBounds(code);
     if (!b) return;
-    const dist = mapCtrl.is3D()
-      ? Math.max(460, b.span * 0.92)
-      : Math.max(680, b.span * 1.38);
+    // Fit the actual route in camera space. The end nearest the eye
+    // needs extra room at high pitch, especially on an exaggerated slope.
+    const { azimuth, pitch } = mapCtrl.target;
+    const rotation = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(pitch - Math.PI / 2, azimuth, 0, 'YXZ')
+    ).invert();
+    const side = innerWidth > 760 ? document.getElementById('control-drawer').offsetWidth + 96 : 36;
+    const metresPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / innerHeight;
+    const halfW = (innerWidth - side) * metresPerPixel / 2;
+    const halfH = Math.max(100, innerHeight - 200) * metresPerPixel / 2;
+    const point = new THREE.Vector3();
+    let dist = 460;
+    for (const [x, z] of b.path) {
+      point.set(x - b.cx, sampler.sample(x, z, currentExag) - b.cy, z - b.cz);
+      point.applyQuaternion(rotation);
+      dist = Math.max(dist, point.z + Math.max(Math.abs(point.x) / halfW, Math.abs(point.y) / halfH));
+    }
     mapCtrl.flyTo({
       x: b.cx,
       z: b.cz,
@@ -211,6 +227,7 @@ function startScene(terrainData, featuresData) {
     featuresData,
     diningLabelsLayer,
     isRestaurantOpen,
+    bldgs.roofHeight,
     (b) => {
       bldgs.setSelected(b.id);
       ui.showInspector(b);
@@ -462,10 +479,58 @@ function startScene(terrainData, featuresData) {
 
   // --- Resize Handling ---
   window.addEventListener('resize', () => {
+    lastShift = undefined;
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
+
+  // All projected labels share screen space. Measure once after insertion
+  // and reserve the current panel bounds before placing any map badges.
+  const badges = document.querySelectorAll('.zone-label, .dining-map-pill, .stop-map-label');
+  const panels = document.querySelectorAll(
+    '.sidebar-panel, .search-results, .inspector, .map-controls-dock, .viewpoints-bar, .follow-hud, .attribution'
+  );
+  const sizes = new Map();
+  for (const el of badges) el.style.display = 'inline-flex';
+  for (const el of badges) sizes.set(el, [el.offsetWidth, el.offsetHeight]);
+  for (const el of badges) el.style.display = 'none';
+
+  const occupied = [];
+  function place(el, x, y) {
+    const [w, h] = sizes.get(el);
+    const left = x - w / 2 - 4, right = x + w / 2 + 4, top = y - h - 4, bottom = y + 4;
+    const blocked = left < 0 || right > innerWidth || top < 0 || bottom > innerHeight ||
+      occupied.some(r => left < r.right && right > r.left && top < r.bottom && bottom > r.top);
+    el.style.display = blocked ? 'none' : 'inline-flex';
+    if (blocked) return;
+    occupied.push({ left, right, top, bottom });
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+  }
+
+  const drawer = document.getElementById('drawer-body');
+  const inspector = document.getElementById('inspector');
+  const diningTab = document.getElementById('tab-dining');
+  let lastShift, lastRise;
+  function layoutMap() {
+    occupied.length = 0;
+    for (const panel of panels) {
+      const rect = panel.getBoundingClientRect();
+      if (rect.width && rect.height) occupied.push(rect);
+    }
+    const expanded = !drawer.classList.contains('collapsed');
+    const shift = expanded && innerWidth > 760 && inspector.classList.contains('hidden')
+      ? Math.round((occupied[0].right - 60) / 2) : 0;
+    const rise = innerWidth <= 760 && innerHeight > 600 && !inspector.classList.contains('hidden')
+      ? Math.max(0, Math.round((inspector.offsetHeight - 100) / 2)) : 0;
+    if (shift !== lastShift || rise !== lastRise) {
+      camera.setViewOffset(innerWidth, innerHeight, -shift, rise, innerWidth, innerHeight);
+      lastRise = rise;
+      lastShift = shift;
+    }
+    return expanded && !diningTab.classList.contains('hidden');
+  }
 
   // --- Render Loop ---
   let lastTime = performance.now();
@@ -484,10 +549,12 @@ function startScene(terrainData, featuresData) {
       mapCtrl.update(now, dt);
     }
 
+    const diningFocus = layoutMap();
     renderer.render(scene, camera);
-    shuttle.updateStopLabels(camera, window.innerWidth, window.innerHeight);
-    diningLabels.update(camera, window.innerWidth, window.innerHeight);
-    zoneLabels.update(camera, window.innerWidth, window.innerHeight);
+    if (diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, true);
+    zoneLabels.update(camera, innerWidth, innerHeight, place);
+    shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
+    if (!diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, false);
     ui.updateCameraControls({
       is3D: mapCtrl.is3D(),
       pitchDeg: mapCtrl.getPitchDeg(),

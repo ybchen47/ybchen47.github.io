@@ -292,15 +292,21 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const tabDining = document.getElementById('tab-dining');
   const tabCampus = document.getElementById('tab-campus');
 
+  const compact = window.matchMedia('(max-width: 760px), (max-height: 520px)');
+  function collapseDrawer(collapsed) {
+    drawerBody.classList.toggle('collapsed', collapsed);
+    drawerToggle.textContent = collapsed ? '展開' : '收起';
+    drawerToggle.setAttribute('aria-expanded', String(!collapsed));
+  }
+  collapseDrawer(compact.matches);
+  compact.addEventListener('change', () => collapseDrawer(compact.matches));
+
   function setDrawerTab(tabName) {
     drawerTabs.forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tabName));
     tabShuttle.classList.toggle('hidden', tabName !== 'shuttle');
     tabDining.classList.toggle('hidden', tabName !== 'dining');
     tabCampus.classList.toggle('hidden', tabName !== 'campus');
-    if (drawerBody.classList.contains('collapsed')) {
-      drawerBody.classList.remove('collapsed');
-      drawerToggle.textContent = '收起';
-    }
+    collapseDrawer(false);
     if (sidebarScroll) sidebarScroll.scrollTop = 0;
   }
 
@@ -309,8 +315,11 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   });
 
   drawerToggle.addEventListener('click', () => {
-    const collapsed = drawerBody.classList.toggle('collapsed');
-    drawerToggle.textContent = collapsed ? '展開' : '收起';
+    if (compact.matches && !inspectorEl.classList.contains('hidden')) {
+      hideInspector();
+      callbacks.onClearSelection();
+    }
+    collapseDrawer(!drawerBody.classList.contains('collapsed'));
   });
 
   // --- Shuttle Bus Controls (Sectioned 3-Column Icon Tiles + Detail Sub-view) ---
@@ -614,6 +623,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   renderDiningGrid();
 
   function updateFollowHud(busEntry) {
+    if (busEntry && !isFollowing && compact.matches) collapseDrawer(true);
     isFollowing = Boolean(busEntry);
     const curR = activeRouteCode ? routesByCode.get(activeRouteCode) : null;
     rdFollowBtn.textContent = isFollowing
@@ -734,6 +744,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
       btn.classList.toggle('active', key === zoneKey);
     });
     zoneResetBtn.classList.toggle('hidden', !zoneKey);
+    if (flyToZone && compact.matches) collapseDrawer(true);
     callbacks.onZoneFilterChange(zoneKey, flyToZone);
   }
 
@@ -746,6 +757,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     btn.textContent = lm.zh;
     if (lm.key === 'overview') btn.classList.add('active');
     btn.addEventListener('click', () => {
+      if (compact.matches) collapseDrawer(true);
       setActiveViewpoint(lm.key);
       callbacks.onSelectViewpoint(lm);
     });
@@ -827,6 +839,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   });
 
   function showInspector(b) {
+    if (compact.matches) collapseDrawer(true);
     currentBuilding = b;
     const zInfo = zones[b.zone] || zones.central;
 
@@ -1032,6 +1045,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
       `;
       row.addEventListener('click', () => {
         searchResults.classList.add('hidden');
+        searchInput.blur();
         searchInput.value = item.title;
         searchClear.classList.remove('hidden');
         if (item.kind === 'restaurant') {

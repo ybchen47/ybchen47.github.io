@@ -17,7 +17,7 @@ const MIN_PITCH = 0.0005;           // ~0° pure 2D top-down (avoids lookAt gimb
 const MAX_PITCH = (72 * Math.PI) / 180; // 72° low-altitude 3D perspective
 const DEFAULT_3D_PITCH = (52 * Math.PI) / 180;
 const MIN_DIST = 110;
-const MAX_DIST = 2900;
+const MAX_DIST = 4600; // Room for long routes on portrait screens
 const BOUND_X = 1040;
 const BOUND_Z = 1120;
 
@@ -26,6 +26,7 @@ export class AppleMapController {
     this.camera = camera;
     this.domElement = domElement;
     this.sampler = sampler;
+    this.cameraFloor = options.cameraFloor;
     this.exaggeration = 1.0;
 
     this.onChange = options.onChange || (() => {});
@@ -285,6 +286,20 @@ export class AppleMapController {
       y + vert,
       z + horiz * Math.cos(azimuth)
     );
+    // Apply the same clearance on flights, manual pans and vehicle tracking.
+    // Keep the near plane close during inspection and preserve depth precision
+    // for sub-metre road markings when looking down from the overview.
+    const eye = this.camera.position;
+    const near = Math.max(2, Math.min(50, distance * 0.02));
+    if (this.camera.near !== near) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.sampler) {
+      const ground = this.sampler.sample(eye.x, eye.z, this.exaggeration);
+      const roof = this.cameraFloor?.(eye.x, eye.z, this.exaggeration) ?? 0;
+      eye.y = Math.max(eye.y, ground + 14 + near, roof + near);
+    }
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(x, y, z);
   }

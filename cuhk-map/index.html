@@ -44,12 +44,16 @@
     <div class="sidebar-panel glass" id="control-drawer">
       <div class="sidebar-top">
         <div class="brand-top">
-          <span class="brand-dot"></span>
+          <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect width="36" height="36" rx="10" fill="currentColor"/>
+            <path d="m6 21 12 6 12-6M6 25l12 6 12-6" stroke="#efca72" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="m6 17 7-8 4 4 5-7 8 11-12 6Z" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+          </svg>
           <div class="brand-titles">
             <h1>香港中文大學 3D 校園地圖</h1>
-            <p class="brand-sub">CUHK Architectural Terrain &amp; Campus Map</p>
+            <p class="brand-sub">CUHK Campus Map</p>
           </div>
-          <button id="drawer-toggle" class="chip-btn" title="展開/收起">收起</button>
+          <button id="drawer-toggle" aria-controls="drawer-body" aria-expanded="true" class="chip-btn" title="展開/收起">收起</button>
         </div>
         <div class="search-wrap">
           <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -57,7 +61,7 @@
             <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"></path>
           </svg>
           <input
-            id="search-input"
+            id="search-input" aria-label="搜尋樓宇、書院或餐廳"
             type="text"
             placeholder="搜尋樓宇、書院或餐廳…"
             autocomplete="off"
@@ -70,19 +74,15 @@
       <div class="sidebar-collapsible" id="drawer-body">
         <div class="drawer-tabs-bar">
           <div class="drawer-tabs">
-            <button class="drawer-tab active" data-tab="shuttle">
-              <span class="live-dot"></span>校巴
-            </button>
-            <button class="drawer-tab" data-tab="dining">
-              <span class="dining-dot"></span>餐廳
-            </button>
-            <button class="drawer-tab" data-tab="campus">顯示</button>
+            <button class="drawer-tab active" data-tab="campus">地圖</button>
+            <button class="drawer-tab" data-tab="shuttle">校巴</button>
+            <button class="drawer-tab" data-tab="dining">餐廳</button>
           </div>
         </div>
 
         <div class="sidebar-scroll" id="sidebar-scroll">
           <!-- Tab 1: CUHK Official Shuttle Bus & Paid Minibus (Sectioned 3-Col Icon Grid) -->
-          <div class="tab-panel" id="tab-shuttle">
+          <div class="tab-panel hidden" id="tab-shuttle">
             <div id="shuttle-grid-view" class="sub-view">
               <div class="shuttle-meta-bar">
                 <span class="live-summary-pill" id="bus-open-summary">服務中 — / 14</span>
@@ -189,7 +189,7 @@
           </div>
 
           <!-- Tab 3: Campus Display & 9 Colleges -->
-          <div class="tab-panel hidden" id="tab-campus">
+          <div class="tab-panel" id="tab-campus">
             <div class="mode-switch">
               <button class="mode-btn active" data-mode="white">極簡白模</button>
               <button class="mode-btn" data-mode="college">書院分色</button>
@@ -204,12 +204,15 @@
               <button id="dining-only-btn" class="dining-filter-btn" type="button">高亮餐飲樓宇</button>
             </div>
 
+            <div class="road-key" aria-label="道路圖例">
+              <span>車道</span><span>步道</span><span>樓梯</span><span>鐵路</span>
+            </div>
             <div class="slider-row">
               <div class="slider-label">
                 <span>地形起伏倍率</span>
                 <strong id="exag-val">1.0×</strong>
               </div>
-              <input type="range" id="exag-slider" min="1.0" max="2.2" step="0.1" value="1.0" />
+              <input type="range" id="exag-slider" aria-label="地形起伏倍率" min="1.0" max="2.2" step="0.1" value="1.0" />
             </div>
 
             <div class="section-divider"></div>
@@ -314,9 +317,9 @@
   <!-- Bottom-right attribution & Apple Maps gesture hint -->
   <div class="bottom-right-meta">
     <div class="attribution glass">
-      拖動／各向滾輪平移 · 捏合或 +/- 縮放 · 觸控板旋轉／拖動指南針／右鍵旋轉 · 點擊 3D 調俯仰角
+      拖動平移 · 捏合或 ± 縮放 · 右鍵拖動旋轉
       <span class="attr-sep">|</span>
-      地形: 香港地政總署 5m DTM · 矢量: OpenStreetMap · 餐廳: 中大今天吃什麼
+      香港地政總署 5m DTM · © OpenStreetMap contributors · 中大今天吃什麼
     </div>
   </div>
 

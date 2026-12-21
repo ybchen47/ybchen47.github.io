@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceBuilder } from './surface.js';
 
 /**
  * Official CUHK Campus Shuttle Bus & Paid Shuttle Light Bus 3D Animation Engine.
@@ -50,7 +51,6 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   let exaggeration = 1.0;
 
   const routeObjects = new Map();
-  const dynamicGeoms = [];
   const busEntries = [];
   const busPickMeshes = [];
   const stopObjects = new Map();
@@ -60,10 +60,10 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const vehicleAssets = createSharedVehicleAssets();
 
   // --- 1. Build All 14 Official Route Ribbons, Directional Chevrons & Vehicles ---
-  // Assign a unique global height layer & staggered LEFT-lane slot per route so all 14 routes never z-fight
+  // Only the selected route is drawn. Keep its overlays just above the markings.
   routesData.forEach((route, idx) => {
     const leftLaneOffset = LEFT_LANE_SLOTS[idx % LEFT_LANE_SLOTS.length];
-    const yBias = 1.38 + idx * 0.042;
+    const yBias = 0.84;
     const routeColor = new THREE.Color(route.color);
     // Boost route ribbon highlight luminance/saturation so highlighted tracks pop brightly on dark asphalt
     const highlightColor = routeColor.clone();
@@ -92,10 +92,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     routesGroup.add(rContainer);
 
     // Soft outer colored halo glow for prominent highlight in route detail mode
-    const { geom: glowGeo, baseY: glowBaseY } = buildRouteRibbon(
+    const glowGeo = buildRouteRibbon(
       offsetPts,
       5.4,
-      yBias - 0.11,
       sampler
     );
     const glowMat = new THREE.MeshBasicMaterial({
@@ -105,18 +104,18 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       side: THREE.DoubleSide,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
+      polygonOffsetFactor: -0.5,
+      polygonOffsetUnits: -78,
     });
     const glowMesh = new THREE.Mesh(glowGeo, glowMat);
     glowMesh.renderOrder = 6;
     rContainer.add(glowMesh);
-    dynamicGeoms.push({ geom: glowGeo, baseY: glowBaseY, yBias: yBias - 0.11 });
+    glowMesh.position.y = yBias - 0.11;
 
     // Bright white halo casing beneath highlighted route ribbon
-    const { geom: casingGeo, baseY: casingBaseY } = buildRouteRibbon(
+    const casingGeo = buildRouteRibbon(
       offsetPts,
       3.95,
-      yBias - 0.05,
       sampler
     );
     const casingMat = new THREE.MeshBasicMaterial({
@@ -126,18 +125,18 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       side: THREE.DoubleSide,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -3,
+      polygonOffsetFactor: -0.5,
+      polygonOffsetUnits: -82,
     });
     const casingMesh = new THREE.Mesh(casingGeo, casingMat);
     casingMesh.renderOrder = 7;
     rContainer.add(casingMesh);
-    dynamicGeoms.push({ geom: casingGeo, baseY: casingBaseY, yBias: yBias - 0.05 });
+    casingMesh.position.y = yBias - 0.05;
 
     // Vibrant highlighted official colored route ribbon
-    const { geom: ribbonGeo, baseY: ribbonBaseY } = buildRouteRibbon(
+    const ribbonGeo = buildRouteRibbon(
       offsetPts,
       2.65,
-      yBias,
       sampler
     );
     const ribbonMat = new THREE.MeshBasicMaterial({
@@ -147,20 +146,20 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       side: THREE.DoubleSide,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -4,
+      polygonOffsetFactor: -0.5,
+      polygonOffsetUnits: -86,
     });
     const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
     ribbonMesh.renderOrder = 8;
     rContainer.add(ribbonMesh);
-    dynamicGeoms.push({ geom: ribbonGeo, baseY: ribbonBaseY, yBias });
+    ribbonMesh.position.y = yBias;
 
     // Crisp forward directional chevrons along the left lane to highlight LHT direction
-    const { geom: chevGeo, baseY: chevBaseY } = buildDirectionChevrons(
+    const chevGeo = buildDirectionChevrons(
       offsetPts,
       cumDists,
       totalLen,
       60.0,
-      yBias + 0.10,
       sampler
     );
     let chevMesh = null;
@@ -173,12 +172,13 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         side: THREE.DoubleSide,
         depthWrite: false,
         polygonOffset: true,
-        polygonOffsetFactor: -5,
+        polygonOffsetFactor: -0.5,
+        polygonOffsetUnits: -90,
       });
       chevMesh = new THREE.Mesh(chevGeo, chevMat);
       chevMesh.renderOrder = 9;
       rContainer.add(chevMesh);
-      dynamicGeoms.push({ geom: chevGeo, baseY: chevBaseY, yBias: yBias + 0.10 });
+      chevMesh.position.y = yBias + 0.10;
     }
 
     // Create 3D vehicles (full-size CUHK bus vs compact Paid Shuttle Light Bus)
@@ -207,7 +207,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         offsetPts,
         cumDists,
         totalLen,
-        yBias: yBias + 0.14,
+        yBias: 0.51,
         dist: startDist,
         dwellTimer: 0,
         lastStopIdx: -1,
@@ -254,8 +254,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   for (const stop of stopsData) {
     const isMinibusStop = stop.kind === 'minibus';
     const pin = new THREE.Group();
-    const rawH = sampler.sampleRoadBase(stop.x, stop.z, 3.6);
-    pin.position.set(stop.x, rawH + 1.0, stop.z);
+    const rawH = sampler.sampleRaw(stop.x, stop.z);
+    pin.position.set(stop.x, rawH + 0.51, stop.z);
 
     const stem = new THREE.Mesh(
       isMinibusStop ? miniStemGeo : busStemGeo,
@@ -325,7 +325,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   function spawnStopRipple(x, z, colorHex) {
     if (!visible || !stopsVisible) return;
-    const rawH = sampler.sampleRoadBase(x, z, 3.6);
+    const rawH = sampler.sampleRaw(x, z);
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -362,7 +362,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     const t = Math.max(0, Math.min(1, (d - cumDists[lo]) / segLen));
     const x = offsetPts[lo][0] + (offsetPts[hi][0] - offsetPts[lo][0]) * t;
     const z = offsetPts[lo][1] + (offsetPts[hi][1] - offsetPts[lo][1]) * t;
-    const y = sampler.sampleRoad(x, z, exaggeration, 3.6);
+    const y = sampler.sample(x, z, exaggeration);
     targetVec.set(x, y, z);
     return targetVec;
   }
@@ -455,7 +455,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist + 4.5, route.isLoop, tmpAhead);
       sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist - 4.5, route.isLoop, tmpBack);
 
-      entry.worldPos.set(tmpPos.x, tmpPos.y + yBias, tmpPos.z);
+      entry.worldPos.set(tmpPos.x, Math.max(tmpPos.y, (tmpAhead.y + tmpBack.y) / 2) + yBias, tmpPos.z);
       entry.mesh.position.copy(entry.worldPos);
 
       tmpAhead.y += yBias;
@@ -545,7 +545,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   const labelTmp = new THREE.Vector3();
 
-  function updateStopLabels(camera, width, height) {
+  function updateStopLabels(camera, width, height, place) {
     if (!stopLabelsEl) return;
     if (!visible || !stopsVisible) {
       stopLabelsEl.style.display = 'none';
@@ -554,7 +554,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     stopLabelsEl.style.display = 'block';
 
     // Show stop labels generously when focused on a route / minibus view, or within mid-close range
-    const maxDist = activeRouteCode || activeCategory === 'paid_minibus' ? 2400 : 1450;
+    const maxDist = activeRouteCode || activeCategory === 'paid_minibus' ? 2600 : 1050;
     const candidates = [];
 
     for (const stObj of stopObjects.values()) {
@@ -576,32 +576,12 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       }
       const sx = (labelTmp.x * 0.5 + 0.5) * width;
       const sy = (-labelTmp.y * 0.5 + 0.5) * height;
-      // Avoid overlapping the left control panel or bottom viewpoints strip
-      if (sx < 340 && sy < 660) {
-        stObj.labelEl.style.display = 'none';
-        continue;
-      }
-      if (sy > height - 76) {
-        stObj.labelEl.style.display = 'none';
-        continue;
-      }
       candidates.push({ stObj, sx, sy, dist });
     }
 
     candidates.sort((a, b) => a.dist - b.dist);
-    const placed = [];
     for (const c of candidates) {
-      const collides = placed.some(
-        (q) => Math.abs(c.sx - q.sx) < 92 && Math.abs(c.sy - q.sy) < 22
-      );
-      if (collides) {
-        c.stObj.labelEl.style.display = 'none';
-        continue;
-      }
-      placed.push(c);
-      c.stObj.labelEl.style.display = 'inline-flex';
-      c.stObj.labelEl.style.left = `${c.sx}px`;
-      c.stObj.labelEl.style.top = `${c.sy}px`;
+      place(c.stObj.labelEl, c.sx, c.sy);
       c.stObj.labelEl.style.opacity = c.dist > maxDist * 0.82 ? '0.78' : '0.96';
     }
   }
@@ -647,17 +627,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   function setExaggeration(exag) {
     exaggeration = exag;
-    for (const item of dynamicGeoms) {
-      const pos = item.geom.attributes.position;
-      const baseY = item.baseY;
-      const yBias = item.yBias;
-      for (let i = 0; i < baseY.length; i++) {
-        pos.setY(i, baseY[i] * exag + yBias);
-      }
-      pos.needsUpdate = true;
-    }
+    routesGroup.traverse(child => { if (child.isMesh) child.scale.y = exag; });
     for (const stObj of stopObjects.values()) {
-      stObj.pin.position.y = stObj.rawH * exag + 1.0;
+      stObj.pin.position.y = stObj.rawH * exag + 0.51;
     }
     update(0);
   }
@@ -675,8 +647,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     const cx = (minX + maxX) * 0.5;
     const cz = (minZ + maxZ) * 0.5;
     const cy = sampler.sample(cx, cz, exaggeration);
-    const span = Math.max(maxX - minX, maxZ - minZ);
-    return { cx, cy, cz, span };
+    return { cx, cy, cz, path: obj.offsetPts };
   }
 
   function getStopById(id) {
@@ -738,63 +709,26 @@ function buildLeftOffsetPolyline(pts, leftOffset) {
   return out;
 }
 
-function buildRouteRibbon(pts, width, yBias, sampler) {
-  const halfW = width * 0.5;
-  const positions = [];
-  const rawHeights = [];
-  const indices = [];
-  const n = pts.length;
-
-  for (let i = 0; i < n; i++) {
+function buildRouteRibbon(pts, width, sampler) {
+  const surface = surfaceBuilder(sampler);
+  let left, right;
+  for (let i = 0; i < pts.length; i++) {
     const prev = pts[Math.max(0, i - 1)];
-    const next = pts[Math.min(n - 1, i + 1)];
-    let dx = next[0] - prev[0];
-    let dz = next[1] - prev[1];
-    const len = Math.hypot(dx, dz) || 1;
-    dx /= len;
-    dz /= len;
-    // Left perpendicular (+dz, -dx)
-    const lxOff = dz * halfW;
-    const lzOff = -dx * halfW;
-
-    const lx = pts[i][0] + lxOff, lz = pts[i][1] + lzOff;
-    const rx = pts[i][0] - lxOff, rz = pts[i][1] - lzOff;
-    const hC = sampler.sampleRoadBase(pts[i][0], pts[i][1], 3.6);
-    const hL = Math.max(hC - 0.25, sampler.sampleRoadBase(lx, lz, 2.8));
-    const hR = Math.max(hC - 0.25, sampler.sampleRoadBase(rx, rz, 2.8));
-
-    positions.push(lx, hL + yBias, lz);
-    rawHeights.push(hL);
-    positions.push(rx, hR + yBias, rz);
-    rawHeights.push(hR);
+    const next = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = next[0] - prev[0], dz = next[1] - prev[1];
+    const k = width / (2 * (Math.hypot(dx, dz) || 1));
+    const [x, z] = pts[i];
+    const l = [x + dz * k, z - dx * k], r = [x - dz * k, z + dx * k];
+    if (i) surface.quad(left, right, r, l);
+    left = l;
+    right = r;
   }
-
-  for (let i = 0; i < n - 1; i++) {
-    const a = i * 2;
-    const b = a + 1;
-    const c = a + 2;
-    const d = a + 3;
-    indices.push(a, b, c, b, d, c);
-  }
-
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.setIndex(indices);
-  geom.computeVertexNormals();
-  return { geom, baseY: new Float32Array(rawHeights) };
+  return surface.geometry();
 }
 
-/**
- * Places small clean triangular forward direction arrowheads along the route ribbon
- * so left-hand travel direction is immediately readable.
- */
-function buildDirectionChevrons(pts, cumDists, totalLen, spacing, yBias, sampler) {
-  if (totalLen < spacing || pts.length < 3) return { geom: null, baseY: null };
-  const positions = [];
-  const rawHeights = [];
-  const indices = [];
-  let vOffset = 0;
-
+function buildDirectionChevrons(pts, cumDists, totalLen, spacing, sampler) {
+  if (totalLen < spacing || pts.length < 3) return null;
+  const surface = surfaceBuilder(sampler);
   let nextD = spacing * 0.5;
   let segIdx = 0;
 
@@ -819,20 +753,10 @@ function buildDirectionChevrons(pts, cumDists, totalLen, spacing, yBias, sampler
     const bLX = cx - dx * 1.35 + lx * 1.15, bLZ = cz - dz * 1.35 + lz * 1.15;
     const bRX = cx - dx * 1.35 - lx * 1.15, bRZ = cz - dz * 1.35 - lz * 1.15;
 
-    const h = sampler.sampleRoadBase(cx, cz, 3.6);
-    positions.push(tipX, h + yBias, tipZ, bLX, h + yBias, bLZ, bRX, h + yBias, bRZ);
-    rawHeights.push(h, h, h);
-    indices.push(vOffset, vOffset + 1, vOffset + 2);
-    vOffset += 3;
-
+    surface.add([[tipX, tipZ], [bLX, bLZ], [bRX, bRZ]]);
     nextD += spacing;
   }
-
-  if (!positions.length) return { geom: null, baseY: null };
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geom.setIndex(indices);
-  return { geom, baseY: new Float32Array(rawHeights) };
+  return surface.geometry();
 }
 
 // ---------- Stylized 3D Vehicle Models (CUHK Bus Coach vs Paid Shuttle Light Bus) ----------

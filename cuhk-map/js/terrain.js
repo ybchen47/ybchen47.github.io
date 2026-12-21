@@ -27,27 +27,10 @@ export function createTerrainSampler(terrainData) {
     return h11 + (1.0 - u) * (h01 - h11) + (1.0 - v) * (h10 - h11);
   }
 
-  /**
-   * Ridge-clearing elevation for roadways & bus routes: takes a tight local max
-   * across a 4-meter cross so straight ribbon chords never clip through convex
-   * hillside terrain triangles while staying tightly anchored to slopes.
-   */
-  function sampleRoadBase(x, z, r = 3.6) {
-    const h0 = sampleRaw(x, z);
-    const h1 = sampleRaw(x + r, z);
-    const h2 = sampleRaw(x - r, z);
-    const h3 = sampleRaw(x, z + r);
-    const h4 = sampleRaw(x, z - r);
-    const localMax = Math.max(h0, h1, h2, h3, h4);
-    // Blend 75% localMax + 25% center for smooth longitudinal continuity
-    return localMax * 0.78 + h0 * 0.22;
-  }
-
   return {
+    grid: { xMin, zMin, step },
     sample: (x, z, exag = 1.0) => sampleRaw(x, z) * exag,
     sampleRaw,
-    sampleRoadBase,
-    sampleRoad: (x, z, exag = 1.0, r = 3.6) => sampleRoadBase(x, z, r) * exag,
   };
 }
 
@@ -56,7 +39,7 @@ export function createTerrainSampler(terrainData) {
  * - Smooth elevation- & slope-tinted limestone/sage terrain surface
  * - Screen-space anti-aliased topographic contour lines (10m minor / 50m major) via shader injection
  * - Architectural geological plinth skirt walls around all 4 edges
- * - Translucent Tolo Harbour sea-level water plane
+ * - Tolo Harbour shoreline blended into the terrain
  */
 export function buildTerrain(terrainData) {
   const { cols, rows, width, depth, heights, scale, elevMax } = terrainData;
@@ -156,8 +139,12 @@ export function buildTerrain(terrainData) {
       )
       .replace(
         '#include <dithering_fragment>',
-        `if (uContourVisible > 0.5 && vRawElev > 1.2) {
-          float trueElev = vRawElev / max(0.01, uExaggeration);
+        `float trueElev = vRawElev / max(0.01, uExaggeration);
+        // Colour the sea on the same surface so a second water plane
+        // cannot flicker at grazing angles or cover the waterfront path.
+        float shore = smoothstep(0.4, 0.9, trueElev);
+        gl_FragColor.rgb = mix(vec3(0.51, 0.68, 0.76), gl_FragColor.rgb, shore);
+        if (uContourVisible > 0.5 && trueElev > 1.2) {
           float minorStep = 10.0;
           float majorStep = 50.0;
 
@@ -198,22 +185,6 @@ export function buildTerrain(terrainData) {
   basePlate.receiveShadow = true;
   group.add(basePlate);
 
-  // 3. Tolo Harbour Sea-Level Water Plane
-  const waterGeo = new THREE.PlaneGeometry(width - 2, depth - 2);
-  waterGeo.rotateX(-Math.PI / 2);
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: '#79b2cf',
-    roughness: 0.24,
-    metalness: 0.14,
-    transparent: true,
-    opacity: 0.90,
-  });
-  const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-  waterMesh.position.y = 0.65;
-  waterMesh.receiveShadow = true;
-  waterMesh.name = 'ToloHarbourWater';
-  group.add(waterMesh);
-
   // Update exaggeration dynamically (scales terrain Y smoothly)
   function setExaggeration(exag) {
     contourUniforms.uExaggeration.value = exag;
@@ -222,6 +193,7 @@ export function buildTerrain(terrainData) {
     }
     pos.needsUpdate = true;
     geom.computeVertexNormals();
+    geom.computeBoundingSphere();
     updateSkirtHeights(skirtMesh, cols, rows, pos);
   }
 
@@ -300,4 +272,40 @@ function updateSkirtHeights(skirtMesh, cols, rows, terrainPos) {
     ptr += 6;
   }
   pos.needsUpdate = true;
+}
+
+// The packaged grid has a 10 m pitch. On a switchback a single sample can
+// fall on a retaining wall instead of the carriageway. Blend only the road
+// corridor towards its local centre-line profile, on a separate display grid.
+export function gradeRoadCorridors(data, roads) {
+  const { cols, rows, xMin, zMin, heights, step, scale } = data;
+  const { sampleRaw } = createTerrainSampler(data);
+  const sums = new Float64Array(heights.length);
+  const weights = new Float64Array(heights.length);
+  const influence = new Float32Array(heights.length);
+  for (const tier of ['campus', 'highway', 'rail']) {
+    for (const line of roads[tier] || []) {
+      for (const [x, z] of line) {
+        const cx = (x - xMin) / step, cz = (z - zMin) / step;
+        const h = sampleRaw(x, z) / scale;
+        for (let r = Math.max(0, Math.ceil(cz - 1.6)); r <= Math.min(rows - 1, cz + 1.6); r++) {
+          for (let c = Math.max(0, Math.ceil(cx - 1.6)); c <= Math.min(cols - 1, cx + 1.6); c++) {
+            const d2 = (c - cx) ** 2 + (r - cz) ** 2;
+            if (d2 >= 1.6 ** 2) continue;
+            const w = 1 - d2 / (1.6 ** 2);
+            const i = r * cols + c;
+            sums[i] += h * w;
+            weights[i] += w;
+            influence[i] = Math.max(influence[i], w);
+          }
+        }
+      }
+    }
+  }
+  const display = heights.map((h, i) => {
+    if (!weights[i] || h <= 0) return h;
+    const delta = (sums[i] / weights[i] - h) * influence[i];
+    return h + THREE.MathUtils.clamp(delta, -4 / scale, 4 / scale);
+  });
+  return { ...data, heights: display };
 }
