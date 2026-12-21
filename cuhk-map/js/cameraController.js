@@ -27,6 +27,11 @@ export class AppleMapController {
     this.domElement = domElement;
     this.sampler = sampler;
     this.cameraFloor = options.cameraFloor;
+    this.pickAnchor = options.pickAnchor;
+    this._ray = new THREE.Raycaster();
+    this._anchor = null;
+    this._cursor = null;
+    this._coast = null;
     this.exaggeration = 1.0;
 
     this.onChange = options.onChange || (() => {});
@@ -65,6 +70,7 @@ export class AppleMapController {
   }
 
   setExaggeration(exag) {
+    this._releaseAnchor();
     this.exaggeration = exag;
   }
 
@@ -89,7 +95,111 @@ export class AppleMapController {
   }
 
   cancelFlight() {
+    if (this._anim) this.target = { ...this.current };
     this._anim = null;
+  }
+
+  _releaseAnchor() {
+    this._anchor = null;
+    this._coast = null;
+  }
+
+  // Screen rays use the real projection, including the sidebar view offset.
+  // Only pick geometry once per gesture, never on each animation frame.
+  _screenRay(x, y) {
+    this.camera.updateMatrixWorld();
+    this._ray.setFromCamera({ x, y }, this.camera);
+    return this._ray.ray;
+  }
+
+  _pin(point, kind) {
+    this.cancelFlight();
+    this._releaseAnchor();
+    const rect = this.domElement.getBoundingClientRect?.();
+    if (!rect?.width || !rect.height || !point) return;
+    const x = (point.x - rect.left) * 2 / rect.width - 1;
+    const y = 1 - (point.y - rect.top) * 2 / rect.height;
+    const ray = this._screenRay(x, y);
+    if (ray.direction.y > -0.09) return; // sky or horizon
+    const world = this.pickAnchor?.(this._ray) ||
+      ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.current.y), new THREE.Vector3());
+    if (!world || world.distanceTo(ray.origin) > this.current.distance * 4) return;
+    this.target.x = this.current.x;
+    this.target.z = this.current.z;
+    this._anchor = { world, kind, rect, x, y, px: point.x, py: point.y, vx: 0, vy: 0, time: performance.now() };
+  }
+
+  _movePin(x, y) {
+    const a = this._anchor;
+    if (!a) return;
+    const now = performance.now();
+    const dt = Math.max(5, now - a.time);
+    const weight = 1 - Math.exp(-dt / 35);
+    a.vx += ((x - a.px) / dt - a.vx) * weight;
+    a.vy += ((y - a.py) / dt - a.vy) * weight;
+    a.time = now;
+    a.px = x;
+    a.py = y;
+  }
+
+  _endPan() {
+    const a = this._anchor;
+    if (!a || a.kind !== 'pan') return;
+    if (performance.now() - a.time < 65) {
+      const speed = Math.hypot(a.vx, a.vy);
+      if (speed > 0.12) {
+        const scale = Math.min(1, 1.25 / speed);
+        this._coast = { vx: a.vx * scale, vy: a.vy * scale };
+      }
+    }
+    a.kind = 'settle';
+  }
+
+  _alignAnchor(dt) {
+    const a = this._anchor;
+    if (!a) return;
+    if (this._coast) {
+      // Integrate a decaying velocity in CSS pixels, independent of refresh rate.
+      const v = this._coast;
+      const decay = Math.exp(-dt / 0.105);
+      a.px += v.vx * 105 * (1 - decay);
+      a.py += v.vy * 105 * (1 - decay);
+      v.vx *= decay;
+      v.vy *= decay;
+      if (Math.hypot(v.vx, v.vy) < 0.005) this._coast = null;
+    }
+    a.x = (a.px - a.rect.left) * 2 / a.rect.width - 1;
+    a.y = 1 - (a.py - a.rect.top) * 2 / a.rect.height;
+    // Translate eye and focus together, preserving pitch. Recheck after
+    // collision clearance, which can change the eye height on steep slopes.
+    for (let i = 0; i < 3; i++) {
+      const { origin, direction } = this._screenRay(a.x, a.y);
+      if (direction.y > -0.075) break;
+      const t = (a.world.y - origin.y) / direction.y;
+      if (t <= 0 || t > this.current.distance * 5) break;
+      const dx = a.world.x - origin.x - direction.x * t;
+      const dz = a.world.z - origin.z - direction.z * t;
+      if (Math.abs(dx) + Math.abs(dz) < 0.0001) break;
+      this.target.x = this.current.x = THREE.MathUtils.clamp(this.current.x + dx, -BOUND_X, BOUND_X);
+      this.target.z = this.current.z = THREE.MathUtils.clamp(this.current.z + dz, -BOUND_Z, BOUND_Z);
+      this._applyCamera();
+    }
+
+    // A settled gesture must not pull the map back when the drawer changes
+    // the projection. Wait for the height at the new focus to settle too.
+    if (!this._coast && !this._dragMode && !this._gestureBase && !this._activeTouches.size) {
+      const c = this.current, t = this.target;
+      const ground = this.sampler?.sample(c.x, c.z, this.exaggeration) ?? t.y;
+      if (Math.abs(c.distance - t.distance) + Math.abs(c.y - ground) < 0.0001 &&
+          Math.abs(c.azimuth - t.azimuth) + Math.abs(c.pitch - t.pitch) < 1e-7 &&
+          (a.kind !== 'wheel' || performance.now() - a.time > 220)) this._releaseAnchor();
+    }
+  }
+
+  _pointerLocation(e) {
+    if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY) &&
+        (e.clientX || e.clientY || !this._cursor)) return { x: e.clientX, y: e.clientY };
+    return this._cursor;
   }
 
   /**
@@ -110,6 +220,7 @@ export class AppleMapController {
   }
 
   setPitchDeg(deg) {
+    this._releaseAnchor();
     this.cancelFlight();
     const rad = Math.max(MIN_PITCH, Math.min(MAX_PITCH, (deg * Math.PI) / 180));
     this.target.pitch = rad;
@@ -122,12 +233,14 @@ export class AppleMapController {
   }
 
   rotateByRad(deltaRad) {
+    this._releaseAnchor();
     this.cancelFlight();
     this.target.azimuth += deltaRad;
     this._emitChange();
   }
 
   resetNorth() {
+    this._releaseAnchor();
     this.cancelFlight();
     // Shortest angular path to 0 (North Up)
     const cur = this.target.azimuth;
@@ -140,6 +253,7 @@ export class AppleMapController {
   }
 
   zoomByFactor(factor) {
+    this._releaseAnchor();
     this.cancelFlight();
     this.target.distance = Math.max(MIN_DIST, Math.min(MAX_DIST, this.target.distance * factor));
     this._emitChange();
@@ -149,6 +263,7 @@ export class AppleMapController {
    * Smoothly fly to a campus focus point, preserving 2D/3D mode unless pitchRad is explicitly given.
    */
   flyTo({ x, y, z, distance, azimuth = null, pitchRad = null, durationMs = 780 }) {
+    this._releaseAnchor();
     const groundY =
       y !== undefined
         ? y
@@ -184,6 +299,7 @@ export class AppleMapController {
    * Smoothly track a moving 3D vehicle (automatically enters 3D chase angle).
    */
   followVehicle(worldPos, forwardVec, dt) {
+    this._releaseAnchor();
     this.cancelFlight();
     const desiredAzimuth = Math.atan2(-forwardVec.x, -forwardVec.z) + 0.32;
     const targetAz = this._shortestAngleTarget(this.current.azimuth, desiredAzimuth);
@@ -251,8 +367,8 @@ export class AppleMapController {
     } else {
       // Silky Apple Maps exponential inertia damping
       const safeDt = Math.min(0.05, Math.max(0.001, dt));
-      const k = 1 - Math.exp(-12.5 * safeDt);
-      const kY = 1 - Math.exp(-6.5 * safeDt);
+      const k = 1 - Math.exp(-(this._anchor ? 24 : 16) * safeDt);
+      const kY = 1 - Math.exp(-10 * safeDt);
 
       // Keep focus height gently tracking terrain relief beneath focus point
       if (this.sampler) {
@@ -262,12 +378,14 @@ export class AppleMapController {
       this.current.x += (this.target.x - this.current.x) * k;
       this.current.y += (this.target.y - this.current.y) * kY;
       this.current.z += (this.target.z - this.current.z) * k;
-      this.current.distance += (this.target.distance - this.current.distance) * k;
+      // Damping in log space keeps the relative zoom speed consistent.
+      this.current.distance *= Math.pow(this.target.distance / this.current.distance, k);
       this.current.azimuth += (this.target.azimuth - this.current.azimuth) * k;
       this.current.pitch += (this.target.pitch - this.current.pitch) * k;
     }
 
     this._applyCamera();
+    this._alignAnchor(THREE.MathUtils.clamp(dt, 0, 0.05));
 
     const now3D = this.is3D();
     if (now3D !== this._lastNotified3D) {
@@ -325,18 +443,27 @@ export class AppleMapController {
     const map = el.closest?.('#map-stage') || el;
     const capture = { capture: true, passive: false };
 
+    // WebKit may omit coordinates on GestureEvent. Remember the last
+    // mouse position even when it is above a floating label.
+    window.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'touch') this._cursor = { x: e.clientX, y: e.clientY };
+    }, { capture: true, passive: true });
+    window.addEventListener('resize', () => this._releaseAnchor());
+
     // Suppress context menu on canvas so Right-Drag cleanly orbits/tilts
     map.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // --- Mouse & Single-Pointer Events ---
     map.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' && e.target !== el) return;
+      this._releaseAnchor();
       if (e.pointerType === 'touch') {
         this._activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (this._activeTouches.size === 2) {
           this._gestureBase = null;
           this._dragMode = null;
           this._prevTouchState = this._computeTwoTouchState();
+          this._pin({ x: this._prevTouchState.cx, y: this._prevTouchState.cy }, 'touch');
         } else if (this._activeTouches.size === 1) {
           this._dragMode = 'pan';
           this._lastPtr = { x: e.clientX, y: e.clientY };
@@ -369,7 +496,8 @@ export class AppleMapController {
             this.onUserInteract();
             this.cancelFlight();
             // 2-finger pan
-            this.panByPixels(cur.cx - this._prevTouchState.cx, cur.cy - this._prevTouchState.cy);
+            if (this._anchor) this._movePin(cur.cx, cur.cy);
+            else this.panByPixels(cur.cx - this._prevTouchState.cx, cur.cy - this._prevTouchState.cy);
             // 2-finger pinch zoom
             if (cur.dist > 10 && this._prevTouchState.dist > 10) {
               const scale = this._prevTouchState.dist / cur.dist;
@@ -391,6 +519,9 @@ export class AppleMapController {
       if (!this._dragMode) return;
       const dx = e.clientX - this._lastPtr.x;
       const dy = e.clientY - this._lastPtr.y;
+      if (this._dragMode === 'pan' && this._anchor?.kind !== 'pan' && (dx || dy)) {
+        this._pin(this._lastPtr, 'pan');
+      }
       this._lastPtr = { x: e.clientX, y: e.clientY };
 
       if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
@@ -399,7 +530,8 @@ export class AppleMapController {
       }
 
       if (this._dragMode === 'pan') {
-        this.panByPixels(dx, dy);
+        if (this._anchor?.kind === 'pan') this._movePin(e.clientX, e.clientY);
+        else if (dx || dy) this.panByPixels(dx, dy);
       } else if (this._dragMode === 'orbit') {
         // Horizontal drag rotates heading; vertical drag adjusts 3D pitch
         this.target.azimuth -= dx * 0.0065;
@@ -409,10 +541,13 @@ export class AppleMapController {
     });
 
     const endPointer = (e) => {
+      if (e.type === 'pointercancel') this._releaseAnchor();
+      else this._endPan();
       if (e.pointerType === 'touch') {
         this._activeTouches.delete(e.pointerId);
         this._prevTouchState = null;
         if (this._activeTouches.size === 1) {
+          // Finish damping around the pinch centre until the remaining finger moves.
           this._lastPtr = this._activeTouches.values().next().value;
           this._dragMode = 'pan';
         } else {
@@ -434,6 +569,7 @@ export class AppleMapController {
       e.preventDefault();
       this.onUserInteract();
       this.zoomByFactor(0.68);
+      this._pin(this._pointerLocation(e), 'double');
     });
 
     // --- Wheel Event: Multi-Directional Scroll = PAN, Trackpad Pinch (ctrlKey) / Cmd+Wheel = ZOOM ---
@@ -458,7 +594,13 @@ export class AppleMapController {
           dy *= 240;
         }
 
+        if (!zoom) this._releaseAnchor();
         if (zoom) {
+          const pos = this._pointerLocation(e);
+          const a = this._anchor;
+          if (pos && (a?.kind !== 'wheel' || performance.now() - a.time > 220 ||
+              Math.hypot(pos.x - a.px, pos.y - a.py) > 2)) this._pin(pos, 'wheel');
+          if (this._anchor) this._anchor.time = performance.now();
           // Trackpad two-finger pinch-to-zoom (macOS browsers fire wheel with ctrlKey=true)
           const zoomSpeed = e.ctrlKey ? 0.0085 : 0.0025;
           const factor = Math.exp(dy * zoomSpeed);
@@ -472,7 +614,7 @@ export class AppleMapController {
         } else {
           // Apple Maps standard: multi-directional scroll / trackpad 2-finger swipe PANS the map!
           // Natural scrolling: positive deltaX moves camera East (+right), positive deltaY moves camera South (-up)
-          this.panByPixels(-dx * 1.15, -dy * 1.15);
+          this.panByPixels(-dx, -dy);
         }
       },
       capture
@@ -486,6 +628,7 @@ export class AppleMapController {
       if (this._activeTouches.size >= 2) return;
       this.onUserInteract();
       this.cancelFlight();
+      this._pin(this._cursor || this._pointerLocation(e), 'gesture');
       this._gestureBase = { azimuth: this.target.azimuth, distance: this.target.distance };
     }, capture);
 
@@ -512,6 +655,8 @@ export class AppleMapController {
     }, capture);
 
     window.addEventListener('blur', () => {
+      this._releaseAnchor();
+      this._cursor = null;
       this._gestureBase = this._dragMode = this._prevTouchState = null;
       this._activeTouches.clear();
     });

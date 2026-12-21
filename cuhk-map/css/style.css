@@ -203,6 +203,16 @@ button { -webkit-tap-highlight-color: transparent; }
   background: #159960;
 }
 
+.stop-map-label.on-route {
+  background: #fff;
+  color: #15192b;
+  border: 1px solid #24294280;
+  box-shadow: inset 0 -3px 0 var(--route), 0 2px 7px #25283c30;
+  font-weight: 700;
+  padding-bottom: 5px;
+}
+.stop-map-label.on-route .sml-tag { background: #252b44; }
+
 #dining-labels-layer {
   position: fixed;
   inset: 0;
@@ -1508,37 +1518,6 @@ button { -webkit-tap-highlight-color: transparent; }
   color: var(--text-main);
 }
 
-.mode-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-}
-.mode-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 7px 4px;
-  background: #f3f2f0;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-sub);
-  cursor: pointer;
-  transition: border-color .18s, background .18s;
-}
-.mode-btn[data-mode="college"] {
-  --block-a: #73ada7;
-  --block-b: #996295;
-  --block-c: #dfab6b;
-}
-.mode-btn:hover { border-color: #702e6240; }
-.mode-btn.active {
-  background: #f6eef4;
-  border-color: #762e6680;
-  color: #692858;
-}
 .layer-heading, .zones-head, .slider-label {
   color: var(--text-main);
   font-size: 13px;
@@ -2269,8 +2248,6 @@ button:focus-visible { outline: 2px solid var(--cuhk-purple); outline-offset: 2p
   .drawer-tabs-bar { padding-bottom: 10px; }
 }
 @media (max-width: 350px) {
-  .mode-btn { gap: 3px; font-size: 11px; }
-  .mode-btn svg { width: 36px; }
   .zone-chip { font-size: 11px; gap: 5px; }
 }
 .map-controls-dock { bottom: 84px; }

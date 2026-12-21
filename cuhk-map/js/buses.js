@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { surfaceBuilder } from './surface.js';
+import { routeObstacles, clearWalls, buildRouteSurface } from './routeSurface.js';
 
 /**
  * Official CUHK Campus Shuttle Bus & Paid Shuttle Light Bus 3D Animation Engine.
@@ -7,9 +8,7 @@ import { surfaceBuilder } from './surface.js';
  * Authentic Hong Kong Left-Hand Traffic (LHT):
  * - In Three.js (+X East, +Y Up, +Z South), for forward unit tangent F = (dx, 0, dz),
  *   the LEFT vector is U x F = (+dz, 0, -dx).
- * - Every route track and moving vehicle is offset strictly to the LEFT half of the roadway
- *   (+1.25m to +2.45m left of the white dashed centerline), so uphill & downhill traffic
- *   naturally pass on opposite sides of the centerline just like real Hong Kong roads.
+ * - Vehicles and highlights share left-lane paths with clearance around buildings.
  * - Distinct 3D models for full-size CUHK Shuttle Coaches vs compact Paid Shuttle Light Buses (小巴).
  * - Supports all 14 official CUHK Transport Office routes across 4 service categories:
  *   daytime (1, 2, 2S, 3, 4, 8), meet_class (5, 6A, 6B, 7), night_holiday (N, H), paid_minibus (小巴上, 小巴下).
@@ -57,26 +56,19 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const stopPickMeshes = [];
   const activeRipples = [];
 
+  const nearby = routeObstacles(featuresData.buildings || []);
+  const viewHeight = { value: 800 };
+  const routeMaterials = [];
+  let drawnRoute = null;
   const vehicleAssets = createSharedVehicleAssets();
 
   // --- 1. Build All 14 Official Route Ribbons, Directional Chevrons & Vehicles ---
   // Only the selected route is drawn. Keep its overlays just above the markings.
   routesData.forEach((route, idx) => {
     const leftLaneOffset = LEFT_LANE_SLOTS[idx % LEFT_LANE_SLOTS.length];
-    const yBias = 0.84;
     const routeColor = new THREE.Color(route.color);
-    // Boost route ribbon highlight luminance/saturation so highlighted tracks pop brightly on dark asphalt
-    const highlightColor = routeColor.clone();
-    const hsl = {};
-    highlightColor.getHSL(hsl);
-    highlightColor.setHSL(
-      hsl.h,
-      Math.min(1.0, hsl.s * 1.18 + 0.08),
-      Math.max(0.50, Math.min(0.68, hsl.l + 0.09))
-    );
-
-    // Offset strictly to the LEFT of travel direction (Hong Kong LHT)
-    const offsetPts = buildLeftOffsetPolyline(route.path, leftLaneOffset);
+    const offsetPts = buildLeftOffsetPolyline(route.path, leftLaneOffset, route.isLoop)
+      .map(point => clearWalls(point, nearby));
     const cumDists = [0];
     let totalLen = 0;
     for (let i = 1; i < offsetPts.length; i++) {
@@ -85,100 +77,6 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         offsetPts[i][1] - offsetPts[i - 1][1]
       );
       cumDists.push(totalLen);
-    }
-
-    const rContainer = new THREE.Group();
-    rContainer.name = `Route_${route.code}`;
-    routesGroup.add(rContainer);
-
-    // Soft outer colored halo glow for prominent highlight in route detail mode
-    const glowGeo = buildRouteRibbon(
-      offsetPts,
-      5.4,
-      sampler
-    );
-    const glowMat = new THREE.MeshBasicMaterial({
-      color: highlightColor,
-      transparent: true,
-      opacity: 0.36,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -0.5,
-      polygonOffsetUnits: -78,
-    });
-    const glowMesh = new THREE.Mesh(glowGeo, glowMat);
-    glowMesh.renderOrder = 6;
-    rContainer.add(glowMesh);
-    glowMesh.position.y = yBias - 0.11;
-
-    // Bright white halo casing beneath highlighted route ribbon
-    const casingGeo = buildRouteRibbon(
-      offsetPts,
-      3.95,
-      sampler
-    );
-    const casingMat = new THREE.MeshBasicMaterial({
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.96,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -0.5,
-      polygonOffsetUnits: -82,
-    });
-    const casingMesh = new THREE.Mesh(casingGeo, casingMat);
-    casingMesh.renderOrder = 7;
-    rContainer.add(casingMesh);
-    casingMesh.position.y = yBias - 0.05;
-
-    // Vibrant highlighted official colored route ribbon
-    const ribbonGeo = buildRouteRibbon(
-      offsetPts,
-      2.65,
-      sampler
-    );
-    const ribbonMat = new THREE.MeshBasicMaterial({
-      color: highlightColor,
-      transparent: true,
-      opacity: 0.99,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -0.5,
-      polygonOffsetUnits: -86,
-    });
-    const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
-    ribbonMesh.renderOrder = 8;
-    rContainer.add(ribbonMesh);
-    ribbonMesh.position.y = yBias;
-
-    // Crisp forward directional chevrons along the left lane to highlight LHT direction
-    const chevGeo = buildDirectionChevrons(
-      offsetPts,
-      cumDists,
-      totalLen,
-      60.0,
-      sampler
-    );
-    let chevMesh = null;
-    let chevMat = null;
-    if (chevGeo) {
-      chevMat = new THREE.MeshBasicMaterial({
-        color: route.textDark ? '#1e293b' : '#ffffff',
-        transparent: true,
-        opacity: 0.96,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -0.5,
-        polygonOffsetUnits: -90,
-      });
-      chevMesh = new THREE.Mesh(chevGeo, chevMat);
-      chevMesh.renderOrder = 9;
-      rContainer.add(chevMesh);
-      chevMesh.position.y = yBias + 0.10;
     }
 
     // Create 3D vehicles (full-size CUHK bus vs compact Paid Shuttle Light Bus)
@@ -223,15 +121,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
     routeObjects.set(route.code, {
       route,
-      rContainer,
-      glowMesh,
-      glowMat,
-      ribbonMesh,
-      ribbonMat,
-      casingMesh,
-      casingMat,
-      chevMesh,
-      chevMat,
+      routeColor,
       buses: routeBuses,
       offsetPts,
       totalLen,
@@ -243,8 +133,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const busDiscGeo = new THREE.CylinderGeometry(2.65, 2.65, 1.05, 16);
   const miniStemGeo = new THREE.CylinderGeometry(0.38, 0.48, 6.8, 8);
   const miniBoardGeo = new THREE.BoxGeometry(4.6, 2.8, 0.95);
-  const stopRingGeo = new THREE.RingGeometry(2.8, 4.1, 20);
-  stopRingGeo.rotateX(-Math.PI / 2);
+
   const stopHitGeo = new THREE.SphereGeometry(6.0, 10, 8);
 
   const busStemMat = new THREE.MeshStandardMaterial({ color: '#424d5c', roughness: 0.6 });
@@ -281,9 +170,18 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const baseRing = new THREE.Mesh(stopRingGeo, baseRingMat);
-    baseRing.position.y = 0.65;
-    pin.add(baseRing);
+    const ring = surfaceBuilder(sampler);
+    const rim = (i, radius) => [
+      stop.x + Math.cos(i * Math.PI / 12) * radius,
+      stop.z + Math.sin(i * Math.PI / 12) * radius,
+    ];
+    for (let i = 0; i < 24; i++) {
+      ring.quad(rim(i, 2.8), rim(i, 4.4), rim(i + 1, 4.4), rim(i + 1, 2.8));
+    }
+    const baseRing = new THREE.Mesh(ring.geometry(), baseRingMat);
+    baseRing.position.y = 0.94;
+    baseRing.renderOrder = 10;
+    stopsGroup.add(baseRing);
 
     const hitbox = new THREE.Mesh(stopHitGeo, stopHitMat);
     hitbox.position.y = 5.0;
@@ -315,6 +213,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       rawH,
       discMat,
       baseRingMat,
+      baseRing,
       labelEl,
     });
   }
@@ -489,6 +388,24 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   }
 
   function applyVisibility() {
+    // All routes share a single active highlight. Reuse the compiled
+    // material programs, and release the previous route's vertex buffers.
+    if (activeRouteCode !== drawnRoute) {
+      const previous = routesGroup.children[0];
+      if (previous) {
+        previous.children[0].geometry.dispose();
+        routesGroup.remove(previous);
+      }
+      const next = routeObjects.get(activeRouteCode);
+      if (next) {
+        const route = buildRouteSurface(next.offsetPts, next.routeColor, sampler, nearby, viewHeight, routeMaterials);
+        route.name = 'Route_' + activeRouteCode;
+        for (const mesh of route.children) mesh.scale.y = exaggeration;
+        routesGroup.add(route);
+      }
+      drawnRoute = activeRouteCode;
+    }
+    routesGroup.visible = visible && !!activeRouteCode;
     const visibleRouteCodes = new Set();
 
     for (const [code, obj] of routeObjects.entries()) {
@@ -496,23 +413,16 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       const isSolo = activeRouteCode === code;
 
       if (!visible) {
-        obj.rContainer.visible = false;
         for (const b of obj.buses) b.mesh.visible = false;
         continue;
       }
 
       if (activeRouteCode) {
         // Only highlight the selected route prominently on entering its detail page
-        obj.rContainer.visible = isSolo;
-        obj.glowMat.opacity = isSolo ? 0.36 : 0.0;
-        obj.ribbonMat.opacity = isSolo ? 0.99 : 0.0;
-        obj.casingMat.opacity = isSolo ? 0.96 : 0.0;
-        if (obj.chevMat) obj.chevMat.opacity = isSolo ? 0.96 : 0.0;
         for (const b of obj.buses) b.mesh.visible = isSolo;
         if (isSolo) visibleRouteCodes.add(code);
       } else {
         // Overview mode: keep all operating buses moving on the roads, hide route ribbons until a route is clicked
-        obj.rContainer.visible = false;
         for (const b of obj.buses) b.mesh.visible = inCategory;
         if (inCategory) visibleRouteCodes.add(code);
       }
@@ -532,6 +442,11 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     for (const stObj of stopObjects.values()) {
       const servesVisible = stObj.stop.routes.some((rc) => visibleRouteCodes.has(rc));
       stObj.pin.visible = visible && stopsVisible && servesVisible;
+      stObj.baseRing.visible = stObj.pin.visible;
+      if (stObj.labelEl) {
+        stObj.labelEl.classList.toggle('on-route', !!activeRouteObj && servesVisible);
+        stObj.labelEl.style.setProperty('--route', activeRouteObj?.route.color || '');
+      }
       const col = stObj.isMinibusStop ? miniAccent : busAccent;
       stObj.discMat.emissive.copy(col);
       stObj.discMat.emissiveIntensity = activeRouteCode && servesVisible ? 0.78 : 0.32;
@@ -630,6 +545,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     routesGroup.traverse(child => { if (child.isMesh) child.scale.y = exag; });
     for (const stObj of stopObjects.values()) {
       stObj.pin.position.y = stObj.rawH * exag + 0.51;
+      stObj.baseRing.scale.y = exag;
     }
     update(0);
   }
@@ -666,6 +582,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     stopPickMeshes,
     update,
     updateStopLabels,
+    setViewHeight(height) { viewHeight.value = Math.max(1, height); },
+    hasSelection() { return visible && !!activeRouteCode; },
     setVisible,
     setStopsVisible,
     setCategory,
@@ -692,12 +610,13 @@ function escapeLabel(str) {
  * Offsets every point strictly to the LEFT of its forward travel direction (dx, dz).
  * In Three.js right-handed Y-up (+X East, +Z South): Left = U x F = (+dz, -dx).
  */
-function buildLeftOffsetPolyline(pts, leftOffset) {
+function buildLeftOffsetPolyline(pts, leftOffset, loop) {
   const out = [];
   const n = pts.length;
   for (let i = 0; i < n; i++) {
-    const prev = pts[Math.max(0, i - 1)];
-    const next = pts[Math.min(n - 1, i + 1)];
+    if (loop && i === n - 1) { out.push(out[0]); break; }
+    const prev = pts[i - 1] || (loop ? pts[n - 2] : pts[i]);
+    const next = pts[i + 1] || pts[i];
     let dx = next[0] - prev[0];
     let dz = next[1] - prev[1];
     const len = Math.hypot(dx, dz) || 1;
@@ -707,56 +626,6 @@ function buildLeftOffsetPolyline(pts, leftOffset) {
     out.push([pts[i][0] + dz * leftOffset, pts[i][1] - dx * leftOffset]);
   }
   return out;
-}
-
-function buildRouteRibbon(pts, width, sampler) {
-  const surface = surfaceBuilder(sampler);
-  let left, right;
-  for (let i = 0; i < pts.length; i++) {
-    const prev = pts[Math.max(0, i - 1)];
-    const next = pts[Math.min(pts.length - 1, i + 1)];
-    const dx = next[0] - prev[0], dz = next[1] - prev[1];
-    const k = width / (2 * (Math.hypot(dx, dz) || 1));
-    const [x, z] = pts[i];
-    const l = [x + dz * k, z - dx * k], r = [x - dz * k, z + dx * k];
-    if (i) surface.quad(left, right, r, l);
-    left = l;
-    right = r;
-  }
-  return surface.geometry();
-}
-
-function buildDirectionChevrons(pts, cumDists, totalLen, spacing, sampler) {
-  if (totalLen < spacing || pts.length < 3) return null;
-  const surface = surfaceBuilder(sampler);
-  let nextD = spacing * 0.5;
-  let segIdx = 0;
-
-  while (nextD < totalLen - 15) {
-    while (segIdx < cumDists.length - 2 && cumDists[segIdx + 1] < nextD) {
-      segIdx++;
-    }
-    const segLen = Math.max(1e-4, cumDists[segIdx + 1] - cumDists[segIdx]);
-    const t = (nextD - cumDists[segIdx]) / segLen;
-    const x0 = pts[segIdx][0], z0 = pts[segIdx][1];
-    const x1 = pts[segIdx + 1][0], z1 = pts[segIdx + 1][1];
-    const cx = x0 + (x1 - x0) * t;
-    const cz = z0 + (z1 - z0) * t;
-
-    const dx = (x1 - x0) / segLen;
-    const dz = (z1 - z0) / segLen;
-    const lx = dz;
-    const lz = -dx;
-
-    // Crisp bold forward triangle (tip +2.15m forward, base -1.35m back, ±1.15m wide)
-    const tipX = cx + dx * 2.15, tipZ = cz + dz * 2.15;
-    const bLX = cx - dx * 1.35 + lx * 1.15, bLZ = cz - dz * 1.35 + lz * 1.15;
-    const bRX = cx - dx * 1.35 - lx * 1.15, bRZ = cz - dz * 1.35 - lz * 1.15;
-
-    surface.add([[tipX, tipZ], [bLX, bLZ], [bRX, bRZ]]);
-    nextD += spacing;
-  }
-  return surface.geometry();
 }
 
 // ---------- Stylized 3D Vehicle Models (CUHK Bus Coach vs Paid Shuttle Light Bus) ----------

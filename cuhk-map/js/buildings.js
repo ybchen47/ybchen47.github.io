@@ -2,29 +2,7 @@ import * as THREE from 'three';
 import { footprintTriangles, splitOnTerrain } from './surface.js';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
-/**
- * Builds CUHK campus architectural white/college-tinted 3D buildings and surrounding context massing.
- * Supports:
- * - White architectural plaster model mode vs 9-College color mode
- * - Crisp architectural ink edge outlines
- * - Raycast hover + click selection with glowing highlight halo
- * - Zone filtering (dims non-matching campus buildings cleanly)
- * - Terrain exaggeration vertical tracking (keeps hillside buildings grounded without stretching height)
- */
-
-const WHITE_CAT_PALETTE = {
-  library: '#ffffff',
-  landmark: '#fffaf0',
-  academic: '#f7f5ef',
-  dormitory: '#f1eee7',
-  medical: '#f3f7fa',
-  sports: '#eef3f2',
-  dining: '#f8f2ea',
-  transport: '#edf1f5',
-  campus_other: '#efede8',
-};
-
-const HOVER_COLOR = new THREE.Color('#efe4ff');
+// Campus buildings share their zone's map accent. Keep surrounding blocks muted.
 const HOVER_EMISSIVE = new THREE.Color('#6b3fa0');
 const SELECT_COLOR = new THREE.Color('#7c4ab8');
 const SELECT_EMISSIVE = new THREE.Color('#4a2078');
@@ -69,14 +47,9 @@ export function buildBuildings(featuresData, sampler, maxExag) {
     footprints.push(site);
 
     if (b.campus) {
-      const whiteHex = WHITE_CAT_PALETTE[b.cat] || '#f5f3ee';
-      const collegeHex = (zones[b.zone] && zones[b.zone].accent) || '#6b4c9a';
-
-      // Blend college accent gently with white so college mode stays refined & architectural
-      const collegeTinted = new THREE.Color('#f7f6f3').lerp(new THREE.Color(collegeHex), 0.52);
-
+      const collegeColor = new THREE.Color(zones[b.zone]?.accent || zones.central.accent);
       const mat = new THREE.MeshStandardMaterial({
-        color: whiteHex,
+        color: collegeColor,
         roughness: 0.78,
         metalness: 0.03,
         emissive: '#000000',
@@ -88,8 +61,7 @@ export function buildBuildings(featuresData, sampler, maxExag) {
       mesh.receiveShadow = true;
       mesh.userData = {
         building: b,
-        whiteColor: new THREE.Color(whiteHex),
-        collegeColor: collegeTinted,
+        collegeColor,
         site,
       };
 
@@ -139,7 +111,6 @@ export function buildBuildings(featuresData, sampler, maxExag) {
   }
 
   // State management
-  let colorMode = 'white'; // 'white' | 'college'
   let activeZone = null;
   let diningOnly = false;
   let hoveredMesh = null;
@@ -149,7 +120,7 @@ export function buildBuildings(featuresData, sampler, maxExag) {
   const DINING_HIGHLIGHT = new THREE.Color('#f59e0b');
 
   function applyVisualState(mesh) {
-    const { building, whiteColor, collegeColor } = mesh.userData;
+    const { building, collegeColor } = mesh.userData;
     const mat = mesh.material;
 
     if (mesh === selectedMesh) {
@@ -162,7 +133,7 @@ export function buildBuildings(featuresData, sampler, maxExag) {
     }
 
     if (mesh === hoveredMesh) {
-      mat.color.copy(HOVER_COLOR);
+      mat.color.copy(collegeColor).lerp(new THREE.Color(0xffffff), 0.26);
       mat.emissive.copy(HOVER_EMISSIVE);
       mat.emissiveIntensity = 0.28;
       mat.opacity = 1.0;
@@ -190,7 +161,6 @@ export function buildBuildings(featuresData, sampler, maxExag) {
       return;
     }
 
-    const baseCol = colorMode === 'college' ? collegeColor : whiteColor;
     if (activeZone && building.zone !== activeZone) {
       mat.color.copy(DIM_COLOR);
       mat.emissive.setHex(0x000000);
@@ -199,7 +169,7 @@ export function buildBuildings(featuresData, sampler, maxExag) {
       mat.opacity = 0.42;
       if (mesh.userData.edgeLine) mesh.userData.edgeLine.visible = false;
     } else {
-      mat.color.copy(baseCol);
+      mat.color.copy(collegeColor);
       mat.emissive.setHex(0x000000);
       mat.emissiveIntensity = 0.0;
       mat.transparent = false;
@@ -212,11 +182,6 @@ export function buildBuildings(featuresData, sampler, maxExag) {
     for (const mesh of campusMeshes) {
       applyVisualState(mesh);
     }
-  }
-
-  function setColorMode(mode) {
-    colorMode = mode;
-    refreshAll();
   }
 
   function setZoneFilter(zoneKey) {
@@ -310,7 +275,6 @@ export function buildBuildings(featuresData, sampler, maxExag) {
     },
     campusMeshes,
     campusById,
-    setColorMode,
     setZoneFilter,
     setDiningOnly,
     setHovered,

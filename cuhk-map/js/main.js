@@ -50,6 +50,17 @@ async function boot() {
 }
 
 function startScene(terrainData, featuresData) {
+  // Share one palette between the buildings, map badges and zone legend.
+  const accents = {
+    central: '#9562e2', chung_chi: '#17bb79', new_asia: '#ff733c',
+    united: '#3884f5', shaw: '#ffb21e', morningside: '#e950ba',
+    sh_ho: '#fa465b', wu_yee_sun: '#00babe', lee_woo_sing: '#9dbb24',
+    cw_chu: '#5654d9', area39: '#219dcf', east_station: '#6584ac',
+  };
+  for (const [key, color] of Object.entries(accents)) {
+    if (featuresData.zones[key]) featuresData.zones[key].accent = color;
+  }
+
   const wrap = document.getElementById('canvas-wrap');
   const stopLabelsLayer = document.getElementById('stop-labels-layer');
   const diningLabelsLayer = document.getElementById('dining-labels-layer');
@@ -63,6 +74,10 @@ function startScene(terrainData, featuresData) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
+  // The light and campus are fixed while navigating. Only the small bus
+  // shadows move, so refresh those less frequently than the camera.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
@@ -128,7 +143,16 @@ function startScene(terrainData, featuresData) {
   // --- Apple Maps Style Camera Controller (Default: 2D Top-Down) ---
   const mapCtrl = new AppleMapController(camera, renderer.domElement, sampler, {
     cameraFloor: bldgs.cameraFloor,
+    pickAnchor(raycaster) {
+      const hits = raycaster.intersectObjects(bldgs.campusMeshes, false);
+      const context = bldgs.group.getObjectByName('ContextBuildings');
+      if (context?.visible) raycaster.intersectObject(context, false, hits);
+      raycaster.intersectObject(terrain.terrainMesh, false, hits);
+      return hits[0]?.point;
+    },
     onUserInteract: () => {
+      bldgs.setHovered(null);
+      ui?.hideTooltip();
       if (followedBus) stopFollowBus();
     },
     onChange: (state) => {
@@ -146,6 +170,7 @@ function startScene(terrainData, featuresData) {
     });
   });
   scene.add(shuttle.group);
+  shuttle.setViewHeight(window.innerHeight);
 
   // --- Navigation Helpers ---
   function stopFollowBus() {
@@ -187,6 +212,8 @@ function startScene(terrainData, featuresData) {
   }
 
   function frameRoute(code) {
+    bldgs.setHovered(null);
+    ui.hideTooltip();
     stopFollowBus();
     const b = shuttle.getRouteBounds(code);
     if (!b) return;
@@ -237,15 +264,18 @@ function startScene(terrainData, featuresData) {
 
   // --- UI Wiring ---
   var ui = initUI(featuresData, {
-    onColorModeChange: (mode) => bldgs.setColorMode(mode),
     onContoursToggle: (v) => terrain.setContoursVisible(v),
     onLabelsToggle: (v) => zoneLabels.setVisible(v),
     onDiningLabelsToggle: (v) => diningLabels.setVisible(v),
     onDiningOnlyToggle: (v) => bldgs.setDiningOnly(v),
     onFootpathsToggle: (v) => roads.setFootpathsVisible(v),
-    onContextToggle: (v) => bldgs.setContextVisible(v),
+    onContextToggle: (v) => {
+      bldgs.setContextVisible(v);
+      renderer.shadowMap.needsUpdate = true;
+    },
     onExaggerationChange: (exag) => {
       currentExag = exag;
+      renderer.shadowMap.needsUpdate = true;
       mapCtrl.setExaggeration(exag);
       terrain.setExaggeration(exag);
       roads.setExaggeration(exag);
@@ -483,6 +513,7 @@ function startScene(terrainData, featuresData) {
   // --- Resize Handling ---
   window.addEventListener('resize', () => {
     lastShift = undefined;
+    shuttle.setViewHeight(window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -536,7 +567,7 @@ function startScene(terrainData, featuresData) {
   }
 
   // --- Render Loop ---
-  let lastTime = performance.now();
+  let lastTime = performance.now(), lastShadow = 0;
 
   function animate(now) {
     requestAnimationFrame(animate);
@@ -553,10 +584,16 @@ function startScene(terrainData, featuresData) {
     }
 
     const diningFocus = layoutMap();
+    if (now - lastShadow >= 80 || renderer.shadowMap.needsUpdate) {
+      renderer.shadowMap.needsUpdate = true;
+      lastShadow = now;
+    }
     renderer.render(scene, camera);
     if (diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, true);
+    const routeFocus = shuttle.hasSelection();
+    if (routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
     zoneLabels.update(camera, innerWidth, innerHeight, place);
-    shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
+    if (!routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
     if (!diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, false);
     ui.updateCameraControls({
       is3D: mapCtrl.is3D(),

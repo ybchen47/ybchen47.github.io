@@ -655,18 +655,6 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     followHudEl.classList.remove('hidden');
   }
 
-  // --- Color mode switch ---
-  document.querySelectorAll('.mode-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.mode-btn').forEach((b) => {
-        b.classList.remove('active');
-        b.setAttribute('aria-pressed', String(b === btn));
-      });
-      btn.classList.add('active');
-      callbacks.onColorModeChange(btn.dataset.mode);
-    });
-  });
-
   // --- Layer toggles ---
   document.getElementById('toggle-contours').addEventListener('change', (e) => {
     callbacks.onContoursToggle(e.target.checked);

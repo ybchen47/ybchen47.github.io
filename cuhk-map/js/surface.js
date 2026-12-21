@@ -40,11 +40,14 @@ export function splitOnTerrain(points, grid, emit, axis = 0) {
 
 // Store unexaggerated elevation in geometry. Scale the mesh about world
 // zero, then translate by the layer's fixed clearance in metres.
-export function surfaceBuilder(sampler) {
+export function surfaceBuilder(sampler, onVertex) {
   const positions = [], indices = [];
   function emit(poly) {
     const start = positions.length / 3;
-    for (const [x, z] of poly) positions.push(x, sampler.sampleRaw(x, z), z);
+    for (const [x, z] of poly) {
+      positions.push(x, sampler.sampleRaw(x, z), z);
+      onVertex?.(x, z);
+    }
     for (let i = 2; i < poly.length; i++) {
       indices.push(start, start + i - 1, start + i);
     }
