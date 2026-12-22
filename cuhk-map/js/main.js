@@ -19,12 +19,23 @@ function setProgress(pct, text) {
   loadingStatus.textContent = text;
 }
 
+const POWER_KEY = 'cuhk.energySaving';
+function initialPowerMode() {
+  try {
+    const saved = localStorage.getItem(POWER_KEY);
+    if (saved === 'on' || saved === 'off') return saved === 'on';
+  } catch { /* Storage can be unavailable in a private session. */ }
+  const mobileTouch = navigator.maxTouchPoints > 0 &&
+    (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
+  return navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4 || mobileTouch;
+}
+
 async function boot() {
   try {
     setProgress(22, '正在讀取香港地政總署 5m 地形網格…');
     const [terrainRes, featuresRes] = await Promise.all([
       fetch('./data/terrain.json'),
-      fetch('./data/features.json?v=atlas-18'),
+      fetch('./data/features.json?v=atlas-5'),
     ]);
 
     if (!terrainRes.ok || !featuresRes.ok) {
@@ -69,16 +80,24 @@ function startScene(terrainData, featuresData) {
   const diningLabelsLayer = document.getElementById('dining-labels-layer');
   const labelsLayer = document.getElementById('labels-layer');
 
+  // Keep DOM changes separate from WebGL scene changes.
+  let sceneDirty = true, labelsDirty = true, panelsDirty = true;
+  function invalidateScene() { sceneDirty = true; }
+  function invalidateLayers() { labelsDirty = sceneDirty = true; }
+  function invalidateLayout() { panelsDirty = labelsDirty = true; }
+
   // --- Renderer ---
+  const initialSaving = initialPowerMode();
+  let saving = initialSaving;
+  const pixelRatio = () => saving ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    powerPreference: 'high-performance',
+    antialias: !initialSaving,
+    powerPreference: initialSaving ? 'low-power' : 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
-  // The light and campus are fixed while navigating. Only the small bus
-  // shadows move, so refresh those less frequently than the camera.
+  renderer.shadowMap.enabled = !saving;
+  // Static geometry casts directional shadows. Driver mode moves the light.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -88,6 +107,7 @@ function startScene(terrainData, featuresData) {
 
   // --- Scene & Atmospheric Mist ---
   const scene = new THREE.Scene();
+  scene.matrixAutoUpdate = false; // The world origin never moves.
   scene.background = new THREE.Color('#e4ebf1');
   scene.fog = new THREE.FogExp2('#e4ebf1', 0.00018);
 
@@ -106,7 +126,7 @@ function startScene(terrainData, featuresData) {
 
   const sunLight = new THREE.DirectionalLight('#fff6e8', 1.62);
   sunLight.position.set(920, 1280, 680);
-  sunLight.castShadow = true;
+  sunLight.castShadow = !saving;
   sunLight.shadow.mapSize.width = 2048;
   sunLight.shadow.mapSize.height = 2048;
   sunLight.shadow.camera.near = 150;
@@ -165,7 +185,7 @@ function startScene(terrainData, featuresData) {
   const landmarks = buildLandmarks(featuresData, sampler);
   scene.add(landmarks.group);
 
-  const bldgs = buildBuildings(featuresData, sampler, Number(document.getElementById('exag-slider').max));
+  const bldgs = buildBuildings(featuresData, sampler, Number(document.getElementById('exag-slider').max), invalidateScene);
   scene.add(bldgs.group);
 
   let currentExag = 1.0;
@@ -173,7 +193,31 @@ function startScene(terrainData, featuresData) {
   let labelsSuppressed = false;
   let userLabelsPref = { zone: true, dining: true, busStops: true, miniStops: true };
 
+  const powerToggle = document.getElementById('power-save');
+  powerToggle.checked = saving;
+  powerToggle.addEventListener('change', () => {
+    saving = powerToggle.checked;
+    try { localStorage.setItem(POWER_KEY, saving ? 'on' : 'off'); } catch { /* Session only. */ }
+    document.getElementById('aa-note').hidden = initialSaving === saving;
+    renderer.setPixelRatio(pixelRatio());
+    renderer.shadowMap.enabled = sunLight.castShadow = !saving;
+    renderer.shadowMap.needsUpdate = !saving;
+    const materials = new Set();
+    scene.traverse(object => {
+      if (!object.material) return;
+      const list = Array.isArray(object.material) ? object.material : [object.material];
+      for (const mat of list) {
+        if (mat.isMeshStandardMaterial || mat.isMeshPhongMaterial || mat.isMeshLambertMaterial || mat.lights) {
+          materials.add(mat);
+        }
+      }
+    });
+    for (const material of materials) material.needsUpdate = true;
+    invalidateScene();
+  });
+
   function applyExaggeration(exag) {
+    invalidateLayers();
     currentExag = exag;
     renderer.shadowMap.needsUpdate = true;
     mapCtrl.setExaggeration(exag);
@@ -189,6 +233,8 @@ function startScene(terrainData, featuresData) {
   }
 
   function setLabelsSuppressed(suppressed) {
+    invalidateLayers();
+    invalidateLayout();
     labelsSuppressed = Boolean(suppressed);
     if (labelsSuppressed) {
       zoneLabels.setVisible(false);
@@ -216,9 +262,6 @@ function startScene(terrainData, featuresData) {
       bldgs.setHovered(null);
       ui?.hideTooltip();
       if (followedBus) stopFollowBus();
-    },
-    onChange: (state) => {
-      if (ui) ui.updateCameraControls(state);
     },
   });
 
@@ -370,26 +413,36 @@ function startScene(terrainData, featuresData) {
     }
   );
 
+  function refreshDiningHours() {
+    if (!document.hidden && diningLabels.refreshHours()) labelsDirty = true;
+  }
+  setInterval(refreshDiningHours, 60000);
+  document.addEventListener('visibilitychange', refreshDiningHours);
+
   // --- UI Wiring ---
   var ui = initUI(featuresData, {
     onFocusRail: focusRail,
-    onContoursToggle: (v) => terrain.setContoursVisible(v),
+    onContoursToggle: (v) => { terrain.setContoursVisible(v); invalidateLayers(); },
     onLabelsToggle: (v) => {
+      invalidateLayers();
       userLabelsPref.zone = v;
       if (!labelsSuppressed) zoneLabels.setVisible(v);
     },
     onDiningLabelsToggle: (v) => {
+      invalidateLayers();
       userLabelsPref.dining = v;
       if (!labelsSuppressed) diningLabels.setVisible(v);
     },
-    onDiningOnlyToggle: (v) => bldgs.setDiningOnly(v),
-    onFootpathsToggle: (v) => roads.setFootpathsVisible(v),
+    onDiningOnlyToggle: (v) => { bldgs.setDiningOnly(v); invalidateLayers(); },
+    onFootpathsToggle: (v) => { roads.setFootpathsVisible(v); invalidateLayers(); },
     onContextToggle: (v) => {
+      invalidateLayers();
       bldgs.setContextVisible(v);
       renderer.shadowMap.needsUpdate = true;
     },
     onExaggerationChange: (exag) => applyExaggeration(exag),
     onZoneFilterChange: (zoneKey, shouldFly) => {
+      invalidateLayers();
       bldgs.setZoneFilter(zoneKey);
       if (zoneKey && shouldFly) {
         focusZone(zoneKey);
@@ -448,17 +501,20 @@ function startScene(terrainData, featuresData) {
     },
     // Shuttle Bus & Paid Minibus callbacks
     onShuttleToggle: (v) => {
+      invalidateLayers();
       shuttle.setVisible(v);
       if (!v) stopFollowBus();
     },
     onStopsToggle: (bus, mini) => {
+      invalidateLayers();
       userLabelsPref.busStops = bus;
       userLabelsPref.miniStops = mini;
       if (!labelsSuppressed) shuttle.setStopsVisible(bus, mini);
     },
-    onBusPauseToggle: (paused) => shuttle.setPaused(paused),
+    onBusPauseToggle: (paused) => { shuttle.setPaused(paused); invalidateScene(); },
     onBusSpeedChange: (speed) => shuttle.setSpeed(speed),
     onLiveModeToggle: (enabled) => {
+      invalidateLayers();
       shuttle.setLiveMode(enabled);
       rail.setLiveMode(enabled);
       mtrLiveFeed.setEnabled(enabled);
@@ -467,10 +523,12 @@ function startScene(terrainData, featuresData) {
       }
     },
     onCategoryChange: (cat) => {
+      invalidateLayers();
       stopFollowBus();
       shuttle.setCategory(cat);
     },
     onRouteSelect: (code, shouldFrame) => {
+      invalidateLayers();
       ui.hideStop();
       shuttle.setActiveRoute(code);
       if (!code) {
@@ -493,13 +551,6 @@ function startScene(terrainData, featuresData) {
       driverView.exit(false);
     },
   }, isRestaurantOpen);
-
-  // Sync initial 2D UI state
-  ui.updateCameraControls({
-    is3D: mapCtrl.is3D(),
-    pitchDeg: mapCtrl.getTargetPitchDeg(),
-    azimuth: mapCtrl.getAzimuth(),
-  });
 
   // --- Raycasting: Hover & Click Picking (Buses -> Stops -> Campus Buildings) ---
   const raycaster = new THREE.Raycaster();
@@ -537,7 +588,11 @@ function startScene(terrainData, featuresData) {
     return null;
   }
 
+  let pendingHover = null;
   renderer.domElement.addEventListener('pointermove', (e) => {
+    // Consume just the latest desktop hover in the map's animation frame.
+    pendingHover = null;
+    if (e.pointerType === 'touch') return;
     if (driverView.isActive()) {
       ui.hideTooltip();
       renderer.domElement.style.cursor = e.buttons !== 0 ? 'grabbing' : 'grab';
@@ -548,6 +603,10 @@ function startScene(terrainData, featuresData) {
       renderer.domElement.style.cursor = 'grabbing';
       return;
     }
+    pendingHover = e;
+  });
+
+  function pickHover(e) {
     const hit = pickInteractive(e.clientX, e.clientY);
     if (!hit) {
       bldgs.setHovered(null);
@@ -570,15 +629,17 @@ function startScene(terrainData, featuresData) {
       bldgs.setHovered(hit.mesh);
       ui.showTooltip(hit.mesh.userData.building, e.clientX, e.clientY);
     }
-  });
+  }
 
   renderer.domElement.addEventListener('pointerleave', () => {
+    pendingHover = null;
     bldgs.setHovered(null);
     ui.hideTooltip();
   });
 
   const stage = document.getElementById('map-stage');
   stage.addEventListener('pointerdown', (e) => {
+    pendingHover = null;
     // A second finger invalidates the pending tap, including when it
     // lands on a label. Lifting it must not select a building or a bus.
     pointerDownPos = e.target === renderer.domElement && e.isPrimary && e.button === 0
@@ -590,6 +651,7 @@ function startScene(terrainData, featuresData) {
     if (e.button !== 0 || pointerDownPos?.id !== e.pointerId) return;
     const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
     pointerDownPos = null;
+    pendingHover = null;
     if (dist > 5) return;
 
     const hit = pickInteractive(e.clientX, e.clientY);
@@ -656,6 +718,8 @@ function startScene(terrainData, featuresData) {
 
   // --- Resize Handling ---
   window.addEventListener('resize', () => {
+    invalidateScene();
+    invalidateLayout();
     lastShift = undefined;
     shuttle.setViewHeight(window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -683,8 +747,9 @@ function startScene(terrainData, featuresData) {
     el.style.display = blocked ? 'none' : 'inline-flex';
     if (blocked) return false;
     occupied.push({ left, right, top, bottom });
-    el.style.left = x + 'px';
-    el.style.top = y + 'px';
+    // Match the layout grid previously used for positive CSS left/top offsets.
+    const px = Math.floor(x * 64) / 64, py = Math.floor(y * 64) / 64;
+    el.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, var(--badge-anchor, -100%)) scale(var(--badge-scale, 1))`;
     return true;
   }
 
@@ -693,15 +758,29 @@ function startScene(terrainData, featuresData) {
   const diningTab = document.getElementById('tab-dining');
   const railBoard = document.querySelector('.rail-board');
   let lastShift, lastRise;
-  function layoutMap() {
-    occupied.length = 0;
+  const panelRects = [];
+  const resizeObserver = new ResizeObserver(invalidateLayout);
+  const panelObserver = new MutationObserver(records => {
+    if (records.some(r => r.oldValue !== r.target.className)) invalidateLayout();
+  });
+  for (const panel of panels) {
+    resizeObserver.observe(panel);
+    panel.addEventListener('animationend', invalidateLayout);
+  }
+  for (const el of [...panels, drawer, ...document.querySelectorAll('.tab-panel')]) {
+    panelObserver.observe(el, { attributes: true, attributeOldValue: true, attributeFilter: ['class'] });
+  }
+
+  function measurePanels() {
+    panelsDirty = false;
+    panelRects.length = 0;
     for (const panel of panels) {
       const rect = panel.getBoundingClientRect();
-      if (rect.width && rect.height) occupied.push(rect);
+      if (rect.width && rect.height) panelRects.push(rect);
     }
     const expanded = !drawer.classList.contains('collapsed');
     const shift = expanded && innerWidth > 760 && inspector.classList.contains('hidden')
-      ? Math.round((occupied[0].right - 60) / 2) : 0;
+      ? Math.round((panelRects[0].right - 60) / 2) : 0;
     const sheet = railBoard.classList.contains('hidden') ? inspector : railBoard;
     const rise = innerWidth <= 760 && innerHeight > 520 && !sheet.classList.contains('hidden')
       ? Math.max(0, Math.round((sheet.offsetHeight - 100) / 2)) : 0;
@@ -710,63 +789,95 @@ function startScene(terrainData, featuresData) {
       lastRise = rise;
       lastShift = shift;
     }
-    return expanded && !diningTab.classList.contains('hidden');
   }
 
-  // --- Render Loop ---
-  let lastTime = performance.now(), lastShadow = 0;
+  function layoutLabels() {
+    occupied.length = 0;
+    occupied.push(...panelRects);
+    const diningFocus = !drawer.classList.contains('collapsed') && !diningTab.classList.contains('hidden');
+    railProjection.copy(rail.station).project(camera);
+    if (Math.abs(railProjection.z) < 1 && Math.abs(railProjection.x) < 1) {
+      const x = (1 + railProjection.x) * innerWidth / 2;
+      const y = (1 - railProjection.y) * innerHeight / 2 - 6;
+      // On narrow screens the zoom dock can cover the station at overview.
+      const offset = !place(railMarker, x, y) && x > innerWidth - 110;
+      if (offset) place(railMarker, x - 76, y);
+      railMarker.classList.toggle('offset', offset);
+    } else railMarker.style.display = 'none';
+    if (diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, true);
+    const routeFocus = shuttle.hasSelection();
+    if (routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
+    zoneLabels.update(camera, innerWidth, innerHeight, place);
+    if (!routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
+    if (!diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, false);
+  }
+
+  let lastMode, lastPitch, lastAzimuth;
+  function syncControls() {
+    const is3D = mapCtrl.is3D();
+    const pitchDeg = THREE.MathUtils.radToDeg(mapCtrl.current.pitch);
+    const azimuth = mapCtrl.getAzimuth();
+    if (lastMode === is3D && Math.abs(pitchDeg - lastPitch) <= .1 &&
+        Math.abs(azimuth - lastAzimuth) <= THREE.MathUtils.degToRad(.1)) return;
+    ui.updateCameraControls({ is3D, pitchDeg: Math.round(pitchDeg), azimuth });
+    lastMode = is3D;
+    lastPitch = pitchDeg;
+    lastAzimuth = azimuth;
+  }
+
+  // Compare against the last drawn frame, including projection-only changes
+  // from the mobile inspector and drawer. Normal camera input remains uncapped.
+  const world = new THREE.Matrix4(), projection = new THREE.Matrix4();
+  const interval = 1000 / 30;
+  let lastTime = performance.now(), lastDraw = lastTime, nextFrame = 0;
 
   function animate(now) {
     requestAnimationFrame(animate);
-    const dt = (now - lastTime) * 0.001;
-    lastTime = now;
-
-    rail.update(dt);
-    shuttle.update(dt);
-
-    if (driverView.isActive()) {
-      driverView.update(dt);
-      shuttle.orientSigns(camera, true);
-      renderer.render(scene, camera);
-      return;
+    const driving = driverView.isActive();
+    if (pendingHover) {
+      if (!driving) pickHover(pendingHover);
+      pendingHover = null;
     }
+    if (saving && now < nextFrame - .5) return;
 
-    if (followedBus) {
-      mapCtrl.followVehicle(followedBus.worldPos, followedBus.forward, dt);
-      ui.updateFollowHud(followedBus);
+    const dt = (now - lastTime) * .001;
+    lastTime = now;
+    const tracking = driving || !!followedBus;
+    if (tracking) {
+      shuttle.update(dt);
+      if (driving) driverView.update(dt);
+      else {
+        mapCtrl.followVehicle(followedBus.worldPos, followedBus.forward, dt);
+        ui.updateFollowHud(followedBus);
+      }
     } else {
       mapCtrl.update(now, dt);
     }
 
-    const diningFocus = layoutMap();
-    shuttle.orientSigns(camera);
-    if (now - lastShadow >= 80 || renderer.shadowMap.needsUpdate) {
-      renderer.shadowMap.needsUpdate = true;
-      lastShadow = now;
+    if (!driving && panelsDirty) measurePanels();
+    camera.updateMatrixWorld();
+    const moved = !world.equals(camera.matrixWorld) || !projection.equals(camera.projectionMatrix);
+    const fullRate = !saving && (moved || tracking);
+    const draw = moved || tracking || sceneDirty ||
+      (shuttle.isAnimating() && now >= nextFrame - .5);
+    if (draw) {
+      const elapsed = (now - lastDraw) * .001;
+      lastDraw = now;
+      // Carry the deadline across refreshes, avoiding a backlog after a slow frame.
+      nextFrame = fullRate || now - nextFrame >= interval ? now + interval : nextFrame + interval;
+      if (!tracking) shuttle.update(elapsed);
+      rail.update(elapsed);
+      if (moved || labelsDirty) shuttle.orientSigns(camera, driving);
+      renderer.render(scene, camera);
+      world.copy(camera.matrixWorld);
+      projection.copy(camera.projectionMatrix);
+      sceneDirty = false;
     }
-    renderer.render(scene, camera);
-    if (!labelsSuppressed) {
-      railProjection.copy(rail.station).project(camera);
-      if (Math.abs(railProjection.z) < 1 && Math.abs(railProjection.x) < 1) {
-        const x = (1 + railProjection.x) * innerWidth / 2;
-        const y = (1 - railProjection.y) * innerHeight / 2 - 6;
-        // On narrow screens the zoom dock can cover the station at overview.
-        const offset = !place(railMarker, x, y) && x > innerWidth - 110;
-        if (offset) place(railMarker, x - 76, y);
-        railMarker.classList.toggle('offset', offset);
-      } else railMarker.style.display = 'none';
-      if (diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, true);
-      const routeFocus = shuttle.hasSelection();
-      if (routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
-      zoneLabels.update(camera, innerWidth, innerHeight, place);
-      if (!routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
-      if (!diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, false);
-      ui.updateCameraControls({
-        is3D: mapCtrl.is3D(),
-        pitchDeg: mapCtrl.getPitchDeg(),
-        azimuth: mapCtrl.getAzimuth(),
-      });
+    if (!labelsSuppressed && (moved || labelsDirty)) {
+      layoutLabels();
+      labelsDirty = false;
     }
+    if (!driving && (moved || lastMode !== mapCtrl.is3D())) syncControls();
   }
 
   requestAnimationFrame(animate);

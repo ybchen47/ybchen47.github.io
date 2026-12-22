@@ -6,25 +6,25 @@
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
   <link rel="icon" type="image/png" href="../assets/images/favicon.png?v=2" />
   <link rel="apple-touch-icon" href="../assets/images/favicon.png?v=2" />
-  <link rel="stylesheet" href="./css/style.css?v=atlas-18" />
+  <link rel="stylesheet" href="./css/style.css?v=atlas-5" />
   <script type="importmap">
     {
       "imports": {
-        "./js/eastRail.js": "./js/eastRail.js?v=atlas-18",
-        "./js/arrivals.js": "./js/arrivals.js?v=atlas-18",
-        "./js/terrain.js": "./js/terrain.js?v=atlas-18",
-        "./js/buildings.js": "./js/buildings.js?v=atlas-18",
-        "./js/roads.js": "./js/roads.js?v=atlas-18",
-        "./js/landmarks.js": "./js/landmarks.js?v=atlas-18",
-        "./js/stopSign.js": "./js/stopSign.js?v=atlas-18",
-        "./js/transitModels.js": "./js/transitModels.js?v=atlas-18",
-        "./js/buses.js": "./js/buses.js?v=atlas-18",
-        "./js/liveSchedule.js": "./js/liveSchedule.js?v=atlas-18",
-        "./js/driverView.js": "./js/driverView.js?v=atlas-18",
-        "./js/cameraController.js": "./js/cameraController.js?v=atlas-18",
-        "./js/ui.js": "./js/ui.js?v=atlas-18",
-        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-18",
-        "./js/surface.js": "./js/surface.js?v=atlas-18",
+        "./js/eastRail.js": "./js/eastRail.js?v=atlas-5",
+        "./js/arrivals.js": "./js/arrivals.js?v=atlas-5",
+        "./js/terrain.js": "./js/terrain.js?v=atlas-5",
+        "./js/buildings.js": "./js/buildings.js?v=atlas-5",
+        "./js/roads.js": "./js/roads.js?v=atlas-5",
+        "./js/landmarks.js": "./js/landmarks.js?v=atlas-5",
+        "./js/stopSign.js": "./js/stopSign.js?v=atlas-5",
+        "./js/transitModels.js": "./js/transitModels.js?v=atlas-5",
+        "./js/buses.js": "./js/buses.js?v=atlas-5",
+        "./js/liveSchedule.js": "./js/liveSchedule.js?v=atlas-5",
+        "./js/driverView.js": "./js/driverView.js?v=atlas-5",
+        "./js/cameraController.js": "./js/cameraController.js?v=atlas-5",
+        "./js/ui.js": "./js/ui.js?v=atlas-5",
+        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-5",
+        "./js/surface.js": "./js/surface.js?v=atlas-5",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -237,7 +237,13 @@
 
           <!-- Tab 3: Campus Display & 9 Colleges -->
           <div class="tab-panel" id="tab-campus">
-            <div class="layer-heading">地圖圖層</div>
+            <div class="layer-heading">地圖圖層
+              <label class="toggle-item power-option">
+                <small id="aa-note" hidden>抗鋸齒重載後生效</small>
+                <span>省電模式</span>
+                <input type="checkbox" id="power-save" aria-label="省電模式" aria-describedby="aa-note" />
+              </label>
+            </div>
             <div class="toggle-grid">
               <label class="toggle-item"><input type="checkbox" id="toggle-contours" checked /><span>等高線</span></label>
               <label class="toggle-item"><input type="checkbox" id="toggle-labels" checked /><span>區域標籤</span></label>
@@ -436,6 +442,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=atlas-18"></script>
+  <script type="module" src="./js/main.js?v=atlas-5"></script>
 </body>
 </html>

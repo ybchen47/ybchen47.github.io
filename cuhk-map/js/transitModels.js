@@ -156,7 +156,7 @@ export function createFleet() {
     root.name = mini ? 'LightBus' : 'Coach';
     const model = models[Number(mini)];
     const body = new THREE.Mesh(model.body,bodyMat);
-    body.castShadow = true;
+    body.castShadow = false;
     const roof = new THREE.Mesh(model.roof, new THREE.MeshStandardMaterial({
       color, emissive:color, emissiveIntensity:mini ? .45 : .42, roughness:.35,
     }));

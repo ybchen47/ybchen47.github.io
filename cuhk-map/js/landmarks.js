@@ -186,5 +186,18 @@ export function createDiningLabels(featuresData, containerEl, isRestaurantOpenFn
     exaggeration = exag;
   }
 
-  return { update, setVisible, setExaggeration };
+  function refreshHours() {
+    let changed = false;
+    for (const { b, el } of entries) {
+      const open = b.restaurants.filter(isRestaurantOpenFn).length;
+      const title = `${b.zh || b.en}（${b.restaurants.length} 間餐廳 · 營業中 ${open}）`;
+      if (el.title === title) continue;
+      el.classList.toggle('has-open', open > 0);
+      el.title = title;
+      changed = true;
+    }
+    return changed;
+  }
+
+  return { update, setVisible, setExaggeration, refreshHours };
 }

@@ -140,6 +140,14 @@ button { -webkit-tap-highlight-color: transparent; }
   transition: width 0.25s ease;
 }
 
+/* Move projected labels immediately. Animate only the local hover offset/scale. */
+@property --badge-anchor { syntax: "<percentage>"; inherits: false; initial-value: -100%; }
+@property --badge-scale { syntax: "<number>"; inherits: false; initial-value: 1; }
+#rail-marker, .stop-map-label, .zone-label, .dining-map-pill {
+  left: 0;
+  top: 0;
+}
+
 /* 3D projected labels */
 #stop-labels-layer {
   position: fixed;
@@ -152,7 +160,6 @@ button { -webkit-tap-highlight-color: transparent; }
 .stop-map-label {
   --stop-color: var(--cuhk-purple);
   position: absolute;
-  transform: translate(-50%, -100%);
   padding: 3px 7px;
   border-radius: 7px;
   color: var(--stop-color);
@@ -167,7 +174,7 @@ button { -webkit-tap-highlight-color: transparent; }
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.12s ease;
+  transition: --badge-anchor 0.12s ease, --badge-scale 0.12s ease, border-color 0.12s ease;
 }
 
 .stop-map-label.is-minibus {
@@ -177,7 +184,8 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 .stop-map-label:hover {
-  transform: translate(-50%, -110%) scale(1.05);
+  --badge-anchor: -110%;
+  --badge-scale: 1.05;
   z-index: 6;
 }
 
@@ -200,7 +208,7 @@ button { -webkit-tap-highlight-color: transparent; }
   box-shadow: 0 1px 3px #23232e55;
 }
 .stop-map-label.compact.is-minibus { border-radius: 2px; }
-.stop-map-label.compact:hover { transform: translate(-50%, -100%) scale(1.4); }
+.stop-map-label.compact:hover { --badge-anchor: -100%; --badge-scale: 1.4; }
 
 #dining-labels-layer {
   position: fixed;
@@ -212,7 +220,6 @@ button { -webkit-tap-highlight-color: transparent; }
 
 .dining-map-pill {
   position: absolute;
-  transform: translate(-50%, -100%);
   padding: 2px 6px 2px 4px;
   border-radius: 999px;
   background: rgba(255, 251, 240, 0.94);
@@ -229,13 +236,14 @@ button { -webkit-tap-highlight-color: transparent; }
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.12s ease;
+  transition: --badge-anchor 0.12s ease, --badge-scale 0.12s ease, background 0.12s ease;
 }
 
 .dining-map-pill:hover {
   background: #fffbeb;
   border-color: #d97706;
-  transform: translate(-50%, -112%) scale(1.06);
+  --badge-anchor: -112%;
+  --badge-scale: 1.06;
   z-index: 6;
 }
 
@@ -285,7 +293,6 @@ button { -webkit-tap-highlight-color: transparent; }
   position: absolute;
   font-family: inherit;
   letter-spacing: .025em;
-  transform: translate(-50%, -100%);
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.88);
@@ -302,12 +309,13 @@ button { -webkit-tap-highlight-color: transparent; }
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease, opacity 0.2s ease;
+  transition: --badge-anchor 0.15s ease, --badge-scale 0.15s ease, background 0.15s ease, opacity 0.2s ease;
 }
 
 .zone-label:hover {
   background: #ffffff;
-  transform: translate(-50%, -108%) scale(1.04);
+  --badge-anchor: -108%;
+  --badge-scale: 1.04;
   border-color: var(--cuhk-purple);
 }
 
@@ -1799,7 +1807,10 @@ button { -webkit-tap-highlight-color: transparent; }
   font-weight: 650;
   letter-spacing: .025em;
 }
-.layer-heading { margin: 3px 0 -3px; }
+.layer-heading { margin: 3px 0 -3px; position: relative; }
+.power-option { position: absolute; top: 50%; right: 0; transform: translateY(-50%); }
+.power-option small { font-size: 10px; font-weight: 500; letter-spacing: 0; }
+@media (max-width: 340px) { .power-option small { max-width: 66px; line-height: 1; } }
 
 .toggle-grid {
   display: grid;
@@ -3074,7 +3085,6 @@ body.driver-mode #hover-tooltip {
   position: fixed;
   z-index: 5;
   display: none;
-  transform: translate(-50%,-100%);
   align-items: center;
   gap: 4px;
   padding: 5px 9px 5px 6px;

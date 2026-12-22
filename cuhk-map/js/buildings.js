@@ -8,7 +8,7 @@ const SELECT_COLOR = new THREE.Color('#7c4ab8');
 const SELECT_EMISSIVE = new THREE.Color('#4a2078');
 const DIM_COLOR = new THREE.Color('#d8dde3');
 
-export function buildBuildings(featuresData, sampler, maxExag) {
+export function buildBuildings(featuresData, sampler, maxExag, invalidate = () => {}) {
   const { buildings, zones } = featuresData;
   const group = new THREE.Group();
   group.name = 'BuildingsGroup';
@@ -16,6 +16,8 @@ export function buildBuildings(featuresData, sampler, maxExag) {
   const campusGroup = new THREE.Group();
   campusGroup.name = 'CampusBuildings';
   group.add(campusGroup);
+  // These transforms only change when the terrain exaggeration changes.
+  group.matrixAutoUpdate = campusGroup.matrixAutoUpdate = false;
 
   const campusMeshes = [];
   const campusById = new Map();
@@ -73,6 +75,7 @@ export function buildBuildings(featuresData, sampler, maxExag) {
       const edges = new THREE.EdgesGeometry(geom, 28);
       const line = new THREE.LineSegments(edges, edgeMat);
       line.raycast = () => {}; // Never intercept mouse picking
+      mesh.matrixAutoUpdate = line.matrixAutoUpdate = false;
       mesh.add(line);
       mesh.userData.edgeLine = line;
 
@@ -204,6 +207,7 @@ export function buildBuildings(featuresData, sampler, maxExag) {
     if (hoveredMesh === mesh) return;
     const prev = hoveredMesh;
     hoveredMesh = mesh;
+    invalidate();
     if (prev) applyVisualState(prev);
     if (hoveredMesh) applyVisualState(hoveredMesh);
   }
@@ -221,6 +225,7 @@ export function buildBuildings(featuresData, sampler, maxExag) {
     }
 
     selectedMesh = target;
+    invalidate();
     if (prev) applyVisualState(prev);
     if (selectedMesh) {
       applyVisualState(selectedMesh);
@@ -240,6 +245,7 @@ export function buildBuildings(featuresData, sampler, maxExag) {
     for (const mesh of campusMeshes) {
       const site = mesh.userData.site;
       mesh.position.y = lift(site, exag) - lift(site, 1);
+      mesh.updateMatrix();
     }
     if (contextMesh && contextBaseY) {
       const pos = contextMesh.geometry.attributes.position;

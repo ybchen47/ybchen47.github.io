@@ -552,6 +552,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const tmpBack = new THREE.Vector3();
   const tmpTargetFwd = new THREE.Vector3();
 
+  const shadows = createBusShadows(group, sampler);
   applyVisibility();
   update(0.016);
 
@@ -741,6 +742,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         positionBusEntry(entry, safeDt);
       }
     }
+
+    shadows?.(busEntries, exaggeration);
 
     // Update ripples
     for (let i = activeRipples.length - 1; i >= 0; i--) {
@@ -1069,6 +1072,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     sampleBusAhead,
     getSpeedMul: () => speedMul,
     isPaused: () => paused,
+    isAnimating: () => visible && (liveMode || !paused),
     getRouteBounds,
     getStopById,
     getFirstBus,
@@ -1216,4 +1220,80 @@ function buildLeftOffsetPolyline(pts, pathHalfWidth, slotOffset, isLoop = false,
   }
 
   return cleaned;
+}
+
+// A single draw call for every visible coach and minibus. Reuse the texture,
+// indices and UVs. Only the draped world positions move between frames.
+function createBusShadows(parent, sampler) {
+  const canvas = globalThis.document?.createElement('canvas');
+  if (!canvas?.getContext) return;
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx?.createRadialGradient) return;
+  const fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, '#101826b0');
+  fade.addColorStop(.55, '#10182688');
+  fade.addColorStop(1, '#10182600');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, 64, 64);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshBasicMaterial({
+    map, transparent: true, depthWrite: false, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -42,
+  });
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+  mesh.name = 'BusGroundShadows';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 9;
+  parent.add(mesh);
+
+  const cols = 3, rows = 6;
+  const vertices = (rows + 1) * (cols + 1);
+  let capacity = 0;
+  function grow(count) {
+    capacity = Math.max(count, capacity * 2);
+    const geom = new THREE.BufferGeometry();
+    const uv = [], indices = [];
+    for (let k = 0; k < capacity; k++) {
+      for (let j = 0; j <= rows; j++) {
+        for (let i = 0; i <= cols; i++) {
+          const a = uv.length / 2, b = a + cols + 1;
+          uv.push(i / cols, j / rows);
+          if (i < cols && j < rows) indices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+    }
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geom.setIndex(indices);
+    const xyz = new THREE.BufferAttribute(new Float32Array(capacity * vertices * 3), 3);
+    geom.setAttribute('position', xyz.setUsage(THREE.DynamicDrawUsage));
+    mesh.geometry.dispose();
+    mesh.geometry = geom;
+  }
+
+  return (entries, exag) => {
+    if (capacity < entries.length) grow(entries.length);
+    if (!capacity) return;
+    const positions = mesh.geometry.attributes.position;
+    let cursor = 0;
+    for (const { mesh: bus, forward, worldPos } of entries) {
+      if (!bus.visible) continue;
+      const norm = Math.hypot(forward.x, forward.z) || 1;
+      const dx = forward.x / norm, dz = forward.z / norm;
+      const width = 2.65 * bus.scale.x, length = (bus.name === 'LightBus' ? 6 : 7.45) * bus.scale.z;
+      for (let j = 0; j <= rows; j++) {
+        const along = (2 * j / rows - 1) * length;
+        for (let i = 0; i <= cols; i++) {
+          const across = (2 * i / cols - 1) * width;
+          const x = worldPos.x + dx * along + dz * across;
+          const z = worldPos.z + dz * along - dx * across;
+          positions.setXYZ(cursor++, x, sampler.sample(x, z, exag) + 0.505, z);
+        }
+      }
+    }
+    mesh.visible = cursor > 0;
+    mesh.geometry.setDrawRange(0, cursor / vertices * rows * cols * 6);
+    positions.needsUpdate = true;
+  };
 }

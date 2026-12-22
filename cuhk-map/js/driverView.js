@@ -209,7 +209,7 @@ export function createDriverView({
   function updateVehicleShadow(pos, dt, force = false) {
     shadowTimer += dt;
     const moved = pos.distanceTo(lastShadowPos);
-    if (!force && shadowTimer < 0.5 && moved < 20.0) return;
+    if (!force && (moved < 1e-5 || (shadowTimer < 0.5 && moved < 20.0))) return;
 
     shadowTimer = 0;
     lastShadowPos.copy(pos);
