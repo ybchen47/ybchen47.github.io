@@ -8,7 +8,7 @@ import { buildLandmarks, createZoneLabels, createDiningLabels } from './landmark
 import { buildShuttleSystem } from './buses.js';
 import { createDriverView } from './driverView.js';
 import { AppleMapController } from './cameraController.js';
-import { initUI, createHongKongOpenChecker } from './ui.js';
+import { initUI, createHongKongOpenChecker } from './ui/index.js';
 
 const loadingEl = document.getElementById('loading-screen');
 const loadingStatus = document.getElementById('loading-status');
@@ -35,7 +35,7 @@ async function boot() {
     setProgress(22, '正在讀取香港地政總署 5m 地形網格…');
     const [terrainRes, featuresRes] = await Promise.all([
       fetch('./data/terrain.json'),
-      fetch('./data/features.json?v=atlas-5'),
+      fetch('./data/features.json?v=atlas-6'),
     ]);
 
     if (!terrainRes.ok || !featuresRes.ok) {
@@ -684,37 +684,38 @@ function startScene(terrainData, featuresData) {
     }
   });
 
-  // Expose debug handle & verification metrics
-  window.__CUHK_MAP__ = {
-    scene,
-    camera,
-    controller: mapCtrl,
-    shuttle,
-    driverView,
-    featuresMeta: featuresData.meta,
-  };
-  window.__cuhkMetrics = {
-    gradeMs: +(tGradeEnd - tBuildStart).toFixed(1),
-    upsampleMs: +(tUpsampleEnd - tGradeEnd).toFixed(1),
-    benchMs: +(tBenchEnd - tUpsampleEnd).toFixed(1),
-    totalBuildMs: +(performance.now() - tBuildStart).toFixed(1),
-    terrain10mVertices: terrainData.cols * terrainData.rows,
-    terrain5mVertices: displayGrid.cols * displayGrid.rows,
-    verifyOriginalNodes() {
-      const s5Raw = createTerrainSampler(upsampled5m);
-      let maxDiff = 0;
-      const { cols, rows, step, xMin, zMin } = graded10m;
-      for (let r = 0; r < rows; r++) {
-        const z = zMin + r * step;
-        for (let c = 0; c < cols; c++) {
-          const x = xMin + c * step;
-          const d = Math.abs(s5Raw.sampleRaw(x, z) - sampler10m.sampleRaw(x, z));
-          if (d > maxDiff) maxDiff = d;
+  if (new URLSearchParams(window.location.search).get('debug') === '1') {
+    window.__CUHK_MAP__ = {
+      scene,
+      camera,
+      controller: mapCtrl,
+      shuttle,
+      driverView,
+      featuresMeta: featuresData.meta,
+    };
+    window.__cuhkMetrics = {
+      gradeMs: +(tGradeEnd - tBuildStart).toFixed(1),
+      upsampleMs: +(tUpsampleEnd - tGradeEnd).toFixed(1),
+      benchMs: +(tBenchEnd - tUpsampleEnd).toFixed(1),
+      totalBuildMs: +(performance.now() - tBuildStart).toFixed(1),
+      terrain10mVertices: terrainData.cols * terrainData.rows,
+      terrain5mVertices: displayGrid.cols * displayGrid.rows,
+      verifyOriginalNodes() {
+        const s5Raw = createTerrainSampler(upsampled5m);
+        let maxDiff = 0;
+        const { cols, rows, step, xMin, zMin } = graded10m;
+        for (let r = 0; r < rows; r++) {
+          const z = zMin + r * step;
+          for (let c = 0; c < cols; c++) {
+            const x = xMin + c * step;
+            const d = Math.abs(s5Raw.sampleRaw(x, z) - sampler10m.sampleRaw(x, z));
+            if (d > maxDiff) maxDiff = d;
+          }
         }
-      }
-      return { checkedNodes: cols * rows, maxDiff };
-    },
-  };
+        return { checkedNodes: cols * rows, maxDiff };
+      },
+    };
+  }
 
   // --- Resize Handling ---
   window.addEventListener('resize', () => {

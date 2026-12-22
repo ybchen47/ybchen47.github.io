@@ -1,3 +1,4 @@
+import { escapeHtml } from './ui/dom.js';
 import * as THREE from 'three';
 import { footprintTriangles, surfaceBuilder } from './surface.js';
 
@@ -52,7 +53,8 @@ export function createZoneLabels(featuresData, containerEl, onSelectZone) {
     const el = document.createElement('button');
     el.className = 'zone-label';
     el.type = 'button';
-    el.innerHTML = `<span class="zl-dot" style="background:${info.accent}"></span><span>${info.zh}</span>`;
+    el.innerHTML = `<span class="zl-dot"></span><span>${escapeHtml(info.zh)}</span>`;
+    el.querySelector('.zl-dot').style.background = info.accent;
     el.addEventListener('click', (e) => {
       e.stopPropagation();
       onSelectZone(zoneKey, coords);
@@ -130,7 +132,7 @@ export function createDiningLabels(featuresData, containerEl, isRestaurantOpenFn
     el.type = 'button';
     el.className = `dining-map-pill ${openCount > 0 ? 'has-open' : ''}`;
     const labelText = b.diningLabel || (count > 1 ? `${b.zh || b.en} · ${count}店` : b.restaurants[0].shortName || b.restaurants[0].name);
-    el.innerHTML = `<span class="dmp-dot"></span><span>${labelText}</span>`;
+    el.innerHTML = `<span class="dmp-dot"></span><span>${escapeHtml(labelText)}</span>`;
     el.title = `${b.zh || b.en}（${count} 間餐廳 · 營業中 ${openCount}）`;
     el.style.display = 'none';
     el.addEventListener('click', (e) => {
