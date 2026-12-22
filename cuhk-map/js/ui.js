@@ -394,12 +394,9 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     {
       key: 'shuttle',
       label: '穿梭校巴服務',
-      links: [
-        {
-          label: '日間',
-          href: 'https://transport.cuhk.edu.hk/wp-content/uploads/documents/Shuttle.pdf',
-          title: '查看官方日間穿梭校巴路線圖及時間表 (PDF)',
-        },
+      href: 'https://transport.cuhk.edu.hk/wp-content/uploads/documents/Shuttle.pdf',
+      title: '查看官方日間穿梭校巴路線圖及時間表 (PDF)',
+      extraLinks: [
         {
           label: '晚間假日',
           href: 'https://transport.cuhk.edu.hk/wp-content/uploads/documents/NH.pdf',
@@ -462,20 +459,18 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
 
     const hdr = document.createElement('div');
     hdr.className = 'icon-section-header';
-    let titleHtml;
-    if (sec.links && sec.links.length) {
-      const subLinksHtml = sec.links
-        .map(
-          (lnk) =>
-            `<a href="${escapeHtml(lnk.href)}" target="_blank" rel="noopener noreferrer" class="section-sub-link" title="${escapeHtml(lnk.title || '')}">${escapeHtml(lnk.label)}<span class="stl-arrow">↗</span></a>`
-        )
-        .join('');
-      titleHtml = `<span class="section-title-group"><span>${escapeHtml(sec.label)}</span>${subLinksHtml}</span>`;
-    } else if (sec.href) {
-      titleHtml = `<a href="${escapeHtml(sec.href)}" target="_blank" rel="noopener noreferrer" class="section-title-link" title="${escapeHtml(sec.title || '')}">${escapeHtml(sec.label)}<span class="stl-arrow">↗</span></a>`;
-    } else {
-      titleHtml = `<span>${escapeHtml(sec.label)}</span>`;
-    }
+    const primaryTitleHtml = sec.href
+      ? `<a href="${escapeHtml(sec.href)}" target="_blank" rel="noopener noreferrer" class="section-title-link" title="${escapeHtml(sec.title || '')}">${escapeHtml(sec.label)}<span class="stl-arrow">↗</span></a>`
+      : `<span>${escapeHtml(sec.label)}</span>`;
+    const titleHtml =
+      sec.extraLinks && sec.extraLinks.length
+        ? `<span class="section-title-group">${primaryTitleHtml}${sec.extraLinks
+            .map(
+              (lnk) =>
+                `<a href="${escapeHtml(lnk.href)}" target="_blank" rel="noopener noreferrer" class="section-sub-link" title="${escapeHtml(lnk.title || '')}">${escapeHtml(lnk.label)}<span class="stl-arrow">↗</span></a>`
+            )
+            .join('')}</span>`
+        : primaryTitleHtml;
     hdr.innerHTML = `${titleHtml}<span class="section-open-count">${openInSec}/${secRoutes.length} 服務中</span>`;
     groupEl.appendChild(hdr);
 
