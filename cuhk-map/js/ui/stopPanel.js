@@ -1,5 +1,5 @@
 import { arrivalsBoard } from '../arrivals.js';
-import { paintSign } from '../stopSign.js';
+import { paintSign, STOP_COLORS } from '../stopSign.js';
 import { escapeHtml, isCjkCode, usesDarkBadge } from './dom.js';
 
 export function initStopPanel({
@@ -42,7 +42,8 @@ export function initStopPanel({
       stopEtaListEl.innerHTML = '<div class="stop-eta-empty">暫無路線資料</div>';
       return;
     }
-    stopEtaListEl.innerHTML = '';
+    const scrollTop = stopEtaListEl.scrollTop;
+    stopEtaListEl.replaceChildren();
     for (const item of items) {
       const r = item.route;
       const eta = item.eta;
@@ -89,6 +90,7 @@ export function initStopPanel({
       row.addEventListener('click', () => selectRoute(r.code));
       stopEtaListEl.appendChild(row);
     }
+    stopEtaListEl.scrollTop = scrollTop;
   }
 
   function refreshStopEtas() {
@@ -125,7 +127,11 @@ export function initStopPanel({
     hideInspector();
     hideTooltip();
     if (compact.matches) collapseDrawer(true);
-    paintSign(signFace, stop, 3);
+    sign.style.setProperty('--stop-rim', STOP_COLORS[stop.kind]);
+    const { en } = paintSign(signFace, stop, 3, { roundOnly: true });
+    sign.querySelector('.stop-nameplate strong').textContent = stop.zh;
+    sign.querySelector('.stop-nameplate span').textContent = en;
+    if (activeSignStop?.id !== stop.id) stopEtaListEl.scrollTop = 0;
     activeSignStop = stop;
     renderStopEtas(stop);
     clearStopEtaTimer();

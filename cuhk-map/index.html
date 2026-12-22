@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
-  <link rel="icon" type="image/png" href="../assets/images/favicon.png?v=2" />
-  <link rel="apple-touch-icon" href="../assets/images/favicon.png?v=2" />
+  <link id="map-icon" rel="icon" type="image/png" href="./assets/map-icon.png?v=atlas-6" />
+  <link rel="apple-touch-icon" href="./assets/map-icon.png?v=atlas-6" />
   <link rel="stylesheet" href="./css/style.css?v=atlas-6" />
   <script type="importmap">
     {
@@ -76,34 +76,21 @@
     <div class="sidebar-panel glass" id="control-drawer">
       <div class="sidebar-top">
         <div class="brand-top">
-          <svg class="brand-mark" width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="plum" x2="1" y2="1">
-                <stop stop-color="#86476f"/><stop offset="1" stop-color="#482048"/>
-              </linearGradient>
-              <clipPath id="seal"><rect width="40" height="40" rx="12"/></clipPath>
-            </defs>
-            <g clip-path="url(#seal)">
-              <rect width="40" height="40" fill="url(#plum)"/>
-              <circle cx="26" cy="11" r="4" fill="#f3cd83"/>
-              <g stroke="#fff8ef" stroke-width="1.45" stroke-linejoin="round">
-                <path d="m-2 29 16-17 9 10 6-5 14 12"/>
-                <path d="m-2 33 16-16 9 10 6-5 14 12" opacity=".8"/>
-                <path d="m-2 38 16-16 9 10 6-5 14 12" opacity=".55"/>
-              </g>
-            </g>
-          </svg>
+          <button id="drawer-launcher" type="button" aria-controls="drawer-search drawer-body"
+                  aria-expanded="false" aria-label="展開搜尋及地圖面板" title="展開搜尋及地圖面板">
+            <img class="brand-mark" width="40" height="40" alt="" draggable="false" />
+          </button>
           <div class="brand-titles">
             <h1>香港中文大學校園地圖</h1>
             <p class="brand-sub">CUHK Campus Map</p>
           </div>
-          <button id="drawer-toggle" aria-controls="drawer-body" aria-expanded="true" aria-label="收起面板" title="收起面板">
+          <button id="drawer-toggle" aria-controls="drawer-search drawer-body" aria-expanded="false" aria-label="收起面板" title="收起面板">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16m6.5-11-3 3 3 3"/>
             </svg>
           </button>
         </div>
-        <div class="search-wrap">
+        <div class="search-wrap" id="drawer-search">
           <svg class="search-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
             <circle cx="9" cy="9" r="6"></circle>
             <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"></path>
@@ -119,7 +106,7 @@
         </div>
       </div>
 
-      <div class="sidebar-collapsible" id="drawer-body">
+      <div class="sidebar-collapsible collapsed" id="drawer-body">
         <div class="drawer-tabs-bar">
           <div class="drawer-tabs">
             <button class="drawer-tab active" data-tab="campus" aria-pressed="true">
@@ -339,14 +326,18 @@
 
   <aside id="stop-detail" class="stop-detail hidden" aria-label="車站資料" aria-live="polite">
     <canvas role="img"></canvas>
-    <div class="stop-eta-card glass" id="stop-eta-card">
+    <div class="stop-nameplate" aria-hidden="true">
+      <strong></strong>
+      <span lang="en"></span>
+    </div>
+    <div class="stop-eta-card" id="stop-eta-card">
       <div class="stop-eta-head">
-        <span>預計到達時間</span>
-        <small id="stop-eta-clock"></small>
+        <span>預計到站 <small lang="en">ARRIVALS</small></span>
+        <span id="stop-eta-clock"></span>
       </div>
       <div class="stop-eta-list" id="stop-eta-list"></div>
+      <button class="rail-transfer" type="button" hidden>東鐵綫 · 列車到站時間 →</button>
     </div>
-    <button class="rail-transfer" type="button" hidden>東鐵綫 · 列車到站時間 →</button>
     <button class="glass sign-close" type="button" title="關閉站牌" aria-label="關閉站牌">×</button>
   </aside>
 

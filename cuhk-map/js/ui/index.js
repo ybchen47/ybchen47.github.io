@@ -14,6 +14,8 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const { zones, buildings } = featuresData;
   const campusBuildings = buildings.filter((b) => b.campus);
   const restaurants = campusBuildings.flatMap(b => (b.restaurants || []).map(r => ({ b, r })));
+  const launcher = doc.getElementById('drawer-launcher');
+  launcher.querySelector('img').src = doc.getElementById('map-icon').href;
   const drawerToggle = doc.getElementById('drawer-toggle');
   const drawerBody = doc.getElementById('drawer-body');
   const sidebarScroll = doc.getElementById('sidebar-scroll');
@@ -27,12 +29,16 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const compact = doc.defaultView.matchMedia('(max-width: 760px), (max-height: 520px)');
   function collapseDrawer(collapsed) {
     drawerBody.classList.toggle('collapsed', collapsed);
-    drawerToggle.title = collapsed ? '展開面板' : '收起面板';
-    drawerToggle.setAttribute('aria-label', drawerToggle.title);
+    launcher.title = collapsed ? '展開搜尋及地圖面板' : '收起面板';
+    launcher.setAttribute('aria-label', launcher.title);
+    launcher.setAttribute('aria-expanded', String(!collapsed));
+    if (collapsed) doc.getElementById('search-results').classList.add('hidden');
     drawerToggle.setAttribute('aria-expanded', String(!collapsed));
   }
-  collapseDrawer(compact.matches);
-  compact.addEventListener('change', () => collapseDrawer(compact.matches));
+  collapseDrawer(true);
+  compact.addEventListener('change', () => {
+    if (compact.matches) collapseDrawer(true);
+  });
 
   function setDrawerTab(tabName) {
     drawerTabs.forEach((btn) => {
@@ -73,13 +79,18 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     openDiningDetail: dining.openDiningDetail,
   });
 
-  drawerToggle.addEventListener('click', () => {
+  function toggleDrawer() {
     if (compact.matches && inspector.isVisible()) {
       inspector.hideInspector();
       callbacks.onClearSelection();
     }
     if (compact.matches) stops.hideStop();
     collapseDrawer(!drawerBody.classList.contains('collapsed'));
+  }
+  launcher.addEventListener('click', toggleDrawer);
+  drawerToggle.addEventListener('click', () => {
+    toggleDrawer();
+    launcher.focus({ preventScroll: true });
   });
 
   return {

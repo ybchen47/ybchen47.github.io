@@ -16,12 +16,14 @@ export function signData(stop) {
   };
 }
 
-export function paintSign(canvas, stop, scale = 2) {
-  const { kind, routes, mini, en } = signData(stop);
-  canvas.width = SIGN_WIDTH * scale;
-  canvas.height = SIGN_HEIGHT * scale;
+export function paintSign(canvas, stop, scale = 2, { roundOnly = false } = {}) {
+  const data = signData(stop);
+  const { kind, routes, mini, en } = data;
+  canvas.width = (roundOnly ? 252 : SIGN_WIDTH) * scale;
+  canvas.height = (roundOnly ? 252 : SIGN_HEIGHT) * scale;
   const ctx = canvas.getContext('2d');
   ctx.scale(scale, scale);
+  if (roundOnly) ctx.translate(-34, 0);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const ink = '#1e293b', rim = STOP_COLORS[stop.kind];
@@ -37,7 +39,7 @@ export function paintSign(canvas, stop, scale = 2) {
     ctx.fill();
   }
   ctx.fillStyle = rim;
-  ctx.fillRect(151, 236, 18, 39);
+  if (!roundOnly) ctx.fillRect(151, 236, 18, 39);
   circle(160, 126, 122, rim);
   circle(160, 126, 104, mini ? '#ecfdf5' : '#fff');
   if (mini) {
@@ -71,11 +73,14 @@ export function paintSign(canvas, stop, scale = 2) {
     circle(x, 239, 3.1, '#424d5c');
     circle(x, 238, 2.5, '#d4dce3');
   }
-  ctx.fillStyle = ink;
-  ctx.fillRect(5, 264, 310, 84);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(10, 269, 300, 74);
-  text(stop.zh, 160, 292, 30, 280);
-  text(en, 160, 325, 19, 281, 500);
+  if (!roundOnly) {
+    ctx.fillStyle = ink;
+    ctx.fillRect(5, 264, 310, 84);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(10, 269, 300, 74);
+    text(stop.zh, 160, 292, 30, 280);
+    text(en, 160, 325, 19, 281, 500);
+  }
   canvas.setAttribute('aria-label', [kind, stop.zh, en, routes.join('、')].join(' '));
+  return data;
 }

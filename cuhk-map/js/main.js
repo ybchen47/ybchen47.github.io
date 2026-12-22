@@ -775,16 +775,23 @@ function startScene(terrainData, featuresData) {
   function measurePanels() {
     panelsDirty = false;
     panelRects.length = 0;
+    let stopBounds;
     for (const panel of panels) {
       const rect = panel.getBoundingClientRect();
-      if (rect.width && rect.height) panelRects.push(rect);
+      if (!rect.width || !rect.height) continue;
+      panelRects.push(rect);
+      if (panel.id === 'stop-detail') stopBounds = rect;
     }
     const expanded = !drawer.classList.contains('collapsed');
     const shift = expanded && innerWidth > 760 && inspector.classList.contains('hidden')
       ? Math.round((panelRects[0].right - 60) / 2) : 0;
     const sheet = railBoard.classList.contains('hidden') ? inspector : railBoard;
-    const rise = innerWidth <= 760 && innerHeight > 520 && !sheet.classList.contains('hidden')
+    let rise = innerWidth <= 760 && innerHeight > 520 && !sheet.classList.contains('hidden')
       ? Math.max(0, Math.round((sheet.offsetHeight - 100) / 2)) : 0;
+    // Leave room for the selected pin below a tall timetable on narrow phones.
+    if (stopBounds && innerHeight > 520 && stopBounds.left < innerWidth / 2 + 36) {
+      rise = Math.min(0, Math.round(innerHeight / 2 - stopBounds.bottom - 54));
+    }
     if (shift !== lastShift || rise !== lastRise) {
       camera.setViewOffset(innerWidth, innerHeight, -shift, rise, innerWidth, innerHeight);
       lastRise = rise;
