@@ -106,7 +106,12 @@ function outsideBuildings(points, nearby) {
 // Each segment carries local longitudinal/lateral coordinates. Clipping
 // happens before terrain subdivision, so even the wide overview stroke
 // stays on the correct hillside and cannot enter a building footprint.
-function routeGeometry(pts, sampler, nearby) {
+function routeGeometry(polylines, sampler, nearby) {
+  // Accept either a single polyline [[x,z], ...] or an array of polylines [[[x,z], ...], ...]
+  const chains =
+    Array.isArray(polylines) && polylines.length && Array.isArray(polylines[0][0])
+      ? polylines
+      : [polylines];
   const coords = [];
   let x, z, dx, dz, len, distance = 0;
   const surface = surfaceBuilder(sampler, (px, pz) => {
@@ -114,19 +119,23 @@ function routeGeometry(pts, sampler, nearby) {
     const v = (pz - z) * dx - (px - x) * dz;
     coords.push(u, v, len, distance + u);
   });
-  for (let i = 1; i < pts.length; i++) {
-    [x, z] = pts[i - 1];
-    dx = pts[i][0] - x;
-    dz = pts[i][1] - z;
-    len = Math.hypot(dx, dz);
-    if (len < 0.001) continue;
-    dx /= len;
-    dz /= len;
-    const at = (u, v) => [x + dx * u - dz * v, z + dz * u + dx * v];
-    const r = RADIUS;
-    const quad = [at(-r, r), at(len + r, r), at(len + r, -r), at(-r, -r)];
-    for (const piece of outsideBuildings(quad, nearby)) surface.add(piece);
-    distance += len;
+  for (const pts of chains) {
+    if (!pts || pts.length < 2) continue;
+    distance = 0;
+    for (let i = 1; i < pts.length; i++) {
+      [x, z] = pts[i - 1];
+      dx = pts[i][0] - x;
+      dz = pts[i][1] - z;
+      len = Math.hypot(dx, dz);
+      if (len < 0.001) continue;
+      dx /= len;
+      dz /= len;
+      const at = (u, v) => [x + dx * u - dz * v, z + dz * u + dx * v];
+      const r = RADIUS;
+      const quad = [at(-r, r), at(len + r, r), at(len + r, -r), at(-r, -r)];
+      for (const piece of outsideBuildings(quad, nearby)) surface.add(piece);
+      distance += len;
+    }
   }
   const geom = surface.geometry();
   geom.setAttribute('lane', new THREE.Float32BufferAttribute(coords, 4));
@@ -168,6 +177,17 @@ const fragmentShader = `
       d = abs(phase + v * 0.95 - core * 0.35);
       float radius = core * 0.34;
     #endif
+    #ifdef DASHED
+      #if PASS == 3
+        discard;
+      #else
+        float cycle = max(18.0, core * 8.6);
+        float halfDash = cycle * 0.20;
+        float dPhase = abs(mod(vLane.w + cycle * 0.5, cycle) - cycle * 0.5);
+        float dashD = length(vec2(max(0.0, dPhase - halfDash), v));
+        d = max(d, dashD);
+      #endif
+    #endif
     float edge = clamp(fwidth(d) * 0.55, 0.02, 0.36);
     #if PASS == 3
       if (u < 0.0 || u > vLane.z || v > core * 0.76) discard;
@@ -181,12 +201,34 @@ const fragmentShader = `
 // One shared draped mesh, rendered outside-in. The union of round caps
 // closes acute bends. Depth testing keeps all passes behind foreground
 // buildings, buses and terrain. Nothing is drawn as a screen overlay.
-export function buildRouteSurface(pts, color, sampler, nearby, viewHeight, materials) {
+// Optional `dashedSpurs` renders conditional-stop detour branches as rounded dashes.
+export function buildRouteSurface(pts, color, sampler, nearby, viewHeight, materials, dashedSpurs = null) {
   const geom = routeGeometry(pts, sampler, nearby);
   const group = new THREE.Group();
   const light = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
   const navy = new THREE.Color('#20263f'), white = new THREE.Color('#ffffff');
   const inks = [navy, white, color, light > 0.38 ? navy : white];
+
+  if (dashedSpurs && dashedSpurs.length) {
+    const dashGeom = routeGeometry(dashedSpurs, sampler, nearby);
+    for (let pass = 0; pass < 3; pass++) {
+      const ink = inks[pass];
+      const matIdx = 4 + pass;
+      const material = materials[matIdx] ??= new THREE.ShaderMaterial({
+        vertexShader, fragmentShader, defines: { PASS: pass, DASHED: 1 },
+        uniforms: { ink: { value: ink }, viewHeight },
+        side: THREE.DoubleSide, transparent: true, forceSinglePass: true,
+        depthTest: true, depthWrite: false, toneMapped: false,
+        polygonOffset: true, polygonOffsetUnits: -44, polygonOffsetFactor: -0.4,
+      });
+      material.uniforms.ink.value = ink;
+      const strip = new THREE.Mesh(dashGeom, material);
+      strip.renderOrder = 2 + pass;
+      strip.position.y = 0.80;
+      group.add(strip);
+    }
+  }
+
   inks.forEach((ink, pass) => {
     const material = materials[pass] ??= new THREE.ShaderMaterial({
       vertexShader, fragmentShader, defines: { PASS: pass },

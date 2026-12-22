@@ -3,6 +3,8 @@ import { createFleet, createSigns } from './transitModels.js';
 import { surfaceBuilder } from './surface.js';
 import { routeObstacles, clearWalls, buildRouteSurface } from './routeSurface.js';
 import {
+  CONDITIONAL_STOPS,
+  shouldDemoTripServeConditional,
   getHKTime,
   getActiveTripsForRoute,
   getNextArrivalAtStop,
@@ -79,6 +81,228 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const stopsById = new Map();
   for (const s of stopsData) stopsById.set(s.id, s);
 
+  function projectStopsOntoLane(stops, offsetPts, cumDists, totalLen, centerLen) {
+    let prevLaneD = 0;
+    return (stops || []).map((st, si) => {
+      const stopMeta = stopsById.get(st.id);
+      let distOnLane;
+      if (si === 0 || !stopMeta || offsetPts.length < 2) {
+        distOnLane = si === 0 ? 0 : Math.min(totalLen, ((st.dist || 0) / centerLen) * totalLen);
+      } else {
+        const expD = ((st.dist || 0) / centerLen) * totalLen;
+        let bestScore = Infinity;
+        let bestD = Math.max(prevLaneD, expD);
+        for (let k = 0; k < offsetPts.length - 1; k++) {
+          if (cumDists[k + 1] + 1.0 < prevLaneD) continue;
+          const ax = offsetPts[k][0], az = offsetPts[k][1];
+          const bx = offsetPts[k + 1][0], bz = offsetPts[k + 1][1];
+          const dx = bx - ax, dz = bz - az;
+          const l2 = dx * dx + dz * dz;
+          const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((stopMeta.x - ax) * dx + (stopMeta.z - az) * dz) / l2)) : 0;
+          const qx = ax + t * dx, qz = az + t * dz;
+          const dSeg = Math.hypot(stopMeta.x - qx, stopMeta.z - qz);
+          const candD = cumDists[k] + t * (cumDists[k + 1] - cumDists[k]);
+          if (candD < prevLaneD - 0.5) continue;
+          const score = dSeg + 0.04 * Math.abs(candD - expD);
+          if (score < bestScore) {
+            bestScore = score;
+            bestD = Math.max(prevLaneD, candD);
+          }
+        }
+        distOnLane = Math.min(totalLen, bestD);
+      }
+      prevLaneD = distOnLane;
+      return { ...st, distOnLane };
+    });
+  }
+
+  function computePolylineCumDists(pts) {
+    const cd = [0];
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) {
+      len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      cd.push(len);
+    }
+    return { cumDists: cd, totalLen: len };
+  }
+
+  function buildConditionalDetourData(route, leftLaneOffset) {
+    const cond = CONDITIONAL_STOPS[route.code];
+    if (!cond || !cond.hasDetour || !route.path || route.path.length < 30) return null;
+
+    const rawPts = route.path;
+    const rawHW = route.pathHalfWidth || null;
+    const { cumDists: rcd, totalLen: rLen } = computePolylineCumDists(rawPts);
+    const condSet = new Set(cond.stopIds);
+    const stops = route.stops || [];
+
+    const intervals = [];
+    for (let si = 0; si < stops.length; si++) {
+      if (!condSet.has(stops[si].id)) continue;
+      // Search window between neighboring non-conditional stops
+      let dLo = 0;
+      for (let p = si - 1; p >= 0; p--) {
+        if (!condSet.has(stops[p].id)) { dLo = stops[p].dist || 0; break; }
+      }
+      let dHi = rLen;
+      for (let q = si + 1; q < stops.length; q++) {
+        if (!condSet.has(stops[q].id)) { dHi = stops[q].dist || rLen; break; }
+      }
+
+      let iStart = 0, iEnd = rawPts.length - 1;
+      for (let k = 0; k < rawPts.length; k++) {
+        if (rcd[k] >= dLo) { iStart = k; break; }
+      }
+      for (let k = rawPts.length - 1; k >= 0; k--) {
+        if (rcd[k] <= dHi) { iEnd = k; break; }
+      }
+      if (iEnd - iStart < 20) continue;
+
+      let best = null;
+      for (const thresh of [3.5, 8.0, 14.0]) {
+        for (let a = iStart; a < iEnd - 15; a += 2) {
+          for (let b = iEnd; b > a + 15; b -= 2) {
+            if (rcd[b] - rcd[a] < 100) break;
+            const d = Math.hypot(rawPts[a][0] - rawPts[b][0], rawPts[a][1] - rawPts[b][1]);
+            if (d <= thresh) {
+              if (!best || (rcd[b] - rcd[a]) > (rcd[best.b] - rcd[best.a])) {
+                best = { a, b };
+              }
+              break;
+            }
+          }
+        }
+        if (best) break;
+      }
+      if (best) intervals.push(best);
+    }
+
+    if (!intervals.length) return null;
+    intervals.sort((u, v) => u.a - v.a);
+    // Merge overlapping intervals (if any)
+    const merged = [];
+    for (const iv of intervals) {
+      if (!merged.length || iv.a > merged[merged.length - 1].b) {
+        merged.push({ a: iv.a, b: iv.b });
+      } else {
+        merged[merged.length - 1].b = Math.max(merged[merged.length - 1].b, iv.b);
+      }
+    }
+
+    // Build smooth bypass centerline by splicing out each detour loop with a quadratic corner curve
+    const bypassRaw = [];
+    const bypassHW = rawHW ? [] : null;
+    const dashedSpurs = [];
+    let cursor = 0;
+    const trim = 3;
+
+    for (const { a, b } of merged) {
+      const aTrim = Math.max(cursor, a - trim);
+      const bTrim = Math.min(rawPts.length - 1, b + trim);
+      for (let i = cursor; i <= aTrim; i++) {
+        bypassRaw.push(rawPts[i]);
+        if (bypassHW) bypassHW.push(rawHW[i]);
+      }
+      const p0 = rawPts[aTrim];
+      const pm = [(rawPts[a][0] + rawPts[b][0]) * 0.5, (rawPts[a][1] + rawPts[b][1]) * 0.5];
+      const p2 = rawPts[bTrim];
+      const hwMid = rawHW ? (rawHW[a] + rawHW[b]) * 0.5 : 3.4;
+      for (let s = 1; s <= 5; s++) {
+        const t = s / 6;
+        const it = 1 - t;
+        bypassRaw.push([
+          it * it * p0[0] + 2 * it * t * pm[0] + t * t * p2[0],
+          it * it * p0[1] + 2 * it * t * pm[1] + t * t * p2[1],
+        ]);
+        if (bypassHW) bypassHW.push(hwMid);
+      }
+      cursor = bTrim;
+
+      // Build left-lane offset polyline for this detour spur (rendered dashed on highlight)
+      const spurRaw = rawPts.slice(a, b + 1);
+      const spurHW = rawHW ? rawHW.slice(a, b + 1) : null;
+      if (spurRaw.length >= 2) {
+        const spurOffset = buildLeftOffsetPolyline(spurRaw, spurHW, leftLaneOffset, false, nearby);
+        if (spurOffset.length >= 2) dashedSpurs.push(spurOffset);
+      }
+    }
+    for (let i = cursor; i < rawPts.length; i++) {
+      bypassRaw.push(rawPts[i]);
+      if (bypassHW) bypassHW.push(rawHW[i]);
+    }
+
+    const bypassOffset = buildLeftOffsetPolyline(
+      bypassRaw,
+      bypassHW,
+      leftLaneOffset,
+      Boolean(route.isLoop),
+      nearby
+    );
+    const { cumDists: bypassCumDists, totalLen: bypassTotalLen } = computePolylineCumDists(bypassOffset);
+    const totalRemoved = merged.reduce((acc, iv) => acc + (rcd[iv.b] - rcd[iv.a]), 0);
+    const bypassCenterLen = Math.max(1.0, (route.lengthM || rLen) - totalRemoved);
+    const nonCondStops = stops
+      .filter((st, idx) => idx === 0 || !condSet.has(st.id))
+      .map((st) => {
+        let removedBefore = 0;
+        for (const iv of merged) {
+          if (rcd[iv.b] <= (st.dist || 0) + 1.0) removedBefore += rcd[iv.b] - rcd[iv.a];
+        }
+        return { ...st, dist: Math.max(0, (st.dist || 0) - removedBefore) };
+      });
+    const bypassStops = projectStopsOntoLane(
+      nonCondStops,
+      bypassOffset,
+      bypassCumDists,
+      bypassTotalLen,
+      bypassCenterLen
+    );
+
+    return {
+      bypass: {
+        offsetPts: bypassOffset,
+        cumDists: bypassCumDists,
+        totalLen: bypassTotalLen,
+        stops: bypassStops,
+      },
+      dashedSpurs,
+    };
+  }
+
+  function assignDemoTripVariant(routeObj, entry) {
+    const cond = CONDITIONAL_STOPS[routeObj.route.code];
+    if (!cond || cond.cycle <= 1) {
+      entry.servesConditional = true;
+      entry.activePts = routeObj.offsetPts;
+      entry.activeCumDists = routeObj.cumDists;
+      entry.activeTotalLen = routeObj.totalLen;
+      entry.activeStops = routeObj.route.stops || [];
+      entry.variantLabel = null;
+      return;
+    }
+    const tripIdx = routeObj.demoTripCounter++;
+    const serves = shouldDemoTripServeConditional(routeObj.route.code, tripIdx);
+    entry.servesConditional = serves;
+    if (!serves && routeObj.detourData) {
+      const bp = routeObj.detourData.bypass;
+      entry.activePts = bp.offsetPts;
+      entry.activeCumDists = bp.cumDists;
+      entry.activeTotalLen = bp.totalLen;
+      entry.activeStops = bp.stops;
+    } else {
+      entry.activePts = routeObj.offsetPts;
+      entry.activeCumDists = routeObj.cumDists;
+      entry.activeTotalLen = routeObj.totalLen;
+      if (!serves) {
+        const skipSet = new Set(cond.stopIds);
+        entry.activeStops = (routeObj.route.stops || []).filter((st, idx) => idx === 0 || !skipSet.has(st.id));
+      } else {
+        entry.activeStops = routeObj.route.stops || [];
+      }
+    }
+    entry.variantLabel = serves ? cond.serveLabel : cond.skipLabel;
+  }
+
   // --- 1. Build All 14 Official Route Ribbons, Directional Chevrons & Vehicles ---
   // Only the selected route is drawn. Keep its overlays just above the markings.
   routesData.forEach((route, idx) => {
@@ -92,55 +316,33 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       Boolean(route.isLoop),
       nearby
     );
-    const cumDists = [0];
-    let totalLen = 0;
-    for (let i = 1; i < offsetPts.length; i++) {
-      totalLen += Math.hypot(
-        offsetPts[i][0] - offsetPts[i - 1][0],
-        offsetPts[i][1] - offsetPts[i - 1][1]
-      );
-      cumDists.push(totalLen);
-    }
+    const { cumDists, totalLen } = computePolylineCumDists(offsetPts);
 
     // Project every stop monotonically onto this route's actual offset lane polyline (stop.distOnLane)
     const centerLen = Math.max(1.0, route.lengthM || totalLen);
-    let prevLaneD = 0;
-    for (let si = 0; si < (route.stops || []).length; si++) {
-      const st = route.stops[si];
-      const stopMeta = stopsById.get(st.id);
-      if (si === 0 || !stopMeta || offsetPts.length < 2) {
-        st.distOnLane = si === 0 ? 0 : Math.min(totalLen, (st.dist / centerLen) * totalLen);
-        prevLaneD = st.distOnLane;
-        continue;
-      }
-      const expD = (st.dist / centerLen) * totalLen;
-      let bestScore = Infinity;
-      let bestD = Math.max(prevLaneD, expD);
-      for (let k = 0; k < offsetPts.length - 1; k++) {
-        if (cumDists[k + 1] + 1.0 < prevLaneD) continue;
-        const ax = offsetPts[k][0], az = offsetPts[k][1];
-        const bx = offsetPts[k + 1][0], bz = offsetPts[k + 1][1];
-        const dx = bx - ax, dz = bz - az;
-        const l2 = dx * dx + dz * dz;
-        const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((stopMeta.x - ax) * dx + (stopMeta.z - az) * dz) / l2)) : 0;
-        const qx = ax + t * dx, qz = az + t * dz;
-        const dSeg = Math.hypot(stopMeta.x - qx, stopMeta.z - qz);
-        const candD = cumDists[k] + t * (cumDists[k + 1] - cumDists[k]);
-        if (candD < prevLaneD - 0.5) continue;
-        const score = dSeg + 0.04 * Math.abs(candD - expD);
-        if (score < bestScore) {
-          bestScore = score;
-          bestD = Math.max(prevLaneD, candD);
-        }
-      }
-      st.distOnLane = Math.min(totalLen, bestD);
-      prevLaneD = st.distOnLane;
+    const projectedStops = projectStopsOntoLane(route.stops || [], offsetPts, cumDists, totalLen, centerLen);
+    for (let si = 0; si < projectedStops.length; si++) {
+      route.stops[si].distOnLane = projectedStops[si].distOnLane;
     }
+
+    const detourData = buildConditionalDetourData(route, leftLaneOffset);
 
     // Create 3D vehicles (full-size CUHK bus vs compact Paid Shuttle Light Bus)
     const routeBuses = [];
     const count = route.busCount || 2;
     const isMinibus = route.vehicle === 'minibus';
+
+    const routeObj = {
+      route,
+      routeColor,
+      buses: routeBuses,
+      createBusEntry: null,
+      offsetPts,
+      cumDists,
+      totalLen,
+      detourData,
+      demoTripCounter: 0,
+    };
 
     const createBusEntry = (bIdx) => {
       const busRoot = vehicle(isMinibus, routeColor);
@@ -152,17 +354,22 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       busRoot.add(hitbox);
       busPickMeshes.push(hitbox);
 
-      const startDist = ((bIdx + 0.14) / Math.max(1, count)) * Math.max(10, totalLen - 30);
       const entry = {
         route,
+        routeObj,
         busIndex: bIdx,
         mesh: busRoot,
         hitbox,
         offsetPts,
         cumDists,
         totalLen,
+        activePts: offsetPts,
+        activeCumDists: cumDists,
+        activeTotalLen: totalLen,
+        activeStops: route.stops || [],
+        servesConditional: true,
         yBias: 0.51,
-        dist: startDist,
+        dist: 0,
         dwellTimer: 0,
         lastStopIdx: -1,
         currentStopName: route.stops[0] ? route.stops[0].zh : '',
@@ -178,25 +385,20 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         forward: new THREE.Vector3(0, 0, 1),
         hasHeading: false,
       };
+      assignDemoTripVariant(routeObj, entry);
+      entry.dist = ((bIdx + 0.14) / Math.max(1, count)) * Math.max(10, entry.activeTotalLen - 30);
       hitbox.userData.busEntry = entry;
       routeBuses.push(entry);
       busEntries.push(entry);
       return entry;
     };
+    routeObj.createBusEntry = createBusEntry;
 
     for (let bIdx = 0; bIdx < count; bIdx++) {
       createBusEntry(bIdx);
     }
 
-    routeObjects.set(route.code, {
-      route,
-      routeColor,
-      buses: routeBuses,
-      createBusEntry,
-      offsetPts,
-      cumDists,
-      totalLen,
-    });
+    routeObjects.set(route.code, routeObj);
   });
 
   // --- 2. Build 51 Distinct Official Stop Markers (校巴站 vs 小巴站, zero overlap) ---
@@ -328,11 +530,14 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   update(0.016);
 
   function positionBusEntry(entry, safeDt) {
-    const { route, offsetPts, cumDists, totalLen, yBias } = entry;
+    const { route, yBias } = entry;
+    const pts = entry.activePts || entry.offsetPts;
+    const cd = entry.activeCumDists || entry.cumDists;
+    const len = entry.activeTotalLen || entry.totalLen;
     const lookDist = Math.max(4.5, (route.speed || 28) * 0.25);
-    sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist, route.isLoop, tmpPos);
-    sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist + lookDist, route.isLoop, tmpAhead);
-    sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist - lookDist, route.isLoop, tmpBack);
+    sampleRoutePoint(pts, cd, len, entry.dist, route.isLoop, tmpPos);
+    sampleRoutePoint(pts, cd, len, entry.dist + lookDist, route.isLoop, tmpAhead);
+    sampleRoutePoint(pts, cd, len, entry.dist - lookDist, route.isLoop, tmpBack);
 
     entry.worldPos.set(tmpPos.x, Math.max(tmpPos.y, (tmpAhead.y + tmpBack.y) / 2) + yBias, tmpPos.z);
     entry.mesh.position.copy(entry.worldPos);
@@ -364,10 +569,11 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     if (liveMode) {
       const hkTime = getHKTime();
       for (const obj of routeObjects.values()) {
-        const { route, totalLen, buses, createBusEntry } = obj;
+        const { route, totalLen, buses, createBusEntry, detourData } = obj;
         if (totalLen < 5) continue;
         const shown = visible && isRouteShown(route);
-        const activeTrips = getActiveTripsForRoute(route, totalLen, hkTime, holidaySet);
+        const bypassVariant = detourData ? detourData.bypass : null;
+        const activeTrips = getActiveTripsForRoute(route, totalLen, hkTime, holidaySet, bypassVariant);
         while (buses.length < activeTrips.length) {
           createBusEntry(buses.length);
         }
@@ -376,6 +582,17 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
           if (bi < activeTrips.length) {
             const { state } = activeTrips[bi];
             entry.liveActive = true;
+            if (state.useBypass && bypassVariant) {
+              entry.activePts = bypassVariant.offsetPts;
+              entry.activeCumDists = bypassVariant.cumDists;
+              entry.activeTotalLen = bypassVariant.totalLen;
+              entry.activeStops = bypassVariant.stops;
+            } else {
+              entry.activePts = obj.offsetPts;
+              entry.activeCumDists = obj.cumDists;
+              entry.activeTotalLen = obj.totalLen;
+              entry.activeStops = route.stops || [];
+            }
             entry.dist = state.dist;
             entry.dwellTimer = state.dwelling ? 1.0 : 0.0;
             entry.speedFactor = state.speedFactor;
@@ -396,8 +613,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       }
     } else {
       for (const entry of busEntries) {
-        const { route, totalLen } = entry;
-        if (totalLen < 5) continue;
+        const { route, routeObj } = entry;
+        const activeLen = entry.activeTotalLen || entry.totalLen;
+        if (activeLen < 5) continue;
         const baseCount = route.busCount || 2;
         if (entry.busIndex >= baseCount) {
           entry.mesh.visible = false;
@@ -405,34 +623,36 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         }
         entry.liveActive = false;
         entry.depLabel = null;
-        entry.variantLabel = null;
         entry.liveSpeedMps = null;
         entry.nextStopEtaSec = null;
         const shown = visible && isRouteShown(route);
 
         if (!paused && shown) {
+          const stops = entry.activeStops || route.stops || [];
           if (entry.dwellTimer > 0) {
             entry.speedFactor = 0.0;
             entry.nextStopDist = 0.0;
             entry.dwellTimer -= safeDt * Math.max(0.5, speedMul);
-            // For one-way routes finished dwelling at end terminus, dispatch fresh run from start
-            if (entry.dwellTimer <= 0 && !route.isLoop && entry.dist >= totalLen - 6) {
+            // For one-way routes finished dwelling at end terminus, dispatch fresh run with real-ratio variant
+            if (entry.dwellTimer <= 0 && !route.isLoop && entry.dist >= activeLen - 6) {
+              assignDemoTripVariant(routeObj, entry);
               entry.dist = 0;
               entry.lastStopIdx = 0;
-              entry.currentStopName = route.stops[0] ? route.stops[0].zh : '';
-              entry.nextStop = route.stops[1] || route.stops[0] || null;
+              entry.hasHeading = false;
+              const nextStops = entry.activeStops || route.stops || [];
+              entry.currentStopName = nextStops[0] ? nextStops[0].zh : '';
+              entry.nextStop = nextStops[1] || nextStops[0] || null;
             }
           } else {
             let speedFactor = 1.0;
-            const stops = route.stops || [];
             let nextStopObj = stops[stops.length - 1] || null;
-            let minAhead = totalLen;
+            let minAhead = activeLen;
 
             for (let si = 0; si < stops.length; si++) {
               const stopLaneD = stops[si].distOnLane !== undefined ? stops[si].distOnLane : stops[si].dist;
               let gap = stopLaneD - entry.dist;
               if (route.isLoop) {
-                if (gap < 0) gap += totalLen;
+                if (gap < 0) gap += activeLen;
               } else {
                 if (gap < -1) continue;
               }
@@ -459,22 +679,33 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
             entry.nextStop = nextStopObj;
             const step = route.speed * speedMul * speedFactor * safeDt;
             if (route.isLoop) {
-              entry.dist = (entry.dist + step) % totalLen;
+              const nextDist = entry.dist + step;
+              if (nextDist >= activeLen) {
+                // Completed a full loop: choose next lap's conditional-stop variant by real frequency
+                const overflow = nextDist - activeLen;
+                assignDemoTripVariant(routeObj, entry);
+                entry.dist = overflow % (entry.activeTotalLen || activeLen);
+                entry.lastStopIdx = -1;
+              } else {
+                entry.dist = nextDist;
+              }
             } else {
-              entry.dist = Math.min(totalLen, entry.dist + step);
-              if (entry.dist >= totalLen - 0.5 && entry.dwellTimer <= 0) {
+              entry.dist = Math.min(activeLen, entry.dist + step);
+              if (entry.dist >= activeLen - 0.5 && entry.dwellTimer <= 0) {
                 entry.dwellTimer = 1.5;
                 entry.currentStopName = stops[stops.length - 1] ? stops[stops.length - 1].zh : '';
               }
             }
 
-            if (entry.lastStopIdx >= 0 && stops[entry.lastStopIdx]) {
+            const curStops = entry.activeStops || stops;
+            const curLen = entry.activeTotalLen || activeLen;
+            if (entry.lastStopIdx >= 0 && curStops[entry.lastStopIdx]) {
               const lastD =
-                stops[entry.lastStopIdx].distOnLane !== undefined
-                  ? stops[entry.lastStopIdx].distOnLane
-                  : stops[entry.lastStopIdx].dist;
+                curStops[entry.lastStopIdx].distOnLane !== undefined
+                  ? curStops[entry.lastStopIdx].distOnLane
+                  : curStops[entry.lastStopIdx].dist;
               let away = Math.abs(entry.dist - lastD);
-              if (route.isLoop) away = Math.min(away, totalLen - away);
+              if (route.isLoop) away = Math.min(away, curLen - away);
               if (away > 18) entry.lastStopIdx = -1;
             }
           }
@@ -508,12 +739,24 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     if (activeRouteCode !== drawnRoute) {
       const previous = routesGroup.children[0];
       if (previous) {
-        previous.children[0].geometry.dispose();
+        const geos = new Set();
+        previous.traverse((c) => { if (c.geometry) geos.add(c.geometry); });
+        geos.forEach((g) => g.dispose());
         routesGroup.remove(previous);
       }
       const next = routeObjects.get(activeRouteCode);
       if (next) {
-        const route = buildRouteSurface(next.offsetPts, next.routeColor, sampler, nearby, viewHeight, routeMaterials);
+        const solidPts = next.detourData ? next.detourData.bypass.offsetPts : next.offsetPts;
+        const dashedSpurs = next.detourData ? next.detourData.dashedSpurs : null;
+        const route = buildRouteSurface(
+          solidPts,
+          next.routeColor,
+          sampler,
+          nearby,
+          viewHeight,
+          routeMaterials,
+          dashedSpurs
+        );
         route.name = 'Route_' + activeRouteCode;
         for (const mesh of route.children) mesh.scale.y = exaggeration;
         routesGroup.add(route);
@@ -667,6 +910,18 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     liveMode = Boolean(enabled);
     if (liveMode) {
       for (const entry of busEntries) entry.hasHeading = false;
+    } else {
+      for (const obj of routeObjects.values()) {
+        const baseCount = obj.route.busCount || 2;
+        for (let bi = 0; bi < Math.min(baseCount, obj.buses.length); bi++) {
+          const entry = obj.buses[bi];
+          assignDemoTripVariant(obj, entry);
+          entry.dist = ((bi + 0.14) / Math.max(1, baseCount)) * Math.max(10, entry.activeTotalLen - 30);
+          entry.dwellTimer = 0;
+          entry.lastStopIdx = -1;
+          entry.hasHeading = false;
+        }
+      }
     }
     update(0);
     applyVisibility();
@@ -674,24 +929,31 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   function getStopLiveEtas(stopId) {
     const stObj = stopObjects.get(stopId);
-    if (!stObj) return [];
+    if (!stObj) return { clockText: getHKTime().clockText, liveMode, items: [] };
     const hkTime = getHKTime();
-    const out = [];
+    const items = [];
     for (const code of stObj.stop.routes || []) {
       const obj = routeObjects.get(code);
       if (!obj) continue;
-      const eta = getNextArrivalAtStop(obj.route, obj.totalLen, stopId, hkTime, holidaySet);
-      if (eta) out.push({ code, route: obj.route, ...eta });
+      const bypassVariant = obj.detourData ? obj.detourData.bypass : null;
+      const eta = getNextArrivalAtStop(obj.route, obj.totalLen, stopId, hkTime, holidaySet, bypassVariant);
+      items.push({
+        code,
+        route: obj.route,
+        eta,
+        waitSec: eta ? eta.waitSec : Infinity,
+      });
     }
-    out.sort((a, b) => a.waitSec - b.waitSec);
-    return out;
+    items.sort((a, b) => a.waitSec - b.waitSec);
+    return { clockText: hkTime.clockText, liveMode, items };
   }
 
   function getRouteLiveSummary(code) {
     const obj = routeObjects.get(code);
     if (!obj) return null;
     const hkTime = getHKTime();
-    const activeTrips = getActiveTripsForRoute(obj.route, obj.totalLen, hkTime, holidaySet);
+    const bypassVariant = obj.detourData ? obj.detourData.bypass : null;
+    const activeTrips = getActiveTripsForRoute(obj.route, obj.totalLen, hkTime, holidaySet, bypassVariant);
     const nextDep = getNextRouteDeparture(code, hkTime, holidaySet);
     return { activeCount: activeTrips.length, nextDep, clockText: hkTime.clockText };
   }
@@ -742,9 +1004,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   function sampleBusAhead(entry, aheadM, targetVec) {
     if (!entry) return targetVec;
     sampleRoutePoint(
-      entry.offsetPts,
-      entry.cumDists,
-      entry.totalLen,
+      entry.activePts || entry.offsetPts,
+      entry.activeCumDists || entry.cumDists,
+      entry.activeTotalLen || entry.totalLen,
       entry.dist + aheadM,
       entry.route.isLoop,
       targetVec

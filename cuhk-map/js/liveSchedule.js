@@ -12,6 +12,81 @@
 const DAY_SEC = 86400;
 
 /**
+ * Official CUHK conditional stops (stops not served by every departure),
+ * their true departure-frequency cycle for free-speed demo simulation,
+ * whether serving them requires a physical road detour (dashed highlight),
+ * and their official diagram footnote.
+ */
+export const CONDITIONAL_STOPS = {
+  '2': {
+    stopIds: ['srrsh'],
+    cycle: 2,
+    serveModulos: [1], // :15 skips, :45 stops (1/2)
+    hasDetour: false,
+    shortNote: '逢 31–00 分班次停靠',
+    serveLabel: '停邵逸夫堂',
+    skipLabel: '不停邵逸夫堂',
+  },
+  '8': {
+    stopIds: ['station'],
+    cycle: 1,
+    serveModulos: [0], // Teaching-day vs non-teaching-day terminus rule
+    hasDetour: false,
+    shortNote: '教學日停大學站；非教學日停大學站廣場及崇基教學樓',
+    serveLabel: '教學日路線',
+    skipLabel: '非教學日路線',
+  },
+  'N': {
+    stopIds: ['pgh1'],
+    cycle: 4,
+    serveModulos: [0], // :00 detours both ways, :15/:30/:45 skip (1/4)
+    hasDetour: true,
+    shortNote: '逢 00 分班次來回加停',
+    serveLabel: '繞經研究生宿舍一座',
+    skipLabel: '不經研究生宿舍一座',
+  },
+  'H': {
+    stopIds: ['pgh1', 'area39'],
+    cycle: 3,
+    serveModulos: [0], // :00 detours to PGH 1 & Area 39, :20/:40 skip (1/3)
+    hasDetour: true,
+    shortNote: '逢 00 分班次加停',
+    serveLabel: '繞經研究生宿舍一座及 39 區',
+    skipLabel: '不經研究生宿舍及 39 區',
+  },
+  '上行': {
+    stopIds: ['pslb_uhc'],
+    cycle: 3,
+    serveModulos: [0, 1], // Mon–Fri 08:30–17:30 (19/30 ≈ 2/3)
+    hasDetour: true,
+    shortNote: '平日 08:30–17:30 途經',
+    serveLabel: '途經大學保健醫療中心',
+    skipLabel: '不經保健醫療中心',
+  },
+  '下行': {
+    stopIds: ['pslb_uhc'],
+    cycle: 5,
+    serveModulos: [0, 1, 2], // Mon–Fri 08:45–17:45 (19/32 ≈ 3/5)
+    hasDetour: true,
+    shortNote: '平日 08:45–17:45 途經',
+    serveLabel: '途經大學保健醫療中心',
+    skipLabel: '不經保健醫療中心',
+  },
+};
+
+export function isConditionalStop(routeCode, stopId) {
+  const cfg = CONDITIONAL_STOPS[routeCode];
+  return Boolean(cfg && cfg.stopIds.includes(stopId));
+}
+
+export function shouldDemoTripServeConditional(routeCode, tripIndex) {
+  const cfg = CONDITIONAL_STOPS[routeCode];
+  if (!cfg || cfg.cycle <= 1) return true;
+  const mod = ((tripIndex % cfg.cycle) + cfg.cycle) % cfg.cycle;
+  return cfg.serveModulos.includes(mod);
+}
+
+/**
  * Return current Hong Kong time (UTC+8, no DST) components.
  */
 export function getHKTime(nowMs = Date.now()) {
@@ -193,23 +268,34 @@ function getLiveParams(route) {
 
 /**
  * Evaluate a single scheduled trip at `nowSec` (seconds since HK midnight).
+ * If `bypassVariant` ({ totalLen, stops }) is provided and this trip skips all
+ * conditional detour stops, evaluates along the shorter mainline bypass geometry!
  * Returns null if the trip has not departed yet or has already completed its run.
  */
-export function evaluateTripAtTime(route, totalLen, trip, nowSec) {
+export function evaluateTripAtTime(route, totalLen, trip, nowSec, bypassVariant = null) {
   const elapsed = nowSec - trip.depSec;
   if (elapsed < 0 || totalLen < 5) return null;
 
+  const cond = CONDITIONAL_STOPS[route.code];
+  const useBypass = Boolean(
+    bypassVariant &&
+    cond &&
+    cond.hasDetour &&
+    cond.stopIds.some((id) => trip.skipStopIds.has(id))
+  );
+  const effLen = useBypass ? bypassVariant.totalLen : totalLen;
+  const rawStops = useBypass ? bypassVariant.stops : (route.stops || []);
+
   const { cruiseSpeed, dwellSec } = getLiveParams(route);
-  const rawStops = route.stops || [];
   const servedStops = [];
   for (let i = 0; i < rawStops.length; i++) {
     const st = rawStops[i];
     if (i > 0 && trip.skipStopIds.has(st.id)) continue;
     const d = st.distOnLane !== undefined ? st.distOnLane : st.dist || 0;
-    servedStops.push({ stop: st, dist: Math.max(0, Math.min(totalLen, d)) });
+    servedStops.push({ stop: st, dist: Math.max(0, Math.min(effLen, d)) });
   }
 
-  // Walk segments: start at dist = 0 (origin), drive to each served stop, dwell, then finish at totalLen.
+  // Walk segments: start at dist = 0 (origin), drive to each served stop, dwell, then finish at effLen.
   let tCursor = 0;
   let dCursor = 0;
 
@@ -227,6 +313,7 @@ export function evaluateTripAtTime(route, totalLen, trip, nowSec) {
       const speedFactor = remDist < 22 ? 0.42 + 0.58 * (remDist / 22) : 1.0;
       return {
         active: true,
+        useBypass,
         dist,
         dwelling: false,
         speedFactor,
@@ -248,6 +335,7 @@ export function evaluateTripAtTime(route, totalLen, trip, nowSec) {
       const nextObj = servedStops[i + 1] ? servedStops[i + 1].stop : stop;
       return {
         active: true,
+        useBypass,
         dist: stopD,
         dwelling: true,
         speedFactor: 0.0,
@@ -263,18 +351,19 @@ export function evaluateTripAtTime(route, totalLen, trip, nowSec) {
     tCursor += thisDwell;
   }
 
-  // 3. Final leg back to totalLen (for loop routes returning to origin terminus)
-  const tailDist = Math.max(0, totalLen - dCursor);
+  // 3. Final leg back to effLen (for loop routes returning to origin terminus)
+  const tailDist = Math.max(0, effLen - dCursor);
   const tailTime = tailDist / cruiseSpeed;
   if (elapsed < tCursor + tailTime) {
     const segElapsed = elapsed - tCursor;
     const dist = dCursor + segElapsed * cruiseSpeed;
-    const remDist = Math.max(0, totalLen - dist);
+    const remDist = Math.max(0, effLen - dist);
     const remSec = Math.max(0, tCursor + tailTime - elapsed);
     const firstStop = servedStops[0] ? servedStops[0].stop : null;
     const speedFactor = remDist < 22 ? 0.42 + 0.58 * (remDist / 22) : 1.0;
     return {
       active: true,
+      useBypass,
       dist,
       dwelling: false,
       speedFactor,
@@ -294,52 +383,64 @@ export function evaluateTripAtTime(route, totalLen, trip, nowSec) {
 /**
  * Return all currently active en-route trips for a route at `hkTime`.
  */
-export function getActiveTripsForRoute(route, totalLen, hkTime, holidaySet) {
+export function getActiveTripsForRoute(route, totalLen, hkTime, holidaySet, bypassVariant = null) {
   const isHoliday = holidaySet.has(hkTime.dateStr);
   const trips = getRouteDepartures(route.code, hkTime.dow, isHoliday);
   const active = [];
   for (const trip of trips) {
-    const state = evaluateTripAtTime(route, totalLen, trip, hkTime.secsOfDay);
+    const state = evaluateTripAtTime(route, totalLen, trip, hkTime.secsOfDay, bypassVariant);
     if (state) active.push({ trip, state });
   }
   return active;
 }
 
 /**
- * Estimate the next upcoming arrival at `stopId` on `route` at `hkTime`.
- * Returns { etaMin, depLabel, variantLabel } or null if no more trips today.
+ * Estimate the next upcoming arrival(s) at `stopId` on `route` at `hkTime`.
+ * Uses `bypassVariant` travel times on non-detour trips for accurate ETAs.
+ * Returns { etaMin, waitSec, arrTimeLabel, depLabel, variantLabel, isConditional } or null.
  */
-export function getNextArrivalAtStop(route, totalLen, stopId, hkTime, holidaySet) {
+export function getNextArrivalAtStop(route, totalLen, stopId, hkTime, holidaySet, bypassVariant = null) {
   const isHoliday = holidaySet.has(hkTime.dateStr);
   const trips = getRouteDepartures(route.code, hkTime.dow, isHoliday);
   const { cruiseSpeed, dwellSec } = getLiveParams(route);
-  const rawStops = route.stops || [];
+  const cond = CONDITIONAL_STOPS[route.code];
 
   let bestSec = Infinity;
   let bestInfo = null;
 
   for (const trip of trips) {
+    const useBypass = Boolean(
+      bypassVariant &&
+      cond &&
+      cond.hasDetour &&
+      cond.stopIds.some((id) => trip.skipStopIds.has(id))
+    );
+    const effLen = useBypass ? bypassVariant.totalLen : totalLen;
+    const rawStops = useBypass ? bypassVariant.stops : (route.stops || []);
+
     let tCursor = 0;
     let dCursor = 0;
     for (let i = 0; i < rawStops.length; i++) {
       const st = rawStops[i];
       if (i > 0 && trip.skipStopIds.has(st.id)) continue;
-      const stopD = Math.max(0, Math.min(totalLen, st.distOnLane !== undefined ? st.distOnLane : st.dist || 0));
+      const stopD = Math.max(0, Math.min(effLen, st.distOnLane !== undefined ? st.distOnLane : st.dist || 0));
       tCursor += Math.max(0, stopD - dCursor) / cruiseSpeed;
       dCursor = stopD;
       const arrSec = trip.depSec + tCursor;
-      if (st.id === stopId && arrSec >= hkTime.secsOfDay - 15) {
+      if (st.id === stopId && arrSec >= hkTime.secsOfDay - 20) {
         const waitSec = Math.max(0, arrSec - hkTime.secsOfDay);
         if (waitSec < bestSec) {
           bestSec = waitSec;
           bestInfo = {
             etaMin: Math.round(waitSec / 60),
             waitSec,
+            arrTimeLabel: fmtHM(arrSec / 60),
             depLabel: trip.depLabel,
             variantLabel: trip.variantLabel,
+            isConditional: isConditionalStop(route.code, stopId),
           };
         }
-        break;
+        // Keep checking later occurrences on the same trip (e.g. PGH1 uphill vs downhill)
       }
       tCursor += i === 0 ? 8 : dwellSec;
     }

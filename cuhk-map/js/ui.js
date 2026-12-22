@@ -1,5 +1,6 @@
 import { arrivalsBoard } from './arrivals.js';
 import { paintSign } from './stopSign.js';
+import { CONDITIONAL_STOPS, isConditionalStop } from './liveSchedule.js';
 /**
  * Manages interactive UI:
  * - Building inspector card (Chinese/English name, College/Zone, height, elevation, area)
@@ -411,6 +412,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
         liveSyncStatusEl?.classList.add('hidden');
       }
       if (callbacks.onLiveModeToggle) callbacks.onLiveModeToggle(isLiveMode);
+      if (activeSignStop && !sign.classList.contains('hidden')) renderStopEtas(activeSignStop);
     });
   }
 
@@ -936,15 +938,90 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     }
   }
 
-  // --- Station sign ---
+  // --- Station sign & per-route estimated arrival times ---
   const sign = document.getElementById('stop-detail');
   const signFace = sign.querySelector('canvas');
+  const stopEtaListEl = document.getElementById('stop-eta-list');
+  const stopEtaClockEl = document.getElementById('stop-eta-clock');
   const arrivals = arrivalsBoard(document.querySelector('.rail-board'));
   const transfer = sign.querySelector('.rail-transfer');
   transfer.addEventListener('click',callbacks.onFocusRail);
+  let activeSignStop = null;
+  let stopEtaTimer = null;
+
+  function renderStopEtas(stop) {
+    if (!stop || !stopEtaListEl || !callbacks.getStopLiveEtas) return;
+    const { clockText, liveMode: isLive, items } = callbacks.getStopLiveEtas(stop.id);
+    if (stopEtaClockEl) {
+      stopEtaClockEl.textContent = `${clockText.slice(0, 5)}${isLive ? ' · 實時' : ' · 時刻預估'}`;
+    }
+    if (!items.length) {
+      stopEtaListEl.innerHTML = '<div class="stop-eta-empty">暫無路線資料</div>';
+      return;
+    }
+    stopEtaListEl.innerHTML = '';
+    for (const item of items) {
+      const r = item.route;
+      const eta = item.eta;
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'stop-eta-row';
+      const darkText = Boolean(r.textDark || ['2S', '下行'].includes(r.code));
+      const isCjk = /[\u4e00-\u9fff]/.test(r.code);
+
+      let etaMain = '服務已過';
+      let etaSub = '';
+      let etaCls = 'is-ended';
+      let subMeta = r.hours || '';
+      if (eta) {
+        if (eta.waitSec <= 45) {
+          etaMain = '即將到達';
+          etaCls = 'is-soon';
+        } else if (eta.etaMin < 60) {
+          etaMain = `約 ${eta.etaMin} 分`;
+          etaSub = eta.arrTimeLabel;
+          etaCls = 'is-upcoming';
+        } else {
+          etaMain = eta.arrTimeLabel;
+          etaSub = '稍後班次';
+          etaCls = 'is-later';
+        }
+        const metaParts = [`${eta.depLabel} 開出`];
+        if (eta.variantLabel) metaParts.push(eta.variantLabel);
+        subMeta = metaParts.join(' · ');
+      }
+
+      row.innerHTML = `
+        <span class="stop-eta-badge ${darkText ? 'dark-text' : ''} ${isCjk ? 'is-cjk' : ''}" style="background:${r.color}">${escapeHtml(r.code)}</span>
+        <span class="stop-eta-info">
+          <strong>${escapeHtml(r.zh)}</strong>
+          <small>${escapeHtml(subMeta)}</small>
+        </span>
+        <span class="stop-eta-time ${etaCls}">
+          <strong>${escapeHtml(etaMain)}</strong>
+          ${etaSub ? `<small>${escapeHtml(etaSub)}</small>` : ''}
+        </span>
+      `;
+      row.addEventListener('click', () => {
+        setDrawerTab('shuttle');
+        setActiveRoute(r.code, true);
+      });
+      stopEtaListEl.appendChild(row);
+    }
+  }
+
+  function clearStopEtaTimer() {
+    if (stopEtaTimer) {
+      clearInterval(stopEtaTimer);
+      stopEtaTimer = null;
+    }
+  }
+
   function showRail() {
     hideInspector();
     hideTooltip();
+    clearStopEtaTimer();
+    activeSignStop = null;
     sign.classList.add('hidden');
     delete sign.dataset.kind;
     if (compact.matches) collapseDrawer(true);
@@ -952,6 +1029,8 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   }
   function hideStop() {
     arrivals.hide();
+    clearStopEtaTimer();
+    activeSignStop = null;
     sign.classList.add('hidden');
     delete sign.dataset.kind;
   }
@@ -962,6 +1041,12 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     hideTooltip();
     if (compact.matches) collapseDrawer(true);
     paintSign(signFace, stop, 3);
+    activeSignStop = stop;
+    renderStopEtas(stop);
+    clearStopEtaTimer();
+    stopEtaTimer = setInterval(() => {
+      if (activeSignStop && !sign.classList.contains('hidden')) renderStopEtas(activeSignStop);
+    }, 10000);
     sign.dataset.kind = stop.kind;
     sign.classList.remove('hidden');
   }
@@ -1106,6 +1191,8 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     if (busEntry.depLabel) {
       const vPart = busEntry.variantLabel ? ` · ${busEntry.variantLabel}` : '';
       ttMeta.textContent = `${busEntry.depLabel} 開出${vPart} · 點擊跟隨`;
+    } else if (busEntry.variantLabel) {
+      ttMeta.textContent = `本班次：${busEntry.variantLabel} · 點擊跟隨`;
     } else {
       ttMeta.textContent = `${r.hours} · ${r.fare.split('（')[0]} · 點擊跟隨`;
     }
@@ -1263,7 +1350,12 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     dvBadgeEl.classList.toggle('dark-text', Boolean(r.textDark));
     dvRouteNameEl.textContent = `${r.zh} · ${r.vehicle === 'minibus' ? '收費小巴' : '校園校巴'}`;
 
-    const kmh = paused ? 0 : Math.round((r.speed || 28) * (busEntry.speedFactor ?? 1) * speedMul * 3.6);
+    const kmh =
+      busEntry.liveSpeedMps != null
+        ? Math.round(busEntry.liveSpeedMps * 3.6)
+        : paused
+          ? 0
+          : Math.round((r.speed || 28) * (busEntry.speedFactor ?? 1) * speedMul * 3.6);
     dvSpeedEl.textContent = String(kmh);
 
     const isArrived = busEntry.dwellTimer > 0;
@@ -1350,15 +1442,27 @@ function renderOfficialUDiagram(container, route, onClickStop) {
   const body = document.createElement('div');
   body.className = 'u-body';
 
+  const condCfg = CONDITIONAL_STOPS[route.code] || null;
+  let hasCondStop = false;
+  const formatStopLabel = (s) => {
+    if (isConditionalStop(route.code, s.id)) {
+      hasCondStop = true;
+      const tip = condCfg ? ` title="${escapeHtml(condCfg.shortNote)}"` : '';
+      return `<span class="u-cond-box"${tip}>${escapeHtml(s.zh)}</span>`;
+    }
+    return `<span>${escapeHtml(s.zh)}</span>`;
+  };
+
   const leftCol = document.createElement('div');
   leftCol.className = 'u-col u-col-left';
   // Left track travels UPWARD (bottom -> top), so reverse for top-to-bottom DOM rendering
   const leftDisplay = [...(diag.leftUp || [])].reverse();
   for (const s of leftDisplay) {
+    const cond = isConditionalStop(route.code, s.id);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'u-stop-btn';
-    btn.innerHTML = `<span>${escapeHtml(s.zh)}</span><span class="u-stop-dot"></span>`;
+    btn.className = `u-stop-btn${cond ? ' is-conditional' : ''}`;
+    btn.innerHTML = `${formatStopLabel(s)}<span class="u-stop-dot"></span>`;
     btn.addEventListener('click', () => onClickStop(s.id));
     leftCol.appendChild(btn);
   }
@@ -1370,10 +1474,11 @@ function renderOfficialUDiagram(container, route, onClickStop) {
   rightCol.className = 'u-col u-col-right';
   // Right track travels DOWNWARD (top -> bottom)
   for (const s of diag.rightDown || []) {
+    const cond = isConditionalStop(route.code, s.id);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'u-stop-btn';
-    btn.innerHTML = `<span class="u-stop-dot"></span><span>${escapeHtml(s.zh)}</span>`;
+    btn.className = `u-stop-btn${cond ? ' is-conditional' : ''}`;
+    btn.innerHTML = `<span class="u-stop-dot"></span>${formatStopLabel(s)}`;
     btn.addEventListener('click', () => onClickStop(s.id));
     rightCol.appendChild(btn);
   }
@@ -1397,23 +1502,26 @@ function renderOfficialUDiagram(container, route, onClickStop) {
   bottomLabels.className = `u-bottom-labels ${diag.sameTerminus ? '' : 'two-stops'}`;
 
   if (diag.sameTerminus) {
+    const cond = isConditionalStop(route.code, diag.start.id);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'u-term-btn';
-    btn.textContent = diag.start.zh;
+    btn.className = `u-term-btn${cond ? ' is-conditional' : ''}`;
+    btn.innerHTML = formatStopLabel(diag.start);
     btn.addEventListener('click', () => onClickStop(diag.start.id));
     bottomLabels.appendChild(btn);
   } else {
+    const startCond = isConditionalStop(route.code, diag.start.id);
     const startBtn = document.createElement('button');
     startBtn.type = 'button';
-    startBtn.className = 'u-term-btn';
-    startBtn.textContent = diag.start.zh;
+    startBtn.className = `u-term-btn${startCond ? ' is-conditional' : ''}`;
+    startBtn.innerHTML = formatStopLabel(diag.start);
     startBtn.addEventListener('click', () => onClickStop(diag.start.id));
 
+    const endCond = isConditionalStop(route.code, diag.end.id);
     const endBtn = document.createElement('button');
     endBtn.type = 'button';
-    endBtn.className = 'u-term-btn';
-    endBtn.textContent = diag.end.zh;
+    endBtn.className = `u-term-btn${endCond ? ' is-conditional' : ''}`;
+    endBtn.innerHTML = formatStopLabel(diag.end);
     endBtn.addEventListener('click', () => onClickStop(diag.end.id));
 
     bottomLabels.appendChild(startBtn);
@@ -1421,13 +1529,17 @@ function renderOfficialUDiagram(container, route, onClickStop) {
   }
   root.appendChild(bottomLabels);
 
-  // 5. Official CUHK Legend Key (matching transport.cuhk.edu.hk)
+  // 5. Official CUHK Legend Key (matching transport.cuhk.edu.hk PDFs)
   const legend = document.createElement('div');
   legend.className = 'u-legend';
+  const condKeyHtml = hasCondStop
+    ? `<span class="u-legend-item" title="${escapeHtml(condCfg ? condCfg.shortNote : '')}"><i class="u-legend-cond"></i>部分班次</span>`
+    : '';
   legend.innerHTML = `
     <div class="u-legend-keys">
       <span class="u-legend-item">${FIRST_STOP_SVG('', 13)}起點</span>
       <span class="u-legend-item">${LAST_STOP_SVG('', 7, 15)}終點</span>
+      ${condKeyHtml}
     </div>
     <span class="u-legend-hint">點擊站名定位</span>
   `;

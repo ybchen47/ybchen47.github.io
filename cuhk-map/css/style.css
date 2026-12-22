@@ -1338,6 +1338,31 @@ button { -webkit-tap-highlight-color: transparent; }
   transform: translateY(-50%) scale(1.18);
 }
 
+/* Official CUHK PDF dashed box for conditional (non-every-trip) stops */
+.u-cond-box {
+  display: inline-block;
+  border: 1.5px dashed var(--cuhk-official-purple);
+  border-radius: 5px;
+  padding: 1.5px 5px;
+  background: rgba(255, 255, 255, 0.86);
+  line-height: 1.2;
+}
+
+.u-stop-btn.is-conditional .u-stop-dot {
+  border-style: dashed;
+  border-width: 2px;
+  border-color: var(--cuhk-official-purple);
+}
+
+.u-legend-cond {
+  display: inline-block;
+  width: 15px;
+  height: 10px;
+  border: 1.5px dashed var(--cuhk-official-purple);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.9);
+}
+
 /* Bottom inward U-hooks matching official transport.cuhk.edu.hk */
 .u-bottom-hooks {
   position: relative;
@@ -2700,14 +2725,148 @@ body.driver-mode #hover-tooltip {
   z-index: 25;
   top: 16px;
   right: 16px;
-  width: min(248px, 28vw, 35dvh);
+  width: min(268px, 30vw);
   animation: slideIn .2s ease-out;
   pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .stop-detail canvas {
   display: block;
   width: 100%;
+  max-height: 30dvh;
+  object-fit: contain;
   filter: drop-shadow(0 2px 2px #21182c30) drop-shadow(0 9px 14px #21182c28);
+}
+.stop-eta-card {
+  pointer-events: auto;
+  border-radius: 14px;
+  padding: 9px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(38dvh, 270px);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+.stop-eta-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--text-main);
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(30, 41, 59, 0.08);
+}
+.stop-eta-head small {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.stop-eta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.stop-eta-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid rgba(30, 41, 59, 0.06);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.78);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.stop-eta-row:hover {
+  background: #ffffff;
+  border-color: rgba(112, 46, 98, 0.28);
+}
+.stop-eta-badge {
+  min-width: 30px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 7px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.stop-eta-badge.dark-text {
+  color: #221815;
+}
+.stop-eta-badge.is-cjk {
+  font-size: 10.5px;
+}
+.stop-eta-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.stop-eta-info strong {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stop-eta-info small {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stop-eta-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.stop-eta-time strong {
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.stop-eta-time small {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+.stop-eta-time.is-soon strong {
+  color: #15803d;
+}
+.stop-eta-time.is-upcoming strong {
+  color: var(--cuhk-purple);
+}
+.stop-eta-time.is-later strong {
+  color: var(--text-sub);
+}
+.stop-eta-time.is-ended strong {
+  color: #94a3b8;
+  font-weight: 650;
+}
+.stop-eta-empty {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 6px 0;
 }
 .stop-detail .sign-close {
   position: absolute;
@@ -2723,14 +2882,16 @@ body.driver-mode #hover-tooltip {
 }
 .stop-detail .sign-close:hover { background: #fff; color: var(--cuhk-purple); }
 @media (max-width: 760px) {
-  .stop-detail { top: 121px; right: 10px; width: min(47vw, 205px, 31dvh); }
+  .stop-detail { top: 118px; right: 10px; width: min(56vw, 240px); gap: 6px; }
+  .stop-detail canvas { max-height: 20dvh; }
+  .stop-eta-card { max-height: 28dvh; padding: 7px 8px; }
   .stop-detail .sign-close { top: -4px; right: -2px; }
 }
 @media (max-height: 670px) {
-  .stop-detail { top: 12px; right: 64px; width: min(29vw, 212px, 50dvh); }
+  .stop-detail { top: 12px; right: 64px; width: min(32vw, 246px); }
 }
 @media (max-width: 610px) and (max-height: 670px) {
-  .stop-detail { top: 118px; right: 64px; width: min(46vw, 175px, 44dvh); }
+  .stop-detail { top: 116px; right: 64px; width: min(52vw, 210px); }
 }
 
 /* East Rail · University */

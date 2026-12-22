@@ -24,7 +24,7 @@ async function boot() {
     setProgress(22, '正在讀取香港地政總署 5m 地形網格…');
     const [terrainRes, featuresRes] = await Promise.all([
       fetch('./data/terrain.json'),
-      fetch('./data/features.json?v=atlas-15'),
+      fetch('./data/features.json?v=atlas-16'),
     ]);
 
     if (!terrainRes.ok || !featuresRes.ok) {
@@ -480,6 +480,7 @@ function startScene(terrainData, featuresData) {
       }
     },
     onFocusStop: (id) => focusStop(shuttle.getStopById(id)),
+    getStopLiveEtas: (id) => shuttle.getStopLiveEtas(id),
     onStartFollowRoute: (code) => {
       const bus = shuttle.getFirstBus(code);
       if (bus) startFollowBus(bus);
