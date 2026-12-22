@@ -269,6 +269,30 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     };
   }
 
+  function buildRoute8AltBranch(route8, leftLaneOffset) {
+    // Route 8 non-teaching-day branch: diverges near University Station [319.4, 608.8]
+    // to serve Station Piazza (piazza) and Chung Chi Teaching Blocks (cct), sharing 6B's tail.
+    const r6b = routesData.find((r) => r.code === '6B');
+    if (!r6b || !r6b.path?.length || !route8.path?.length) return null;
+    let bestD = Infinity;
+    let bestJ = -1;
+    const tailStart = Math.max(0, route8.path.length - 320);
+    for (let i = tailStart; i < route8.path.length; i += 2) {
+      const p = route8.path[i];
+      for (let j = Math.max(0, r6b.path.length - 320); j < r6b.path.length; j += 2) {
+        const q = r6b.path[j];
+        const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+        if (d < bestD) { bestD = d; bestJ = j; }
+      }
+    }
+    if (bestJ < 0 || bestD > 12) return null;
+    const branchRaw = r6b.path.slice(bestJ);
+    const branchHW = r6b.pathHalfWidth ? r6b.pathHalfWidth.slice(bestJ) : null;
+    if (branchRaw.length < 2) return null;
+    const offset = buildLeftOffsetPolyline(branchRaw, branchHW, leftLaneOffset, false, nearby);
+    return offset.length >= 2 ? [offset] : null;
+  }
+
   function assignDemoTripVariant(routeObj, entry) {
     const cond = CONDITIONAL_STOPS[routeObj.route.code];
     if (!cond || cond.cycle <= 1) {
@@ -326,6 +350,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     }
 
     const detourData = buildConditionalDetourData(route, leftLaneOffset);
+    const extraDashedSpurs = route.code === '8' ? buildRoute8AltBranch(route, leftLaneOffset) : null;
 
     // Create 3D vehicles (full-size CUHK bus vs compact Paid Shuttle Light Bus)
     const routeBuses = [];
@@ -341,6 +366,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       cumDists,
       totalLen,
       detourData,
+      extraDashedSpurs,
       demoTripCounter: 0,
     };
 
@@ -747,7 +773,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       const next = routeObjects.get(activeRouteCode);
       if (next) {
         const solidPts = next.detourData ? next.detourData.bypass.offsetPts : next.offsetPts;
-        const dashedSpurs = next.detourData ? next.detourData.dashedSpurs : null;
+        const dashedSpurs = next.detourData
+          ? next.detourData.dashedSpurs
+          : next.extraDashedSpurs || null;
         const route = buildRouteSurface(
           solidPts,
           next.routeColor,
@@ -791,7 +819,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         : new THREE.Color('#159960');
 
     for (const stObj of stopObjects.values()) {
-      const servesVisible = stObj.stop.routes.some((rc) => visibleRouteCodes.has(rc));
+      const servesVisible =
+        stObj.stop.routes.some((rc) => visibleRouteCodes.has(rc)) ||
+        (activeRouteCode === '8' && (stObj.stop.id === 'piazza' || stObj.stop.id === 'cct'));
       const enabled = stObj.isMinibusStop ? miniStopsVisible : busStopsVisible;
       stObj.pin.visible = enabled && servesVisible;
       stObj.baseRing.visible = stObj.pin.visible;
