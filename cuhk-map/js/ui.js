@@ -1,3 +1,4 @@
+import { arrivalsBoard } from './arrivals.js';
 import { paintSign } from './stopSign.js';
 /**
  * Manages interactive UI:
@@ -883,11 +884,25 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   // --- Station sign ---
   const sign = document.getElementById('stop-detail');
   const signFace = sign.querySelector('canvas');
+  const arrivals = arrivalsBoard(document.querySelector('.rail-board'));
+  const transfer = sign.querySelector('.rail-transfer');
+  transfer.addEventListener('click',callbacks.onFocusRail);
+  function showRail() {
+    hideInspector();
+    hideTooltip();
+    sign.classList.add('hidden');
+    delete sign.dataset.kind;
+    if (compact.matches) collapseDrawer(true);
+    arrivals.show();
+  }
   function hideStop() {
+    arrivals.hide();
     sign.classList.add('hidden');
     delete sign.dataset.kind;
   }
   function showStop(stop) {
+    arrivals.hide();
+    transfer.hidden = !['station','pslb_station','piazza'].includes(stop.id);
     hideInspector();
     hideTooltip();
     if (compact.matches) collapseDrawer(true);
@@ -895,7 +910,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     sign.dataset.kind = stop.kind;
     sign.classList.remove('hidden');
   }
-  sign.querySelector('button').addEventListener('click', hideStop);
+  sign.querySelector('.sign-close').addEventListener('click', hideStop);
   for (const input of [allStops, busStops, miniStops]) {
     input.addEventListener('change', () => {
       if (sign.dataset.kind === 'bus' && !busStops.checked ||
@@ -1082,7 +1097,11 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     }
   }
 
-  const searchable = [...searchableRestaurants, ...searchableBuildings];
+  const railStation = {
+    kind: 'rail', title: '大學站', badge: '東鐵綫', sub: 'University Station · 列車到站時間',
+    haystack: '大學站 大学站 港鐵 港铁 東鐵綫 東鐵線 东铁线 east rail line mtr university station uni',
+  };
+  const searchable = [railStation, ...searchableRestaurants, ...searchableBuildings];
 
   function renderSearch(query) {
     const q = query.trim().toLowerCase();
@@ -1100,6 +1119,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
         const bStarts = b.title.toLowerCase().startsWith(q) ? 0 : 1;
         const aKind = a.kind === 'restaurant' ? 0 : 1;
         const bKind = b.kind === 'restaurant' ? 0 : 1;
+        if (a.kind === 'rail' || b.kind === 'rail') return Number(b.kind==='rail')-Number(a.kind==='rail');
         return aStarts - bStarts || aKind - bKind || b.b.area - a.b.area;
       })
       .slice(0, 14);
@@ -1133,7 +1153,9 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
         searchInput.blur();
         searchInput.value = item.title;
         searchClear.classList.remove('hidden');
-        if (item.kind === 'restaurant') {
+        if (item.kind === 'rail') {
+          callbacks.onFocusRail();
+        } else if (item.kind === 'restaurant') {
           setDrawerTab('dining');
           openDiningDetail({ r: item.r, b: item.b }, true);
         } else {
@@ -1211,6 +1233,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   }
 
   return {
+    showRail,
     showStop,
     hideStop,
     showInspector,

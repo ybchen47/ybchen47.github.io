@@ -7,7 +7,7 @@ const halfPi = Math.PI / 2;
 
 // Bake the small mouldings, panels and wheel assemblies into one shared
 // mesh per vehicle type. Only the route-coloured roof needs separate paint.
-function parts() {
+export function parts() {
   const positions = [], normals = [], colors = [];
   const up = new THREE.Vector3(0, 1, 0);
   function add(geo, color, x = 0, y = 0, z = 0) {
@@ -46,7 +46,7 @@ function parts() {
 
 // Sweep rounded horizontal sections. Each level specifies height, half
 // width, back and front Z and corner radius. Forward is local +Z.
-function shell(levels) {
+export function shell(levels) {
   const points = [], indices = [];
   const steps = 5, n = 4 * (steps + 1);
   levels.forEach(([y, w, back, front, r], row) => {

@@ -41,7 +41,11 @@ export function buildBuildings(featuresData, sampler, maxExag) {
     // Reserve enough foundation for the largest downhill gap including
     // any upward roof correction required on the uphill side.
     const bottom = Math.min(b.baseY, site.low * maxExag - lift(site, maxExag)) - 1;
-    const geom = createBuildingGeometry(b, bottom);
+    // The station concourse bridges both tracks. Only the two wings
+    // extend down to the ground, leaving the train passage open.
+    const geom = b.id === 'w519120430' && b.o.length === 22
+      ? stationConcourse(b, bottom)
+      : createBuildingGeometry(b, bottom);
     if (!geom) continue;
     geom.translate(0, lift(site, 1), 0);
     footprints.push(site);
@@ -348,4 +352,15 @@ function createBuildingGeometry(b, bottom) {
   } catch (err) {
     return null;
   }
+}
+
+function stationConcourse(b, bottom) {
+  const deck = b.topY - 4.5;
+  const west = b.o.slice(7, 13);
+  const east = [...b.o.slice(0, 7), ...b.o.slice(13)];
+  const pieces = [createBuildingGeometry(b, deck),
+    ...[west, east].map(o => createBuildingGeometry({ ...b, o, topY: deck }, bottom))];
+  const result = pieces.every(Boolean) && mergeGeometries(pieces);
+  for (const piece of pieces) piece?.dispose();
+  return result || createBuildingGeometry(b, bottom);
 }

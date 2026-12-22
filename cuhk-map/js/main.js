@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain, benchRoadCarriageways } from './terrain.js';
 import { buildBuildings } from './buildings.js';
+import { buildEastRail } from './eastRail.js';
 import { buildRoads } from './roads.js';
 import { buildLandmarks, createZoneLabels, createDiningLabels } from './landmarks.js';
 import { buildShuttleSystem } from './buses.js';
@@ -138,6 +139,23 @@ function startScene(terrainData, featuresData) {
 
   const roads = buildRoads(featuresData.roads, featuresData.campusOutline, sampler);
   scene.add(roads.group);
+  const rail = buildEastRail(featuresData.roads.rail, sampler);
+  scene.add(rail.group);
+  const railMarker = document.getElementById('rail-marker');
+  const railProjection = new THREE.Vector3();
+  railMarker.addEventListener('click', focusRail);
+  function focusRail() {
+    if (driverView.isActive()) return;
+    stopFollowBus();
+    bldgs.setSelected(null);
+    bldgs.setHovered(null);
+    ui.showRail();
+    // Look across the station from campus, clear of the hospital roof.
+    mapCtrl.flyTo({
+      x: rail.station.x, z: rail.station.z, distance: 245,
+      azimuth: -2.10, pitchRad: Math.PI * .27, durationMs: 800,
+    });
+  }
 
   const landmarks = buildLandmarks(featuresData, sampler);
   scene.add(landmarks.group);
@@ -156,6 +174,7 @@ function startScene(terrainData, featuresData) {
     mapCtrl.setExaggeration(exag);
     terrain.setExaggeration(exag);
     roads.setExaggeration(exag);
+    rail.setExaggeration(exag);
     landmarks.setExaggeration(exag);
     bldgs.setExaggeration(exag);
     shuttle.setExaggeration(exag);
@@ -348,6 +367,7 @@ function startScene(terrainData, featuresData) {
 
   // --- UI Wiring ---
   var ui = initUI(featuresData, {
+    onFocusRail: focusRail,
     onContoursToggle: (v) => terrain.setContoursVisible(v),
     onLabelsToggle: (v) => {
       userLabelsPref.zone = v;
@@ -492,7 +512,11 @@ function startScene(terrainData, featuresData) {
       }
     }
 
+    const railHit = raycaster.intersectObject(rail.stationTarget, false)[0];
     const bldgHits = raycaster.intersectObjects(bldgs.campusMeshes, false);
+    if (railHit && (!bldgHits.length || railHit.distance < bldgHits[0].distance)) {
+      return { kind: 'rail' };
+    }
     if (bldgHits.length > 0) {
       return { kind: 'building', mesh: bldgHits[0].object };
     }
@@ -525,6 +549,9 @@ function startScene(terrainData, featuresData) {
     } else if (hit.kind === 'stop') {
       bldgs.setHovered(null);
       ui.showStopTooltip(hit.stop, e.clientX, e.clientY);
+    } else if (hit.kind === 'rail') {
+      bldgs.setHovered(null);
+      ui.hideTooltip();
     } else {
       bldgs.setHovered(hit.mesh);
       ui.showTooltip(hit.mesh.userData.building, e.clientX, e.clientY);
@@ -570,6 +597,8 @@ function startScene(terrainData, featuresData) {
     } else if (hit.kind === 'stop') {
       if (driverView.isActive()) return;
       focusStop(hit.stop);
+    } else if (hit.kind === 'rail') {
+      focusRail();
     } else {
       if (driverView.isActive()) {
         stopFollowBus();
@@ -622,9 +651,9 @@ function startScene(terrainData, featuresData) {
 
   // All projected labels share screen space. Measure once after insertion
   // and reserve the current panel bounds before placing any map badges.
-  const badges = document.querySelectorAll('.zone-label, .dining-map-pill, .stop-map-label');
+  const badges = document.querySelectorAll('#rail-marker, .zone-label, .dining-map-pill, .stop-map-label');
   const panels = document.querySelectorAll(
-    '.sidebar-panel, .search-results, .inspector, .stop-detail, .map-controls-dock, .follow-hud, .attribution'
+    '.sidebar-panel, .search-results, .inspector, .rail-board, .stop-detail, .map-controls-dock, .follow-hud, .attribution'
   );
   const sizes = new Map();
   for (const el of badges) el.style.display = 'inline-flex';
@@ -648,6 +677,7 @@ function startScene(terrainData, featuresData) {
   const drawer = document.getElementById('drawer-body');
   const inspector = document.getElementById('inspector');
   const diningTab = document.getElementById('tab-dining');
+  const railBoard = document.querySelector('.rail-board');
   let lastShift, lastRise;
   function layoutMap() {
     occupied.length = 0;
@@ -658,8 +688,9 @@ function startScene(terrainData, featuresData) {
     const expanded = !drawer.classList.contains('collapsed');
     const shift = expanded && innerWidth > 760 && inspector.classList.contains('hidden')
       ? Math.round((occupied[0].right - 60) / 2) : 0;
-    const rise = innerWidth <= 760 && innerHeight > 600 && !inspector.classList.contains('hidden')
-      ? Math.max(0, Math.round((inspector.offsetHeight - 100) / 2)) : 0;
+    const sheet = railBoard.classList.contains('hidden') ? inspector : railBoard;
+    const rise = innerWidth <= 760 && innerHeight > 520 && !sheet.classList.contains('hidden')
+      ? Math.max(0, Math.round((sheet.offsetHeight - 100) / 2)) : 0;
     if (shift !== lastShift || rise !== lastRise) {
       camera.setViewOffset(innerWidth, innerHeight, -shift, rise, innerWidth, innerHeight);
       lastRise = rise;
@@ -676,6 +707,7 @@ function startScene(terrainData, featuresData) {
     const dt = (now - lastTime) * 0.001;
     lastTime = now;
 
+    rail.update(dt);
     shuttle.update(dt);
 
     if (driverView.isActive()) {
@@ -700,6 +732,15 @@ function startScene(terrainData, featuresData) {
     }
     renderer.render(scene, camera);
     if (!labelsSuppressed) {
+      railProjection.copy(rail.station).project(camera);
+      if (Math.abs(railProjection.z) < 1 && Math.abs(railProjection.x) < 1) {
+        const x = (1 + railProjection.x) * innerWidth / 2;
+        const y = (1 - railProjection.y) * innerHeight / 2 - 6;
+        // On narrow screens the zoom dock can cover the station at overview.
+        const offset = !place(railMarker, x, y) && x > innerWidth - 110;
+        if (offset) place(railMarker, x - 76, y);
+        railMarker.classList.toggle('offset', offset);
+      } else railMarker.style.display = 'none';
       if (diningFocus) diningLabels.update(camera, innerWidth, innerHeight, place, true);
       const routeFocus = shuttle.hasSelection();
       if (routeFocus) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);

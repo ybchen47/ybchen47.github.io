@@ -6,22 +6,24 @@
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
   <link rel="icon" type="image/png" href="../assets/images/favicon.png?v=2" />
   <link rel="apple-touch-icon" href="../assets/images/favicon.png?v=2" />
-  <link rel="stylesheet" href="./css/style.css?v=atlas-12" />
+  <link rel="stylesheet" href="./css/style.css?v=atlas-13" />
   <script type="importmap">
     {
       "imports": {
-        "./js/terrain.js": "./js/terrain.js?v=atlas-11",
-        "./js/buildings.js": "./js/buildings.js?v=atlas-11",
-        "./js/roads.js": "./js/roads.js?v=atlas-11",
-        "./js/landmarks.js": "./js/landmarks.js?v=atlas-11",
-        "./js/stopSign.js": "./js/stopSign.js?v=atlas-11",
-        "./js/transitModels.js": "./js/transitModels.js?v=atlas-11",
-        "./js/buses.js": "./js/buses.js?v=atlas-12",
-        "./js/driverView.js": "./js/driverView.js?v=atlas-11",
-        "./js/cameraController.js": "./js/cameraController.js?v=atlas-11",
-        "./js/ui.js": "./js/ui.js?v=atlas-12",
-        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-11",
-        "./js/surface.js": "./js/surface.js?v=atlas-11",
+        "./js/eastRail.js": "./js/eastRail.js?v=atlas-13",
+        "./js/arrivals.js": "./js/arrivals.js?v=atlas-13",
+        "./js/terrain.js": "./js/terrain.js?v=atlas-13",
+        "./js/buildings.js": "./js/buildings.js?v=atlas-13",
+        "./js/roads.js": "./js/roads.js?v=atlas-13",
+        "./js/landmarks.js": "./js/landmarks.js?v=atlas-13",
+        "./js/stopSign.js": "./js/stopSign.js?v=atlas-13",
+        "./js/transitModels.js": "./js/transitModels.js?v=atlas-13",
+        "./js/buses.js": "./js/buses.js?v=atlas-13",
+        "./js/driverView.js": "./js/driverView.js?v=atlas-13",
+        "./js/cameraController.js": "./js/cameraController.js?v=atlas-13",
+        "./js/ui.js": "./js/ui.js?v=atlas-13",
+        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-13",
+        "./js/surface.js": "./js/surface.js?v=atlas-13",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -31,6 +33,12 @@
 <body>
   <main id="map-stage" aria-label="香港中文大學互動地圖">
     <div id="canvas-wrap"></div>
+    <button id="rail-marker" type="button" aria-label="東鐵綫 大學站 列車到站時間">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="5" y="2" width="14" height="16" rx="4"/><path d="M5 11h14M8 18l-3 4m11-4 3 4M9 6h6"/>
+        <circle cx="9" cy="14.5" r=".6"/><circle cx="15" cy="14.5" r=".6"/>
+      </svg>大學站
+    </button>
     <div id="stop-labels-layer"></div>
     <div id="dining-labels-layer"></div>
     <div id="labels-layer"></div>
@@ -91,9 +99,9 @@
             <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"></path>
           </svg>
           <input
-            id="search-input" aria-label="搜尋樓宇、書院或餐廳"
+            id="search-input" aria-label="搜尋樓宇、書院、車站或餐廳"
             type="text"
-            placeholder="搜尋樓宇、書院或餐廳…"
+            placeholder="搜尋樓宇、書院、車站或餐廳…"
             autocomplete="off"
           />
           <button id="search-clear" class="icon-btn hidden" title="清除">×</button>
@@ -313,7 +321,19 @@
 
   <aside id="stop-detail" class="stop-detail hidden" aria-label="車站資料" aria-live="polite">
     <canvas role="img"></canvas>
-    <button class="glass" type="button" title="關閉站牌" aria-label="關閉站牌">×</button>
+    <button class="rail-transfer" type="button" hidden>東鐵綫 · 列車到站時間 →</button>
+    <button class="glass sign-close" type="button" title="關閉站牌" aria-label="關閉站牌">×</button>
+  </aside>
+
+  <aside class="rail-board glass hidden" aria-label="大學站列車到站時間">
+    <header>
+      <div><h2>大學站 <span>University</span></h2><p>東鐵綫 · 預計到站</p></div>
+      <button class="icon-btn rail-close" type="button" aria-label="關閉列車班次">×</button>
+    </header>
+    <div class="rail-times"></div>
+    <div class="rail-status" role="status"></div>
+    <button class="rail-retry" type="button" hidden>重試</button>
+    <footer><a href="https://data.gov.hk/tc-data/dataset/mtr-data2-nexttrain-data" target="_blank" rel="noopener">港鐵開放數據 ↗</a>地圖列車為模擬動畫</footer>
   </aside>
 
   <!-- Right-side Building Inspector -->
@@ -406,6 +426,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=atlas-11"></script>
+  <script type="module" src="./js/main.js?v=atlas-13"></script>
 </body>
 </html>
