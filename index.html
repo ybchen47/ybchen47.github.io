@@ -119,15 +119,20 @@
           <title>Log-symplectic torus · Drag or use the arrow keys to rotate</title>
           <desc id="torus-description">Drag horizontally or use the arrow keys. The two highlighted trefoil knots are the zero set of the Poisson tensor. Each winds twice around the torus and three times around its tube. Dashed segments lie on the far side.</desc>
           <g transform="rotate(-29)">
-            <path id="surface" fill-rule="evenodd"/>
-            <g class="hidden-curves">
-              <path id="back-0"/>
-              <path id="back-1" class="gold"/>
-            </g>
-            <path id="net"/>
-            <g class="zero-set">
-              <path id="front-0"/>
-              <path id="front-1" class="gold"/>
+            <path id="surface" fill-rule="evenodd" clip-rule="evenodd"/>
+            <clipPath id="torus-clip">
+              <use href="#surface" clip-rule="evenodd"/>
+            </clipPath>
+            <g clip-path="url(#torus-clip)">
+              <g class="hidden-curves">
+                <path id="back-0"/>
+                <path id="back-1" class="gold"/>
+              </g>
+              <path id="net"/>
+              <g class="zero-set">
+                <path id="front-0"/>
+                <path id="front-1" class="gold"/>
+              </g>
             </g>
           </g>
         </svg>
@@ -260,7 +265,7 @@
               <path d="M190 48C187 43 176 33 176 25a14 14 0 1 1 28 0c0 8-11 18-14 23Z" fill="var(--paper)" stroke-width="2"/>
               <circle cx="190" cy="25" r="5" fill="currentColor"/>
           </svg>
-          <h3>CUHK 3D Campus Map</h3>
+          <h3>CUHK Map</h3>
           <p>Explore CUHK in 3D, find shuttle bus and paid minibus routes, and check dining hours.</p>
         </a>
       </div>
