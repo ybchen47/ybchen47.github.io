@@ -24,7 +24,7 @@ async function boot() {
     setProgress(22, '正在讀取香港地政總署 5m 地形網格…');
     const [terrainRes, featuresRes] = await Promise.all([
       fetch('./data/terrain.json'),
-      fetch('./data/features.json?v=atlas-16'),
+      fetch('./data/features.json?v=atlas-17'),
     ]);
 
     if (!terrainRes.ok || !featuresRes.ok) {

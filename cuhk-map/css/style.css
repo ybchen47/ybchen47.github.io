@@ -1226,28 +1226,29 @@ button { -webkit-tap-highlight-color: transparent; }
   display: block;
   pointer-events: none;
   z-index: 4;
+  filter: drop-shadow(0 0 0.5px rgba(34, 24, 21, 0.25));
 }
 
 .u-chev-top {
-  top: -8px;
+  top: -5.5px;
   left: 50%;
   transform: translateX(-50%);
-  width: 14px;
-  height: 10px;
+  width: 6px;
+  height: 5px;
 }
 
 .u-chev-tl {
-  left: -8px;
-  bottom: -2px;
-  width: 10px;
-  height: 14px;
+  left: -5.5px;
+  bottom: 2px;
+  width: 5px;
+  height: 6px;
 }
 
 .u-chev-tr {
-  right: -8px;
-  bottom: -2px;
-  width: 10px;
-  height: 14px;
+  right: -5.5px;
+  bottom: 2px;
+  width: 5px;
+  height: 6px;
 }
 
 /* 3-Column body: [Left labels outside | 62px empty center void | Right labels outside] */
@@ -1338,29 +1339,57 @@ button { -webkit-tap-highlight-color: transparent; }
   transform: translateY(-50%) scale(1.18);
 }
 
-/* Official CUHK PDF dashed box for conditional (non-every-trip) stops */
+/* Official CUHK PDF dashed side-loop + solid stop circle for conditional stops */
 .u-cond-box {
   display: inline-block;
   border: 1.5px dashed var(--cuhk-official-purple);
   border-radius: 5px;
-  padding: 1.5px 5px;
+  padding: 1px 4px;
   background: rgba(255, 255, 255, 0.86);
   line-height: 1.2;
 }
 
-.u-stop-btn.is-conditional .u-stop-dot {
-  border-style: dashed;
-  border-width: 2px;
-  border-color: var(--cuhk-official-purple);
+.u-stop-btn.is-conditional {
+  min-height: 30px;
 }
 
-.u-legend-cond {
+.u-detour-loop {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 26px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.u-detour-left {
+  right: 0;
+}
+
+.u-detour-right {
+  left: 0;
+}
+
+.u-col-left .u-stop-btn.is-conditional {
+  padding-right: 29px;
+}
+
+.u-col-left .u-stop-btn.is-conditional .u-stop-dot {
+  right: 12px;
+}
+
+.u-col-right .u-stop-btn.is-conditional {
+  padding-left: 29px;
+}
+
+.u-col-right .u-stop-btn.is-conditional .u-stop-dot {
+  left: 12px;
+}
+
+.u-legend-detour {
   display: inline-block;
-  width: 15px;
-  height: 10px;
-  border: 1.5px dashed var(--cuhk-official-purple);
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.9);
+  flex-shrink: 0;
 }
 
 /* Bottom inward U-hooks matching official transport.cuhk.edu.hk */
@@ -1394,17 +1423,17 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 .u-chev-bl {
-  left: -8px;
-  top: -4px;
-  width: 10px;
-  height: 14px;
+  left: -5.5px;
+  top: 3px;
+  width: 5px;
+  height: 6px;
 }
 
 .u-chev-br {
-  right: -8px;
-  top: -4px;
-  width: 10px;
-  height: 14px;
+  right: -5.5px;
+  top: 3px;
+  width: 5px;
+  height: 6px;
 }
 
 /* Official First Stop Bullseye ◎ & Last Stop Vertical Capsule ⬮ on bottom hook tips */

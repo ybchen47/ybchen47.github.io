@@ -1418,11 +1418,14 @@ function renderOfficialUDiagram(container, route, onClickStop) {
   container.innerHTML = '';
   if (!diag) return;
 
-  const CHEV_RIGHT_SVG = `<svg class="u-chev u-chev-top" viewBox="0 0 14 10" aria-hidden="true"><polygon points="0,0 9,0 14,5 9,10 0,10 5,5" fill="#822E6B"/></svg>`;
+  const CHEV_RIGHT_SVG = `<svg class="u-chev u-chev-top" viewBox="0 0 10 10" aria-hidden="true"><polygon points="1,1 5,1 9,5 5,9 1,9 5,5" fill="#ffffff"/></svg>`;
   const CHEV_UP_SVG = (cls) =>
-    `<svg class="u-chev ${cls}" viewBox="0 0 10 14" aria-hidden="true"><polygon points="5,0 10,5 10,14 5,9 0,14 0,5" fill="#822E6B"/></svg>`;
+    `<svg class="u-chev ${cls}" viewBox="0 0 10 10" aria-hidden="true"><polygon points="5,1 9,5 9,9 5,5 1,9 1,5" fill="#ffffff"/></svg>`;
   const CHEV_DOWN_SVG = (cls) =>
-    `<svg class="u-chev ${cls}" viewBox="0 0 10 14" aria-hidden="true"><polygon points="0,0 5,5 10,0 10,9 5,14 0,9" fill="#822E6B"/></svg>`;
+    `<svg class="u-chev ${cls}" viewBox="0 0 10 10" aria-hidden="true"><polygon points="1,1 5,5 9,1 9,5 5,9 1,5" fill="#ffffff"/></svg>`;
+  const DETOUR_LEFT_SVG = `<svg class="u-detour-loop u-detour-left" viewBox="0 0 24 30" aria-hidden="true"><path d="M 24 4 L 11 4 A 7 11 0 0 0 11 26 L 24 26" fill="none" stroke="var(--rc)" stroke-width="2.6" stroke-dasharray="4.5 3.2" stroke-linecap="butt"/></svg>`;
+  const DETOUR_RIGHT_SVG = `<svg class="u-detour-loop u-detour-right" viewBox="0 0 24 30" aria-hidden="true"><path d="M 0 4 L 13 4 A 7 11 0 0 1 13 26 L 0 26" fill="none" stroke="var(--rc)" stroke-width="2.6" stroke-dasharray="4.5 3.2" stroke-linecap="butt"/></svg>`;
+  const COND_LEGEND_SVG = `<svg class="u-legend-detour" width="17" height="14" viewBox="0 0 22 18" aria-hidden="true"><line x1="18" y1="0" x2="18" y2="18" stroke="var(--rc)" stroke-width="4"/><path d="M 16 3 L 9 3 A 4.5 6 0 0 0 9 15 L 16 15" fill="none" stroke="var(--rc)" stroke-width="2" stroke-dasharray="3 2"/><circle cx="5.5" cy="9" r="3.6" fill="#ffffff" stroke="#111111" stroke-width="1.8"/></svg>`;
   const FIRST_STOP_SVG = (cls, size = 16) =>
     `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#ffffff" stroke="#111111" stroke-width="2.6"/><circle cx="12" cy="12" r="5.6" fill="#111111"/></svg>`;
   const LAST_STOP_SVG = (cls, w = 10, h = 22) =>
@@ -1432,7 +1435,7 @@ function renderOfficialUDiagram(container, route, onClickStop) {
   root.className = 'cuhk-u-diagram';
   root.style.setProperty('--rc', route.borderColor || route.color || '#822E6B');
 
-  // 1. Official Top U-Arch with 3 CUHK Purple Directional Chevrons (▲ ▶ ▼)
+  // 1. Official Top U-Arch with compact white Directional Chevrons inside the track
   const topArch = document.createElement('div');
   topArch.className = 'u-top-arch';
   topArch.innerHTML = `${CHEV_RIGHT_SVG}${CHEV_UP_SVG('u-chev-tl')}${CHEV_DOWN_SVG('u-chev-tr')}`;
@@ -1462,7 +1465,7 @@ function renderOfficialUDiagram(container, route, onClickStop) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `u-stop-btn${cond ? ' is-conditional' : ''}`;
-    btn.innerHTML = `${formatStopLabel(s)}<span class="u-stop-dot"></span>`;
+    btn.innerHTML = `${formatStopLabel(s)}${cond ? DETOUR_LEFT_SVG : ''}<span class="u-stop-dot"></span>`;
     btn.addEventListener('click', () => onClickStop(s.id));
     leftCol.appendChild(btn);
   }
@@ -1478,7 +1481,7 @@ function renderOfficialUDiagram(container, route, onClickStop) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `u-stop-btn${cond ? ' is-conditional' : ''}`;
-    btn.innerHTML = `<span class="u-stop-dot"></span>${formatStopLabel(s)}`;
+    btn.innerHTML = `${cond ? DETOUR_RIGHT_SVG : ''}<span class="u-stop-dot"></span>${formatStopLabel(s)}`;
     btn.addEventListener('click', () => onClickStop(s.id));
     rightCol.appendChild(btn);
   }
@@ -1488,7 +1491,7 @@ function renderOfficialUDiagram(container, route, onClickStop) {
   body.appendChild(rightCol);
   root.appendChild(body);
 
-  // 3. Official Bottom Inward Hooks + Bottom Purple Arrows + First Stop (◎) & Last Stop (⬮)
+  // 3. Official Bottom Inward Hooks + compact white Arrows + First Stop (◎) & Last Stop (⬮)
   const bottomHooks = document.createElement('div');
   bottomHooks.className = 'u-bottom-hooks';
   bottomHooks.innerHTML = `
@@ -1533,7 +1536,7 @@ function renderOfficialUDiagram(container, route, onClickStop) {
   const legend = document.createElement('div');
   legend.className = 'u-legend';
   const condKeyHtml = hasCondStop
-    ? `<span class="u-legend-item" title="${escapeHtml(condCfg ? condCfg.shortNote : '')}"><i class="u-legend-cond"></i>部分班次</span>`
+    ? `<span class="u-legend-item" title="${escapeHtml(condCfg ? condCfg.shortNote : '')}">${COND_LEGEND_SVG}部分班次</span>`
     : '';
   legend.innerHTML = `
     <div class="u-legend-keys">
