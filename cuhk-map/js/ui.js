@@ -391,12 +391,33 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   });
 
   const BUS_SECTION_ORDER = [
-    { key: 'shuttle', label: '穿梭校巴服務' },
-    { key: 'meet_class', label: '轉堂校巴服務' },
+    {
+      key: 'shuttle',
+      label: '穿梭校巴服務',
+      links: [
+        {
+          label: '日間',
+          href: 'https://transport.cuhk.edu.hk/wp-content/uploads/documents/Shuttle.pdf',
+          title: '查看官方日間穿梭校巴路線圖及時間表 (PDF)',
+        },
+        {
+          label: '晚間假日',
+          href: 'https://transport.cuhk.edu.hk/wp-content/uploads/documents/NH.pdf',
+          title: '查看官方晚間及假日穿梭校巴路線圖及時間表 (PDF)',
+        },
+      ],
+    },
+    {
+      key: 'meet_class',
+      label: '轉堂校巴服務',
+      href: 'https://transport.cuhk.edu.hk/wp-content/uploads/documents/Meet-Class.pdf',
+      title: '查看官方轉堂校巴路線圖及時間表 (PDF)',
+    },
     {
       key: 'paid_minibus',
       label: '收費穿梭小巴',
       href: 'https://transport.cuhk.edu.hk/wp-content/uploads/documents/PSLB.pdf',
+      title: '查看官方收費穿梭小巴路線圖及時間表 (PDF)',
     },
   ];
 
@@ -441,10 +462,21 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
 
     const hdr = document.createElement('div');
     hdr.className = 'icon-section-header';
-    const titleHtml = sec.href
-      ? `<a href="${escapeHtml(sec.href)}" target="_blank" rel="noopener noreferrer" class="section-title-link" title="查看官方收費穿梭小巴路線圖及時間表 (PDF)">${escapeHtml(sec.label)}<span class="stl-arrow">↗</span></a>`
-      : `<span>${escapeHtml(sec.label)}</span>`;
-    hdr.innerHTML = `${titleHtml}<span>${openInSec}/${secRoutes.length} 服務中</span>`;
+    let titleHtml;
+    if (sec.links && sec.links.length) {
+      const subLinksHtml = sec.links
+        .map(
+          (lnk) =>
+            `<a href="${escapeHtml(lnk.href)}" target="_blank" rel="noopener noreferrer" class="section-sub-link" title="${escapeHtml(lnk.title || '')}">${escapeHtml(lnk.label)}<span class="stl-arrow">↗</span></a>`
+        )
+        .join('');
+      titleHtml = `<span class="section-title-group"><span>${escapeHtml(sec.label)}</span>${subLinksHtml}</span>`;
+    } else if (sec.href) {
+      titleHtml = `<a href="${escapeHtml(sec.href)}" target="_blank" rel="noopener noreferrer" class="section-title-link" title="${escapeHtml(sec.title || '')}">${escapeHtml(sec.label)}<span class="stl-arrow">↗</span></a>`;
+    } else {
+      titleHtml = `<span>${escapeHtml(sec.label)}</span>`;
+    }
+    hdr.innerHTML = `${titleHtml}<span class="section-open-count">${openInSec}/${secRoutes.length} 服務中</span>`;
     groupEl.appendChild(hdr);
 
     const grid = document.createElement('div');
