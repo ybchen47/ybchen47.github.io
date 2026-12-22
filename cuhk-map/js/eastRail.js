@@ -129,6 +129,10 @@ export function buildEastRail(rails,sampler) {
     new THREE.MeshBasicMaterial({visible:false}), paths.length * 22);
   group.add(stationTarget);
   let exag=1;
+  let liveMode = false;
+  let liveSynced = false;
+  // Track recent & upcoming arrival timestamps (ms) per direction: 0 = UP (northbound), 1 = DOWN (southbound)
+  const liveArrivals = [[], []];
   for(const [index,path] of paths.entries()) {
     // The west track carries northbound trains (left-hand running).
     const dir = index===0 ? -1 : 1;
@@ -158,7 +162,7 @@ export function buildEastRail(rails,sampler) {
         group.add(mesh);
         return mesh;
       });
-      trains.push({cars,path,dir,period,start:before/SPEED+BRAKE/2,
+      trains.push({cars,path,dir,index,slot:n,period,start:before/SPEED+BRAKE/2,
         clock:n*period/2+(index===0?-6:-46)});
     }
   }
@@ -185,11 +189,56 @@ export function buildEastRail(rails,sampler) {
     });
     stationTarget.computeBoundingSphere();
   }
+  function setLiveMode(enabled) {
+    liveMode = Boolean(enabled);
+    if (!liveMode) liveSynced = false;
+  }
+
+  function setLiveSchedule(feed) {
+    if (!feed || feed.error) {
+      liveSynced = false;
+      return;
+    }
+    const now = Date.now();
+    const dirs = [feed.up || [], feed.down || []];
+    for (let idx = 0; idx < 2; idx++) {
+      // Keep trains that recently departed (within 120s) so they smoothly exit the map
+      const kept = liveArrivals[idx].filter((arrMs) => arrMs >= now - 120000 && arrMs <= now + 15000);
+      for (const item of dirs[idx]) {
+        const arrMs = item.isDeparture ? item.etaMs - DWELL * 1000 : item.etaMs;
+        if (!kept.some((existing) => Math.abs(existing - arrMs) < 45000)) {
+          kept.push(arrMs);
+        }
+      }
+      kept.sort((a, b) => a - b);
+      liveArrivals[idx] = kept.slice(0, 4);
+    }
+    liveSynced = true;
+  }
+
   function update(dt) {
+    const nowMs = Date.now();
     for(const train of trains) {
-      const {cars,path,dir,period,start}=train;
-      train.clock=(train.clock+Math.min(dt,.1)+start+period)%period-start;
-      const t=train.clock;
+      const {cars,path,dir,index,slot,period,start}=train;
+      let t;
+      if (liveMode && liveSynced) {
+        const list = liveArrivals[index] || [];
+        // Pick trains currently within visible track window (or approaching)
+        const visibleList = list.filter((arrMs) => {
+          const dtSec = (nowMs - arrMs) * 0.001;
+          return dtSec >= -start - 15 && dtSec <= period - start + 15;
+        });
+        const arrMs = visibleList[slot];
+        if (arrMs === undefined) {
+          for (const car of cars) car.visible = false;
+          continue;
+        }
+        t = (nowMs - arrMs) * 0.001;
+        train.clock = t;
+      } else {
+        train.clock=(train.clock+Math.min(dt,.1)+start+period)%period-start;
+        t=train.clock;
+      }
       const offset=t<0?-run(-t):run(Math.max(0,t-DWELL));
       for (const [i,car] of cars.entries()) {
         const d=path.station+dir*(offset+((CARS-1)/2-i)*SPACING);
@@ -208,5 +257,5 @@ export function buildEastRail(rails,sampler) {
   }
   setExaggeration(1);
   update(0);
-  return {group,station,platforms,stationTarget,update,setExaggeration};
+  return {group,station,platforms,stationTarget,update,setExaggeration,setLiveMode,setLiveSchedule};
 }

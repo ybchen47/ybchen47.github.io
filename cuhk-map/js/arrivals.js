@@ -7,6 +7,90 @@ const names = {
 };
 const hkTime = value => Date.parse(String(value).replace(' ','T') + '+08:00');
 
+/**
+ * Parse raw MTR Next Train payload into arrival timestamps (ms) for 3D train sync.
+ */
+export function parseLiveTrains(payload, now = Date.now()) {
+  const station = payload.data?.['EAL-UNI'];
+  if (Number(payload.status) !== 1 || !station) {
+    return { error: (Number(payload.status) === 0 && payload.message) || '暫時未能取得班次' };
+  }
+  const stamp = station.curr_time || payload.curr_time;
+  const updated = hkTime(stamp);
+  if (!Number.isFinite(updated) || Math.abs(now - updated) > 120000) {
+    return { error: '班次資料未更新' };
+  }
+  const parseDir = (key) =>
+    (station[key] || [])
+      .filter((item) => Number.isFinite(hkTime(item.time)))
+      .sort((a, b) => Number(a.seq) - Number(b.seq))
+      .slice(0, 4)
+      .map((row) => ({
+        etaMs: hkTime(row.time),
+        isDeparture: (row.timeType || row.timetype) === 'D',
+        dest: names[row.dest] || row.dest,
+        plat: row.plat || '',
+      }));
+  return {
+    up: parseDir('UP'),
+    down: parseDir('DOWN'),
+    updatedMs: updated,
+    stamp: stamp.slice(11, 19),
+    delayed: payload.isdelay === 'Y',
+  };
+}
+
+/**
+ * Background poller for live MTR East Rail University Station (EAL-UNI) arrivals.
+ */
+export function createMtrLiveFeed(onUpdate) {
+  let enabled = false;
+  let timer = null;
+  let request = null;
+
+  function stopRequest() {
+    clearTimeout(timer);
+    timer = null;
+    request?.abort();
+    request = null;
+  }
+
+  async function poll() {
+    if (!enabled || document.hidden || request) return;
+    clearTimeout(timer);
+    const current = (request = new AbortController());
+    const timeout = setTimeout(() => current.abort(), 8000);
+    try {
+      const res = await fetch(URL, { signal: current.signal, cache: 'no-store', referrerPolicy: 'no-referrer' });
+      if (!res.ok) throw new Error('MTR API error');
+      const payload = await res.json();
+      if (request === current) onUpdate(parseLiveTrains(payload));
+    } catch {
+      if (request === current) onUpdate({ error: '未能連接港鐵實時數據' });
+    } finally {
+      clearTimeout(timeout);
+      if (request === current) {
+        request = null;
+        if (enabled && !document.hidden) timer = setTimeout(poll, 15000);
+      }
+    }
+  }
+
+  function setEnabled(v) {
+    enabled = Boolean(v);
+    if (enabled) poll();
+    else stopRequest();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!enabled) return;
+    if (document.hidden) stopRequest();
+    else poll();
+  });
+
+  return { setEnabled, refresh: poll };
+}
+
 export function schedule(payload, now=Date.now()) {
   const station = payload.data?.['EAL-UNI'];
   if (Number(payload.status)!==1 || !station) {

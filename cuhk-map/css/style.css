@@ -633,7 +633,71 @@ button { -webkit-tap-highlight-color: transparent; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+}
+
+.live-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(30, 41, 59, 0.16);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-sub);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.live-toggle-btn:hover {
+  border-color: rgba(22, 163, 74, 0.45);
+  color: #15803d;
+}
+
+.live-toggle-btn.active {
+  background: rgba(22, 163, 74, 0.14);
+  border-color: rgba(22, 163, 74, 0.48);
+  color: #15803d;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.live-toggle-btn.active .live-dot {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.22);
+}
+
+.playback-bar.is-live .play-btn,
+.playback-bar.is-live .speed-group {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.live-sync-status {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #166534;
+  background: rgba(22, 163, 74, 0.10);
+  border: 1px solid rgba(22, 163, 74, 0.24);
+  border-radius: 8px;
+  padding: 5px 8px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-sync-status.is-warn {
+  color: #9a3412;
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.3);
 }
 
 .play-btn {

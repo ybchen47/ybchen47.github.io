@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain, benchRoadCarriageways } from './terrain.js';
 import { buildBuildings } from './buildings.js';
 import { buildEastRail } from './eastRail.js';
+import { createMtrLiveFeed } from './arrivals.js';
 import { buildRoads } from './roads.js';
 import { buildLandmarks, createZoneLabels, createDiningLabels } from './landmarks.js';
 import { buildShuttleSystem } from './buses.js';
@@ -23,7 +24,7 @@ async function boot() {
     setProgress(22, '正在讀取香港地政總署 5m 地形網格…');
     const [terrainRes, featuresRes] = await Promise.all([
       fetch('./data/terrain.json'),
-      fetch('./data/features.json?v=atlas-10'),
+      fetch('./data/features.json?v=atlas-14'),
     ]);
 
     if (!terrainRes.ok || !featuresRes.ok) {
@@ -141,6 +142,10 @@ function startScene(terrainData, featuresData) {
   scene.add(roads.group);
   const rail = buildEastRail(featuresData.roads.rail, sampler);
   scene.add(rail.group);
+  const mtrLiveFeed = createMtrLiveFeed((feed) => {
+    rail.setLiveSchedule(feed);
+    if (ui && ui.updateLiveStatus) ui.updateLiveStatus(feed);
+  });
   const railMarker = document.getElementById('rail-marker');
   const railProjection = new THREE.Vector3();
   railMarker.addEventListener('click', focusRail);
@@ -453,6 +458,14 @@ function startScene(terrainData, featuresData) {
     },
     onBusPauseToggle: (paused) => shuttle.setPaused(paused),
     onBusSpeedChange: (speed) => shuttle.setSpeed(speed),
+    onLiveModeToggle: (enabled) => {
+      shuttle.setLiveMode(enabled);
+      rail.setLiveMode(enabled);
+      mtrLiveFeed.setEnabled(enabled);
+      if (enabled && followedBus && !followedBus.liveActive) {
+        stopFollowBus();
+      }
+    },
     onCategoryChange: (cat) => {
       stopFollowBus();
       shuttle.setCategory(cat);

@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { createFleet, createSigns } from './transitModels.js';
 import { surfaceBuilder } from './surface.js';
 import { routeObstacles, clearWalls, buildRouteSurface } from './routeSurface.js';
+import {
+  getHKTime,
+  getActiveTripsForRoute,
+  getNextArrivalAtStop,
+  getNextRouteDeparture,
+} from './liveSchedule.js';
 
 /**
  * Official CUHK Campus Shuttle Bus & Paid Shuttle Light Bus 3D Animation Engine.
@@ -47,10 +53,12 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   let miniStopsVisible = true;
   let paused = false;
   let speedMul = 1.0;
+  let liveMode = false;
   let activeCategory = 'all';     // Show all 3 sections on map unless a single route is selected
   let activeRouteCode = null;     // null = show activeCategory
   let hiddenBusEntry = null;      // hidden when sitting inside this bus in driver view
   let exaggeration = 1.0;
+  const holidaySet = new Set(featuresData.holidays || []);
 
   const routeObjects = new Map();
   const busEntries = [];
@@ -134,7 +142,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     const count = route.busCount || 2;
     const isMinibus = route.vehicle === 'minibus';
 
-    for (let bIdx = 0; bIdx < count; bIdx++) {
+    const createBusEntry = (bIdx) => {
       const busRoot = vehicle(isMinibus, routeColor);
       busesGroup.add(busRoot);
 
@@ -144,7 +152,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       busRoot.add(hitbox);
       busPickMeshes.push(hitbox);
 
-      const startDist = ((bIdx + 0.14) / count) * Math.max(10, totalLen - 30);
+      const startDist = ((bIdx + 0.14) / Math.max(1, count)) * Math.max(10, totalLen - 30);
       const entry = {
         route,
         busIndex: bIdx,
@@ -160,6 +168,11 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         currentStopName: route.stops[0] ? route.stops[0].zh : '',
         nextStop: route.stops[1] || route.stops[0] || null,
         nextStopDist: 0,
+        nextStopEtaSec: null,
+        depLabel: null,
+        variantLabel: null,
+        liveSpeedMps: null,
+        liveActive: false,
         speedFactor: 1.0,
         worldPos: new THREE.Vector3(),
         forward: new THREE.Vector3(0, 0, 1),
@@ -168,13 +181,20 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       hitbox.userData.busEntry = entry;
       routeBuses.push(entry);
       busEntries.push(entry);
+      return entry;
+    };
+
+    for (let bIdx = 0; bIdx < count; bIdx++) {
+      createBusEntry(bIdx);
     }
 
     routeObjects.set(route.code, {
       route,
       routeColor,
       buses: routeBuses,
+      createBusEntry,
       offsetPts,
+      cumDists,
       totalLen,
     });
   });
@@ -307,112 +327,161 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   applyVisibility();
   update(0.016);
 
+  function positionBusEntry(entry, safeDt) {
+    const { route, offsetPts, cumDists, totalLen, yBias } = entry;
+    const lookDist = Math.max(4.5, (route.speed || 28) * 0.25);
+    sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist, route.isLoop, tmpPos);
+    sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist + lookDist, route.isLoop, tmpAhead);
+    sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist - lookDist, route.isLoop, tmpBack);
+
+    entry.worldPos.set(tmpPos.x, Math.max(tmpPos.y, (tmpAhead.y + tmpBack.y) / 2) + yBias, tmpPos.z);
+    entry.mesh.position.copy(entry.worldPos);
+
+    tmpAhead.y += yBias;
+    tmpBack.y += yBias;
+    tmpTargetFwd.subVectors(tmpAhead, tmpBack);
+    if (tmpTargetFwd.lengthSq() > 1e-6) {
+      tmpTargetFwd.normalize();
+      if (!entry.hasHeading || safeDt <= 0) {
+        entry.forward.copy(tmpTargetFwd);
+        entry.hasHeading = true;
+      } else {
+        // Exponential heading smoothing (tau = 0.15s) to prevent yaw jitter on tight curves
+        const alpha = 1.0 - Math.exp(-safeDt / 0.15);
+        entry.forward.lerp(tmpTargetFwd, alpha).normalize();
+      }
+      entry.mesh.lookAt(
+        entry.worldPos.x + entry.forward.x * 10,
+        entry.worldPos.y + entry.forward.y * 10,
+        entry.worldPos.z + entry.forward.z * 10
+      );
+    }
+  }
+
   function update(dt) {
     const safeDt = Math.min(0.08, Math.max(0.0, dt));
 
-    for (const entry of busEntries) {
-      const { route, offsetPts, cumDists, totalLen, yBias } = entry;
-      if (totalLen < 5) continue;
-      const shown = visible && isRouteShown(route);
-
-      if (!paused && shown) {
-        if (entry.dwellTimer > 0) {
-          entry.speedFactor = 0.0;
-          entry.nextStopDist = 0.0;
-          entry.dwellTimer -= safeDt * Math.max(0.5, speedMul);
-          // For one-way routes finished dwelling at end terminus, dispatch fresh run from start
-          if (entry.dwellTimer <= 0 && !route.isLoop && entry.dist >= totalLen - 6) {
-            entry.dist = 0;
-            entry.lastStopIdx = 0;
-            entry.currentStopName = route.stops[0] ? route.stops[0].zh : '';
-            entry.nextStop = route.stops[1] || route.stops[0] || null;
-          }
-        } else {
-          let speedFactor = 1.0;
-          const stops = route.stops || [];
-          let nextStopObj = stops[stops.length - 1] || null;
-          let minAhead = totalLen;
-
-          for (let si = 0; si < stops.length; si++) {
-            const stopLaneD = stops[si].distOnLane !== undefined ? stops[si].distOnLane : stops[si].dist;
-            let gap = stopLaneD - entry.dist;
-            if (route.isLoop) {
-              if (gap < 0) gap += totalLen;
-            } else {
-              if (gap < -1) continue;
-            }
-            if (gap >= 0 && gap < minAhead) {
-              minAhead = gap;
-              nextStopObj = stops[si];
-            }
-            if (gap >= 0 && gap < 4.5 && entry.lastStopIdx !== si) {
-              entry.lastStopIdx = si;
-              entry.dwellTimer = !route.isLoop && si === stops.length - 1 ? 1.6 : 1.15;
-              entry.currentStopName = stops[si].zh;
-              const stObj = stopObjects.get(stops[si].id);
-              if (stObj) spawnStopRipple(stObj, route.color);
-              break;
-            }
-          }
-
-          if (minAhead < 22) {
-            speedFactor = 0.42 + 0.58 * (minAhead / 22);
-          }
-
-          entry.speedFactor = speedFactor;
-          entry.nextStopDist = minAhead;
-          entry.nextStop = nextStopObj;
-          const step = route.speed * speedMul * speedFactor * safeDt;
-          if (route.isLoop) {
-            entry.dist = (entry.dist + step) % totalLen;
+    if (liveMode) {
+      const hkTime = getHKTime();
+      for (const obj of routeObjects.values()) {
+        const { route, totalLen, buses, createBusEntry } = obj;
+        if (totalLen < 5) continue;
+        const shown = visible && isRouteShown(route);
+        const activeTrips = getActiveTripsForRoute(route, totalLen, hkTime, holidaySet);
+        while (buses.length < activeTrips.length) {
+          createBusEntry(buses.length);
+        }
+        for (let bi = 0; bi < buses.length; bi++) {
+          const entry = buses[bi];
+          if (bi < activeTrips.length) {
+            const { state } = activeTrips[bi];
+            entry.liveActive = true;
+            entry.dist = state.dist;
+            entry.dwellTimer = state.dwelling ? 1.0 : 0.0;
+            entry.speedFactor = state.speedFactor;
+            entry.liveSpeedMps = state.liveSpeedMps;
+            entry.currentStopName = state.currentStopName;
+            entry.nextStop = state.nextStop;
+            entry.nextStopDist = state.nextStopDist;
+            entry.nextStopEtaSec = state.nextStopEtaSec;
+            entry.depLabel = state.depLabel;
+            entry.variantLabel = state.variantLabel;
+            entry.mesh.visible = shown && entry !== hiddenBusEntry;
+            if (shown) positionBusEntry(entry, safeDt);
           } else {
-            entry.dist = Math.min(totalLen, entry.dist + step);
-            if (entry.dist >= totalLen - 0.5 && entry.dwellTimer <= 0) {
-              entry.dwellTimer = 1.5;
-              entry.currentStopName = stops[stops.length - 1] ? stops[stops.length - 1].zh : '';
-            }
-          }
-
-          if (entry.lastStopIdx >= 0 && stops[entry.lastStopIdx]) {
-            const lastD =
-              stops[entry.lastStopIdx].distOnLane !== undefined
-                ? stops[entry.lastStopIdx].distOnLane
-                : stops[entry.lastStopIdx].dist;
-            let away = Math.abs(entry.dist - lastD);
-            if (route.isLoop) away = Math.min(away, totalLen - away);
-            if (away > 18) entry.lastStopIdx = -1;
+            entry.liveActive = false;
+            entry.mesh.visible = false;
           }
         }
       }
-
-      if (!shown) continue;
-
-      const lookDist = Math.max(4.5, (route.speed || 28) * 0.25);
-      sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist, route.isLoop, tmpPos);
-      sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist + lookDist, route.isLoop, tmpAhead);
-      sampleRoutePoint(offsetPts, cumDists, totalLen, entry.dist - lookDist, route.isLoop, tmpBack);
-
-      entry.worldPos.set(tmpPos.x, Math.max(tmpPos.y, (tmpAhead.y + tmpBack.y) / 2) + yBias, tmpPos.z);
-      entry.mesh.position.copy(entry.worldPos);
-
-      tmpAhead.y += yBias;
-      tmpBack.y += yBias;
-      tmpTargetFwd.subVectors(tmpAhead, tmpBack);
-      if (tmpTargetFwd.lengthSq() > 1e-6) {
-        tmpTargetFwd.normalize();
-        if (!entry.hasHeading || safeDt <= 0) {
-          entry.forward.copy(tmpTargetFwd);
-          entry.hasHeading = true;
-        } else {
-          // Exponential heading smoothing (tau = 0.15s) to prevent yaw jitter on tight curves
-          const alpha = 1.0 - Math.exp(-safeDt / 0.15);
-          entry.forward.lerp(tmpTargetFwd, alpha).normalize();
+    } else {
+      for (const entry of busEntries) {
+        const { route, totalLen } = entry;
+        if (totalLen < 5) continue;
+        const baseCount = route.busCount || 2;
+        if (entry.busIndex >= baseCount) {
+          entry.mesh.visible = false;
+          continue;
         }
-        entry.mesh.lookAt(
-          entry.worldPos.x + entry.forward.x * 10,
-          entry.worldPos.y + entry.forward.y * 10,
-          entry.worldPos.z + entry.forward.z * 10
-        );
+        entry.liveActive = false;
+        entry.depLabel = null;
+        entry.variantLabel = null;
+        entry.liveSpeedMps = null;
+        entry.nextStopEtaSec = null;
+        const shown = visible && isRouteShown(route);
+
+        if (!paused && shown) {
+          if (entry.dwellTimer > 0) {
+            entry.speedFactor = 0.0;
+            entry.nextStopDist = 0.0;
+            entry.dwellTimer -= safeDt * Math.max(0.5, speedMul);
+            // For one-way routes finished dwelling at end terminus, dispatch fresh run from start
+            if (entry.dwellTimer <= 0 && !route.isLoop && entry.dist >= totalLen - 6) {
+              entry.dist = 0;
+              entry.lastStopIdx = 0;
+              entry.currentStopName = route.stops[0] ? route.stops[0].zh : '';
+              entry.nextStop = route.stops[1] || route.stops[0] || null;
+            }
+          } else {
+            let speedFactor = 1.0;
+            const stops = route.stops || [];
+            let nextStopObj = stops[stops.length - 1] || null;
+            let minAhead = totalLen;
+
+            for (let si = 0; si < stops.length; si++) {
+              const stopLaneD = stops[si].distOnLane !== undefined ? stops[si].distOnLane : stops[si].dist;
+              let gap = stopLaneD - entry.dist;
+              if (route.isLoop) {
+                if (gap < 0) gap += totalLen;
+              } else {
+                if (gap < -1) continue;
+              }
+              if (gap >= 0 && gap < minAhead) {
+                minAhead = gap;
+                nextStopObj = stops[si];
+              }
+              if (gap >= 0 && gap < 4.5 && entry.lastStopIdx !== si) {
+                entry.lastStopIdx = si;
+                entry.dwellTimer = !route.isLoop && si === stops.length - 1 ? 1.6 : 1.15;
+                entry.currentStopName = stops[si].zh;
+                const stObj = stopObjects.get(stops[si].id);
+                if (stObj) spawnStopRipple(stObj, route.color);
+                break;
+              }
+            }
+
+            if (minAhead < 22) {
+              speedFactor = 0.42 + 0.58 * (minAhead / 22);
+            }
+
+            entry.speedFactor = speedFactor;
+            entry.nextStopDist = minAhead;
+            entry.nextStop = nextStopObj;
+            const step = route.speed * speedMul * speedFactor * safeDt;
+            if (route.isLoop) {
+              entry.dist = (entry.dist + step) % totalLen;
+            } else {
+              entry.dist = Math.min(totalLen, entry.dist + step);
+              if (entry.dist >= totalLen - 0.5 && entry.dwellTimer <= 0) {
+                entry.dwellTimer = 1.5;
+                entry.currentStopName = stops[stops.length - 1] ? stops[stops.length - 1].zh : '';
+              }
+            }
+
+            if (entry.lastStopIdx >= 0 && stops[entry.lastStopIdx]) {
+              const lastD =
+                stops[entry.lastStopIdx].distOnLane !== undefined
+                  ? stops[entry.lastStopIdx].distOnLane
+                  : stops[entry.lastStopIdx].dist;
+              let away = Math.abs(entry.dist - lastD);
+              if (route.isLoop) away = Math.min(away, totalLen - away);
+              if (away > 18) entry.lastStopIdx = -1;
+            }
+          }
+        }
+
+        if (!shown) continue;
+        positionBusEntry(entry, safeDt);
       }
     }
 
@@ -458,7 +527,11 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     for (const [code, obj] of routeObjects) {
       const matches = isRouteShown(obj.route);
       if (matches) visibleRouteCodes.add(code);
-      for (const b of obj.buses) b.mesh.visible = visible && matches && b !== hiddenBusEntry;
+      const baseCount = obj.route.busCount || 2;
+      for (const b of obj.buses) {
+        const slotActive = liveMode ? b.liveActive : b.busIndex < baseCount;
+        b.mesh.visible = visible && matches && slotActive && b !== hiddenBusEntry;
+      }
     }
     stopsGroup.visible = busStopsVisible || miniStopsVisible;
     group.visible = visible || stopsGroup.visible;
@@ -590,6 +663,39 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     speedMul = mul;
   }
 
+  function setLiveMode(enabled) {
+    liveMode = Boolean(enabled);
+    if (liveMode) {
+      for (const entry of busEntries) entry.hasHeading = false;
+    }
+    update(0);
+    applyVisibility();
+  }
+
+  function getStopLiveEtas(stopId) {
+    const stObj = stopObjects.get(stopId);
+    if (!stObj) return [];
+    const hkTime = getHKTime();
+    const out = [];
+    for (const code of stObj.stop.routes || []) {
+      const obj = routeObjects.get(code);
+      if (!obj) continue;
+      const eta = getNextArrivalAtStop(obj.route, obj.totalLen, stopId, hkTime, holidaySet);
+      if (eta) out.push({ code, route: obj.route, ...eta });
+    }
+    out.sort((a, b) => a.waitSec - b.waitSec);
+    return out;
+  }
+
+  function getRouteLiveSummary(code) {
+    const obj = routeObjects.get(code);
+    if (!obj) return null;
+    const hkTime = getHKTime();
+    const activeTrips = getActiveTripsForRoute(obj.route, obj.totalLen, hkTime, holidaySet);
+    const nextDep = getNextRouteDeparture(code, hkTime, holidaySet);
+    return { activeCount: activeTrips.length, nextDep, clockText: hkTime.clockText };
+  }
+
   function setExaggeration(exag) {
     exaggeration = exag;
     routesGroup.traverse(child => { if (child.isMesh) child.scale.y = exag; });
@@ -623,7 +729,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   function getFirstBus(code) {
     const obj = routeObjects.get(code);
-    return obj && obj.buses.length ? obj.buses[0] : null;
+    if (!obj || !obj.buses.length) return null;
+    if (liveMode) return obj.buses.find((b) => b.liveActive) || null;
+    return obj.buses[0];
   }
 
   function setHiddenBus(entry) {
@@ -660,6 +768,10 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     setActiveRoute,
     setPaused,
     setSpeed,
+    setLiveMode,
+    isLiveMode: () => liveMode,
+    getStopLiveEtas,
+    getRouteLiveSummary,
     setExaggeration,
     setHiddenBus,
     sampleBusAhead,

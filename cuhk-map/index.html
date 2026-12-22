@@ -6,24 +6,25 @@
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
   <link rel="icon" type="image/png" href="../assets/images/favicon.png?v=2" />
   <link rel="apple-touch-icon" href="../assets/images/favicon.png?v=2" />
-  <link rel="stylesheet" href="./css/style.css?v=atlas-13" />
+  <link rel="stylesheet" href="./css/style.css?v=atlas-14" />
   <script type="importmap">
     {
       "imports": {
-        "./js/eastRail.js": "./js/eastRail.js?v=atlas-13",
-        "./js/arrivals.js": "./js/arrivals.js?v=atlas-13",
-        "./js/terrain.js": "./js/terrain.js?v=atlas-13",
-        "./js/buildings.js": "./js/buildings.js?v=atlas-13",
-        "./js/roads.js": "./js/roads.js?v=atlas-13",
-        "./js/landmarks.js": "./js/landmarks.js?v=atlas-13",
-        "./js/stopSign.js": "./js/stopSign.js?v=atlas-13",
-        "./js/transitModels.js": "./js/transitModels.js?v=atlas-13",
-        "./js/buses.js": "./js/buses.js?v=atlas-13",
-        "./js/driverView.js": "./js/driverView.js?v=atlas-13",
-        "./js/cameraController.js": "./js/cameraController.js?v=atlas-13",
-        "./js/ui.js": "./js/ui.js?v=atlas-13",
-        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-13",
-        "./js/surface.js": "./js/surface.js?v=atlas-13",
+        "./js/eastRail.js": "./js/eastRail.js?v=atlas-14",
+        "./js/arrivals.js": "./js/arrivals.js?v=atlas-14",
+        "./js/terrain.js": "./js/terrain.js?v=atlas-14",
+        "./js/buildings.js": "./js/buildings.js?v=atlas-14",
+        "./js/roads.js": "./js/roads.js?v=atlas-14",
+        "./js/landmarks.js": "./js/landmarks.js?v=atlas-14",
+        "./js/stopSign.js": "./js/stopSign.js?v=atlas-14",
+        "./js/transitModels.js": "./js/transitModels.js?v=atlas-14",
+        "./js/buses.js": "./js/buses.js?v=atlas-14",
+        "./js/liveSchedule.js": "./js/liveSchedule.js?v=atlas-14",
+        "./js/driverView.js": "./js/driverView.js?v=atlas-14",
+        "./js/cameraController.js": "./js/cameraController.js?v=atlas-14",
+        "./js/ui.js": "./js/ui.js?v=atlas-14",
+        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-14",
+        "./js/surface.js": "./js/surface.js?v=atlas-14",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -139,13 +140,15 @@
               </div>
 
               <div class="playback-bar">
+                <button id="bus-live-btn" class="live-toggle-btn" type="button" aria-pressed="false" title="切換真實香港時間同步（港鐵實時到站 + 校巴官方時刻表）"><i class="live-dot"></i>實時</button>
                 <button id="bus-pause-btn" class="play-btn" type="button">暫停</button>
-                <div class="speed-group">
+                <div class="speed-group" id="bus-speed-group">
                   <button class="speed-btn" data-speed="0.5" type="button">0.5×</button>
                   <button class="speed-btn active" data-speed="1" type="button">1×</button>
                   <button class="speed-btn" data-speed="2" type="button">2×</button>
                 </div>
               </div>
+              <div id="live-sync-status" class="live-sync-status hidden"></div>
 
               <div class="status-legend-bar two-col" aria-label="校巴服務狀態圖例">
                 <div class="status-legend-item"><span>服務正常</span><i class="sl-bar is-green"></i></div>
@@ -426,6 +429,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=atlas-13"></script>
+  <script type="module" src="./js/main.js?v=atlas-14"></script>
 </body>
 </html>

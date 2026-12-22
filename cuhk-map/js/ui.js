@@ -359,6 +359,61 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   });
   syncStopLayers();
 
+  const busLiveBtn = document.getElementById('bus-live-btn');
+  const liveSyncStatusEl = document.getElementById('live-sync-status');
+  const playbackBarEl = busPauseBtn ? busPauseBtn.closest('.playback-bar') : null;
+  let isLiveMode = false;
+  let lastMtrFeed = null;
+
+  function renderLiveStatus() {
+    if (!liveSyncStatusEl) return;
+    if (!isLiveMode) {
+      liveSyncStatusEl.classList.add('hidden');
+      return;
+    }
+    liveSyncStatusEl.classList.remove('hidden');
+    const hk = new Date(Date.now() + 8 * 3600 * 1000);
+    const clock = `${String(hk.getUTCHours()).padStart(2, '0')}:${String(hk.getUTCMinutes()).padStart(2, '0')}:${String(hk.getUTCSeconds()).padStart(2, '0')}`;
+    let mtrTxt = '港鐵同步中…';
+    let warn = false;
+    if (lastMtrFeed) {
+      if (lastMtrFeed.error) {
+        mtrTxt = `港鐵：${lastMtrFeed.error}`;
+        warn = true;
+      } else {
+        const up0 = lastMtrFeed.up && lastMtrFeed.up[0];
+        const dn0 = lastMtrFeed.down && lastMtrFeed.down[0];
+        const upMin = up0 ? Math.max(0, Math.round((up0.etaMs - Date.now()) / 60000)) : null;
+        const dnMin = dn0 ? Math.max(0, Math.round((dn0.etaMs - Date.now()) / 60000)) : null;
+        const parts = [];
+        if (upMin !== null) parts.push(`北行 ${upMin === 0 ? '即到' : upMin + '分'}`);
+        if (dnMin !== null) parts.push(`南行 ${dnMin === 0 ? '即到' : dnMin + '分'}`);
+        mtrTxt = parts.length ? `東鐵大學站 ${parts.join(' · ')}` : '東鐵暫無班次';
+      }
+    }
+    liveSyncStatusEl.classList.toggle('is-warn', warn);
+    liveSyncStatusEl.textContent = `香港時間 ${clock} · 校巴按官方時刻推算 · ${mtrTxt}`;
+  }
+
+  let liveClockTimer = null;
+  if (busLiveBtn) {
+    busLiveBtn.addEventListener('click', () => {
+      isLiveMode = !isLiveMode;
+      busLiveBtn.classList.toggle('active', isLiveMode);
+      busLiveBtn.setAttribute('aria-pressed', String(isLiveMode));
+      if (playbackBarEl) playbackBarEl.classList.toggle('is-live', isLiveMode);
+      if (isLiveMode) {
+        renderLiveStatus();
+        if (!liveClockTimer) liveClockTimer = setInterval(renderLiveStatus, 1000);
+      } else {
+        clearInterval(liveClockTimer);
+        liveClockTimer = null;
+        liveSyncStatusEl?.classList.add('hidden');
+      }
+      if (callbacks.onLiveModeToggle) callbacks.onLiveModeToggle(isLiveMode);
+    });
+  }
+
   function syncPlaybackUI() {
     const lbl = isPaused ? '播放' : '暫停';
     busPauseBtn.textContent = lbl;
@@ -1038,13 +1093,22 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     const r = busEntry.route;
     const veh = r.vehicle === 'minibus' ? '收費小巴' : '校巴';
     ttZh.textContent = `${veh} ${r.code} · ${r.zh}`;
+    const etaStr =
+      busEntry.nextStopEtaSec != null && busEntry.dwellTimer <= 0
+        ? `（約 ${Math.max(1, Math.round(busEntry.nextStopEtaSec / 60))} 分鐘）`
+        : '';
     const sub =
       busEntry.dwellTimer > 0
         ? `停靠中：${busEntry.currentStopName}`
-        : `下一站：${busEntry.nextStop ? `${busEntry.nextStop.zh} (${busEntry.nextStop.en})` : r.en}`;
+        : `下一站：${busEntry.nextStop ? `${busEntry.nextStop.zh}${etaStr}` : r.en}`;
     ttEn.textContent = sub;
     ttEn.style.display = 'block';
-    ttMeta.textContent = `${r.hours} · ${r.fare.split('（')[0]} · 點擊跟隨`;
+    if (busEntry.depLabel) {
+      const vPart = busEntry.variantLabel ? ` · ${busEntry.variantLabel}` : '';
+      ttMeta.textContent = `${busEntry.depLabel} 開出${vPart} · 點擊跟隨`;
+    } else {
+      ttMeta.textContent = `${r.hours} · ${r.fare.split('（')[0]} · 點擊跟隨`;
+    }
     positionTooltip(clientX, clientY);
   }
 
@@ -1246,6 +1310,10 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     setActiveRoute,
     setDrawerTab,
     updateFollowHud,
+    updateLiveStatus(feed) {
+      lastMtrFeed = feed;
+      if (isLiveMode) renderLiveStatus();
+    },
     setDriverMode,
     updateDriverHud,
     syncExaggerationUI,
