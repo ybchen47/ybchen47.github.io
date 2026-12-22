@@ -177,11 +177,11 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     });
   });
 
-  // --- 2. Build 51 Distinct Official Stop Markers (校巴站 vs 小巴站, zero overlap) ---
-  const busStemGeo = new THREE.CylinderGeometry(0.42, 0.52, 7.0, 8);
-  const busDiscGeo = new THREE.CylinderGeometry(2.65, 2.65, 1.05, 16);
-  const miniStemGeo = new THREE.CylinderGeometry(0.38, 0.48, 6.8, 8);
-  const miniBoardGeo = new THREE.BoxGeometry(4.6, 2.8, 0.95);
+  // --- 2. Build 51 Distinct Official Stop Markers (校巴站 vs 小巴站, zero overlap, curbside) ---
+  const busStemGeo = new THREE.CylinderGeometry(0.36, 0.44, 6.8, 8);
+  const busDiscGeo = new THREE.CylinderGeometry(2.1, 2.1, 0.95, 16);
+  const miniStemGeo = new THREE.CylinderGeometry(0.34, 0.42, 6.6, 8);
+  const miniBoardGeo = new THREE.BoxGeometry(3.9, 2.4, 0.85);
 
   const stopHitGeo = new THREE.SphereGeometry(6.0, 10, 8);
 
@@ -225,10 +225,10 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       stop.z + Math.sin(i * Math.PI / 12) * radius,
     ];
     for (let i = 0; i < 24; i++) {
-      ring.quad(rim(i, 2.8), rim(i, 4.4), rim(i + 1, 4.4), rim(i + 1, 2.8));
+      ring.quad(rim(i, 1.05), rim(i, 1.9), rim(i + 1, 1.9), rim(i + 1, 1.05));
     }
     const baseRing = new THREE.Mesh(ring.geometry(), baseRingMat);
-    baseRing.position.y = 0.94;
+    baseRing.position.y = 0.56;
     baseRing.renderOrder = 10;
     stopsGroup.add(baseRing);
 
