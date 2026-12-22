@@ -1,3 +1,4 @@
+import { paintSign } from './stopSign.js';
 /**
  * Manages interactive UI:
  * - Building inspector card (Chinese/English name, College/Zone, height, elevation, area)
@@ -333,6 +334,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
       hideInspector();
       callbacks.onClearSelection();
     }
+    if (compact.matches) hideStop();
     collapseDrawer(!drawerBody.classList.contains('collapsed'));
   });
 
@@ -878,6 +880,32 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     }
   }
 
+  // --- Station sign ---
+  const sign = document.getElementById('stop-detail');
+  const signFace = sign.querySelector('canvas');
+  function hideStop() {
+    sign.classList.add('hidden');
+    delete sign.dataset.kind;
+  }
+  function showStop(stop) {
+    hideInspector();
+    hideTooltip();
+    if (compact.matches) collapseDrawer(true);
+    paintSign(signFace, stop, 3);
+    sign.dataset.kind = stop.kind;
+    sign.classList.remove('hidden');
+  }
+  sign.querySelector('button').addEventListener('click', hideStop);
+  for (const input of [allStops, busStops, miniStops]) {
+    input.addEventListener('change', () => {
+      if (sign.dataset.kind === 'bus' && !busStops.checked ||
+          sign.dataset.kind === 'minibus' && !miniStops.checked) hideStop();
+    });
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') hideStop();
+  });
+
   // --- Inspector ---
   inspClose.addEventListener('click', () => {
     hideInspector();
@@ -895,6 +923,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   });
 
   function showInspector(b) {
+    hideStop();
     if (compact.matches) collapseDrawer(true);
     currentBuilding = b;
     const zInfo = zones[b.zone] || zones.central;
@@ -1182,6 +1211,8 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   }
 
   return {
+    showStop,
+    hideStop,
     showInspector,
     hideInspector,
     showTooltip,

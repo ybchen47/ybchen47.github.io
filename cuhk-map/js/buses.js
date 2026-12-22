@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createFleet, createSigns } from './transitModels.js';
 import { surfaceBuilder } from './surface.js';
 import { routeObstacles, clearWalls, buildRouteSurface } from './routeSurface.js';
 
@@ -62,7 +63,10 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const viewHeight = { value: 800 };
   const routeMaterials = [];
   let drawnRoute = null;
-  const vehicleAssets = createSharedVehicleAssets();
+  const vehicle = createFleet();
+  const makeSign = createSigns();
+  const busHitGeo = new THREE.BoxGeometry(7.2, 6.2, 14);
+  const hitMat = new THREE.MeshBasicMaterial({visible:false});
 
   const stopsById = new Map();
   for (const s of stopsData) stopsById.set(s.id, s);
@@ -131,12 +135,10 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     const isMinibus = route.vehicle === 'minibus';
 
     for (let bIdx = 0; bIdx < count; bIdx++) {
-      const busRoot = isMinibus
-        ? createMinibusModel(vehicleAssets, routeColor)
-        : createCoachModel(vehicleAssets, routeColor);
+      const busRoot = vehicle(isMinibus, routeColor);
       busesGroup.add(busRoot);
 
-      const hitbox = new THREE.Mesh(vehicleAssets.hitboxGeo, vehicleAssets.hitboxMat);
+      const hitbox = new THREE.Mesh(busHitGeo, hitMat);
       hitbox.position.y = 2.6;
       hitbox.userData = { kind: 'bus', route, busIndex: bIdx, busEntry: null };
       busRoot.add(hitbox);
@@ -177,40 +179,14 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     });
   });
 
-  // --- 2. Build 51 Distinct Official Stop Markers (校巴站 vs 小巴站, zero overlap, strictly off-road) ---
-  const busStemGeo = new THREE.CylinderGeometry(0.28, 0.34, 6.2, 8);
-  const busDiscGeo = new THREE.CylinderGeometry(1.5, 1.5, 0.78, 16);
-  const miniStemGeo = new THREE.CylinderGeometry(0.26, 0.32, 6.0, 8);
-  const miniBoardGeo = new THREE.BoxGeometry(2.9, 1.95, 0.72);
-
-  const stopHitGeo = new THREE.SphereGeometry(6.0, 10, 8);
-
-  const busStemMat = new THREE.MeshStandardMaterial({ color: '#424d5c', roughness: 0.6 });
-  const miniStemMat = new THREE.MeshStandardMaterial({ color: '#147a4d', roughness: 0.55 });
-  const stopHitMat = new THREE.MeshBasicMaterial({ visible: false });
+  // --- 2. Build 51 Distinct Official Stop Markers (校巴站 vs 小巴站, zero overlap) ---
+  const stopHitGeo = new THREE.SphereGeometry(5.6, 10, 8);
 
   for (const stop of stopsData) {
     const isMinibusStop = stop.kind === 'minibus';
-    const pin = new THREE.Group();
+    const pin = makeSign(stop);
     const rawH = sampler.sampleRaw(stop.x, stop.z);
-    pin.position.set(stop.x, rawH + 0.51, stop.z);
-
-    const stem = new THREE.Mesh(
-      isMinibusStop ? miniStemGeo : busStemGeo,
-      isMinibusStop ? miniStemMat : busStemMat
-    );
-    stem.position.y = 3.5;
-    pin.add(stem);
-
-    const discMat = new THREE.MeshStandardMaterial({
-      color: isMinibusStop ? '#ecfdf5' : '#ffffff',
-      emissive: isMinibusStop ? '#159960' : '#6b3fa0',
-      emissiveIntensity: isMinibusStop ? 0.35 : 0.25,
-      roughness: 0.35,
-    });
-    const signMesh = new THREE.Mesh(isMinibusStop ? miniBoardGeo : busDiscGeo, discMat);
-    signMesh.position.y = isMinibusStop ? 7.6 : 7.2;
-    pin.add(signMesh);
+    pin.position.set(stop.x, rawH + 0.22, stop.z);
 
     const baseRingMat = new THREE.MeshBasicMaterial({
       color: isMinibusStop ? '#159960' : '#6b3fa0',
@@ -232,7 +208,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     baseRing.renderOrder = 10;
     stopsGroup.add(baseRing);
 
-    const hitbox = new THREE.Mesh(stopHitGeo, stopHitMat);
+    const hitbox = new THREE.Mesh(stopHitGeo, hitMat);
     hitbox.position.y = 5.0;
     hitbox.userData = { kind: 'stop', stop };
     pin.add(hitbox);
@@ -262,7 +238,6 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       isMinibusStop,
       pin,
       rawH,
-      discMat,
       baseRingMat,
       baseRing,
       labelEl,
@@ -509,8 +484,6 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         stObj.labelEl.style.setProperty('--route', activeRouteObj?.route.color || '');
       }
       const col = stObj.isMinibusStop ? miniAccent : busAccent;
-      stObj.discMat.emissive.copy(col);
-      stObj.discMat.emissiveIntensity = activeRouteCode && servesVisible ? 0.78 : 0.32;
       stObj.baseRingMat.color.copy(col);
       stObj.baseRingMat.opacity = activeRouteCode && servesVisible ? 0.94 : 0.52;
       if (stObj.labelEl && !stObj.pin.visible) {
@@ -522,6 +495,19 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   const dotSize = [8, 8];
   const labelTmp = new THREE.Vector3();
+
+  // Keep plates upright and readable even when the driver HUD hides map labels.
+  const viewDirection = new THREE.Vector3();
+  function orientSigns(camera, driving = false) {
+    if (!stopsGroup.visible) return;
+    camera.getWorldDirection(viewDirection);
+    const heading = Math.atan2(-viewDirection.x, -viewDirection.z);
+    for (const { pin } of stopObjects.values()) {
+      if (!pin.visible) continue;
+      pin.rotation.y = heading;
+      pin.scale.setScalar(driving ? 0.45 : 0.8);
+    }
+  }
 
   function updateStopLabels(camera, width, height, place) {
     if (!stopLabelsEl) return;
@@ -609,7 +595,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     exaggeration = exag;
     routesGroup.traverse(child => { if (child.isMesh) child.scale.y = exag; });
     for (const stObj of stopObjects.values()) {
-      stObj.pin.position.y = stObj.rawH * exag + 0.51;
+      stObj.pin.position.y = stObj.rawH * exag + 0.22;
       stObj.baseRing.scale.y = exag;
     }
     update(0);
@@ -665,6 +651,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     busPickMeshes,
     stopPickMeshes,
     update,
+    orientSigns,
     updateStopLabels,
     setViewHeight(height) { viewHeight.value = Math.max(1, height); },
     hasSelection() { return visible && !!activeRouteCode; },
@@ -833,138 +820,4 @@ function buildLeftOffsetPolyline(pts, pathHalfWidth, slotOffset, isLoop = false,
   }
 
   return cleaned;
-}
-
-// ---------- Stylized 3D Vehicle Models (CUHK Bus Coach vs Paid Shuttle Light Bus) ----------
-
-function createSharedVehicleAssets() {
-  return {
-    // Full-size CUHK Campus Shuttle Coach (+Z forward)
-    coachBody: new THREE.BoxGeometry(4.3, 3.3, 11.4),
-    coachSkirt: new THREE.BoxGeometry(4.42, 1.15, 11.55),
-    coachWindows: new THREE.BoxGeometry(4.46, 1.35, 9.6),
-    coachWindshield: new THREE.BoxGeometry(3.9, 1.45, 0.3),
-    coachRoof: new THREE.BoxGeometry(3.5, 0.58, 9.8),
-
-    // Compact Hong Kong Paid Shuttle Light Bus (收費穿梭小巴, 19-seat proportions)
-    miniBody: new THREE.BoxGeometry(3.4, 2.75, 8.0),
-    miniStripe: new THREE.BoxGeometry(3.52, 0.72, 8.12),
-    miniWindows: new THREE.BoxGeometry(3.54, 1.1, 6.6),
-    miniWindshield: new THREE.BoxGeometry(3.05, 1.15, 0.28),
-    miniRoofPod: new THREE.BoxGeometry(2.55, 0.56, 5.8),
-
-    headlightGeo: new THREE.BoxGeometry(0.82, 0.42, 0.24),
-    coachShadow: new THREE.PlaneGeometry(5.8, 13.4),
-    miniShadow: new THREE.PlaneGeometry(4.6, 9.6),
-    hitboxGeo: new THREE.BoxGeometry(7.2, 6.2, 14.0),
-
-    whiteMat: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.42, metalness: 0.08 }),
-    creamMat: new THREE.MeshStandardMaterial({ color: '#fcfaf2', roughness: 0.45, metalness: 0.06 }),
-    purpleMat: new THREE.MeshStandardMaterial({ color: '#6b3fa0', roughness: 0.5, metalness: 0.1 }),
-    miniGreenMat: new THREE.MeshStandardMaterial({ color: '#1b8a5a', roughness: 0.48, metalness: 0.08 }),
-    glassMat: new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.2, metalness: 0.45 }),
-    headlightMat: new THREE.MeshBasicMaterial({ color: '#fff4bd' }),
-    taillightMat: new THREE.MeshBasicMaterial({ color: '#f85a5a' }),
-    shadowMat: new THREE.MeshBasicMaterial({
-      color: '#1b2430',
-      transparent: true,
-      opacity: 0.26,
-      depthWrite: false,
-    }),
-    hitboxMat: new THREE.MeshBasicMaterial({ visible: false }),
-  };
-}
-
-function createCoachModel(g, routeColor) {
-  const root = new THREE.Group();
-
-  const shadow = new THREE.Mesh(g.coachShadow, g.shadowMat);
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.25;
-  root.add(shadow);
-
-  const body = new THREE.Mesh(g.coachBody, g.whiteMat);
-  body.position.y = 2.4;
-  body.castShadow = true;
-  root.add(body);
-
-  const skirt = new THREE.Mesh(g.coachSkirt, g.purpleMat);
-  skirt.position.y = 1.35;
-  root.add(skirt);
-
-  const windows = new THREE.Mesh(g.coachWindows, g.glassMat);
-  windows.position.y = 2.75;
-  root.add(windows);
-
-  const windshield = new THREE.Mesh(g.coachWindshield, g.glassMat);
-  windshield.position.set(0, 2.75, 5.65);
-  root.add(windshield);
-
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: routeColor,
-    emissive: routeColor,
-    emissiveIntensity: 0.42,
-    roughness: 0.35,
-  });
-  const roof = new THREE.Mesh(g.coachRoof, roofMat);
-  roof.position.y = 4.28;
-  root.add(roof);
-
-  for (const sx of [-1.3, 1.3]) {
-    const hl = new THREE.Mesh(g.headlightGeo, g.headlightMat);
-    hl.position.set(sx, 1.45, 5.72);
-    root.add(hl);
-    const tl = new THREE.Mesh(g.headlightGeo, g.taillightMat);
-    tl.position.set(sx, 1.55, -5.72);
-    root.add(tl);
-  }
-  return root;
-}
-
-function createMinibusModel(g, routeColor) {
-  const root = new THREE.Group();
-
-  const shadow = new THREE.Mesh(g.miniShadow, g.shadowMat);
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.25;
-  root.add(shadow);
-
-  const body = new THREE.Mesh(g.miniBody, g.creamMat);
-  body.position.y = 2.05;
-  body.castShadow = true;
-  root.add(body);
-
-  // Classic Hong Kong light bus emerald-green waist stripe
-  const stripe = new THREE.Mesh(g.miniStripe, g.miniGreenMat);
-  stripe.position.y = 1.3;
-  root.add(stripe);
-
-  const windows = new THREE.Mesh(g.miniWindows, g.glassMat);
-  windows.position.y = 2.38;
-  root.add(windows);
-
-  const windshield = new THREE.Mesh(g.miniWindshield, g.glassMat);
-  windshield.position.set(0, 2.38, 3.96);
-  root.add(windshield);
-
-  // Official route-colored minibus roof pod (violet Up / mint Down)
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: routeColor,
-    emissive: routeColor,
-    emissiveIntensity: 0.45,
-    roughness: 0.35,
-  });
-  const roofPod = new THREE.Mesh(g.miniRoofPod, roofMat);
-  roofPod.position.y = 3.68;
-  root.add(roofPod);
-
-  for (const sx of [-1.0, 1.0]) {
-    const hl = new THREE.Mesh(g.headlightGeo, g.headlightMat);
-    hl.position.set(sx, 1.28, 4.02);
-    root.add(hl);
-    const tl = new THREE.Mesh(g.headlightGeo, g.taillightMat);
-    tl.position.set(sx, 1.35, -4.02);
-    root.add(tl);
-  }
-  return root;
 }

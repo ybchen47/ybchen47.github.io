@@ -2422,6 +2422,7 @@ button:focus-visible { outline: 2px solid var(--cuhk-purple); outline-offset: 2p
 body.driver-mode .top-left-bar,
 body.driver-mode .map-controls-dock,
 body.driver-mode .bottom-right-meta,
+body.driver-mode .stop-detail,
 body.driver-mode #inspector,
 body.driver-mode #follow-hud,
 body.driver-mode #hover-tooltip {
@@ -2651,4 +2652,42 @@ body.driver-mode #hover-tooltip {
     width: 100%;
     justify-content: space-between;
   }
+}
+
+.stop-detail {
+  position: fixed;
+  z-index: 25;
+  top: 16px;
+  right: 16px;
+  width: min(248px, 28vw, 35dvh);
+  animation: slideIn .2s ease-out;
+  pointer-events: none;
+}
+.stop-detail canvas {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 2px 2px #21182c30) drop-shadow(0 9px 14px #21182c28);
+}
+.stop-detail button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 30px;
+  width: 30px;
+  font-size: 20px;
+  line-height: 1;
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.stop-detail button:hover { background: #fff; color: var(--cuhk-purple); }
+@media (max-width: 760px) {
+  .stop-detail { top: 121px; right: 10px; width: min(47vw, 205px, 31dvh); }
+  .stop-detail button { top: -4px; right: -2px; }
+}
+@media (max-height: 670px) {
+  .stop-detail { top: 12px; right: 64px; width: min(29vw, 212px, 50dvh); }
+}
+@media (max-width: 610px) and (max-height: 670px) {
+  .stop-detail { top: 118px; right: 64px; width: min(46vw, 175px, 44dvh); }
 }

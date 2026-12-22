@@ -198,15 +198,19 @@ function startScene(terrainData, featuresData) {
     },
   });
 
-  const shuttle = buildShuttleSystem(featuresData, sampler, stopLabelsLayer, (s) => {
+  function focusStop(stop) {
+    if (!stop) return;
     stopFollowBus();
+    bldgs.setSelected(null);
+    bldgs.setHovered(null);
+    ui.showStop(stop);
     mapCtrl.flyTo({
-      x: s.x,
-      z: s.z,
-      distance: mapCtrl.is3D() ? 240 : 420,
+      x: stop.x, z: stop.z,
+      distance: mapCtrl.is3D() ? 120 : 285,
       durationMs: 700,
     });
-  });
+  }
+  const shuttle = buildShuttleSystem(featuresData, sampler, stopLabelsLayer, focusStop);
   scene.add(shuttle.group);
   shuttle.setViewHeight(window.innerHeight);
 
@@ -222,6 +226,7 @@ function startScene(terrainData, featuresData) {
 
   function startFollowBus(busEntry) {
     if (!busEntry) return;
+    ui.hideStop();
     followedBus = busEntry;
     ui.updateFollowHud(busEntry);
   }
@@ -263,6 +268,7 @@ function startScene(terrainData, featuresData) {
   });
 
   function focusBuilding(b) {
+    ui.hideStop();
     stopFollowBus();
     const dist = mapCtrl.is3D()
       ? Math.max(220, Math.min(380, Math.sqrt(b.area) * 5.2 + b.h * 3.5))
@@ -277,6 +283,7 @@ function startScene(terrainData, featuresData) {
   }
 
   function focusZone(zoneKey) {
+    ui.hideStop();
     stopFollowBus();
     const anchor = featuresData.zoneAnchors[zoneKey];
     if (!anchor) return;
@@ -364,6 +371,7 @@ function startScene(terrainData, featuresData) {
       }
     },
     onOverview: () => {
+      ui.hideStop();
       stopFollowBus();
       mapCtrl.flyTo({
         x: 40,
@@ -430,6 +438,7 @@ function startScene(terrainData, featuresData) {
       shuttle.setCategory(cat);
     },
     onRouteSelect: (code, shouldFrame) => {
+      ui.hideStop();
       shuttle.setActiveRoute(code);
       if (!code) {
         stopFollowBus();
@@ -437,17 +446,7 @@ function startScene(terrainData, featuresData) {
         frameRoute(code);
       }
     },
-    onFocusStop: (stopId) => {
-      const s = shuttle.getStopById(stopId);
-      if (!s) return;
-      stopFollowBus();
-      mapCtrl.flyTo({
-        x: s.x,
-        z: s.z,
-        distance: mapCtrl.is3D() ? 240 : 420,
-        durationMs: 700,
-      });
-    },
+    onFocusStop: (id) => focusStop(shuttle.getStopById(id)),
     onStartFollowRoute: (code) => {
       const bus = shuttle.getFirstBus(code);
       if (bus) startFollowBus(bus);
@@ -557,6 +556,7 @@ function startScene(terrainData, featuresData) {
       if (driverView.isActive()) return;
       bldgs.setSelected(null);
       ui.hideInspector();
+      ui.hideStop();
       return;
     }
 
@@ -569,13 +569,7 @@ function startScene(terrainData, featuresData) {
       startFollowBus(hit.entry);
     } else if (hit.kind === 'stop') {
       if (driverView.isActive()) return;
-      stopFollowBus();
-      mapCtrl.flyTo({
-        x: hit.stop.x,
-        z: hit.stop.z,
-        distance: mapCtrl.is3D() ? 240 : 420,
-        durationMs: 700,
-      });
+      focusStop(hit.stop);
     } else {
       if (driverView.isActive()) {
         stopFollowBus();
@@ -630,7 +624,7 @@ function startScene(terrainData, featuresData) {
   // and reserve the current panel bounds before placing any map badges.
   const badges = document.querySelectorAll('.zone-label, .dining-map-pill, .stop-map-label');
   const panels = document.querySelectorAll(
-    '.sidebar-panel, .search-results, .inspector, .map-controls-dock, .follow-hud, .attribution'
+    '.sidebar-panel, .search-results, .inspector, .stop-detail, .map-controls-dock, .follow-hud, .attribution'
   );
   const sizes = new Map();
   for (const el of badges) el.style.display = 'inline-flex';
@@ -686,6 +680,7 @@ function startScene(terrainData, featuresData) {
 
     if (driverView.isActive()) {
       driverView.update(dt);
+      shuttle.orientSigns(camera, true);
       renderer.render(scene, camera);
       return;
     }
@@ -698,6 +693,7 @@ function startScene(terrainData, featuresData) {
     }
 
     const diningFocus = layoutMap();
+    shuttle.orientSigns(camera);
     if (now - lastShadow >= 80 || renderer.shadowMap.needsUpdate) {
       renderer.shadowMap.needsUpdate = true;
       lastShadow = now;
