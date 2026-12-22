@@ -214,7 +214,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     pin.add(hitbox);
     stopPickMeshes.push(hitbox);
 
-    // On-map floating pill label clearly tagged 小巴站 vs 校巴站
+    // Keep the service type accessible when only the name is printed.
     let labelEl = null;
     if (stopLabelsEl) {
       labelEl = document.createElement('button');
@@ -222,8 +222,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       labelEl.className = `stop-map-label ${isMinibusStop ? 'is-minibus' : 'is-bus'}`;
       const tag = isMinibusStop ? '小巴站' : '校巴站';
       labelEl.setAttribute('aria-label', tag + ' ' + stop.zh);
-      labelEl.title = tag + ' · ' + stop.zh;
-      labelEl.innerHTML = `<span class="sml-tag">${tag}</span><span class="sml-name">${escapeLabel(stop.zh)}</span>`;
+      labelEl.title = stop.zh;
+      labelEl.textContent = stop.zh;
       labelEl.style.display = 'none';
       labelEl.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -481,7 +481,6 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       stObj.baseRing.visible = stObj.pin.visible;
       if (stObj.labelEl) {
         stObj.labelEl.classList.toggle('on-route', !!activeRouteObj && servesVisible);
-        stObj.labelEl.style.setProperty('--route', activeRouteObj?.route.color || '');
       }
       const col = stObj.isMinibusStop ? miniAccent : busAccent;
       stObj.baseRingMat.color.copy(col);
@@ -670,13 +669,6 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     getStopById,
     getFirstBus,
   };
-}
-
-function escapeLabel(str) {
-  return String(str || '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
 }
 
 // ---------- Hong Kong Left-Hand Traffic (LHT) Polyline & Arrow Geometry ----------

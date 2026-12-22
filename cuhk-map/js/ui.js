@@ -1035,7 +1035,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
 
   function showStopTooltip(stop, clientX, clientY) {
     const isMinibus = stop.kind === 'minibus';
-    ttZh.textContent = `${isMinibus ? '小巴站' : '校巴站'} · ${stop.zh}`;
+    ttZh.textContent = stop.zh;
     ttEn.textContent = stop.en || '';
     ttEn.style.display = stop.en ? 'block' : 'none';
     const routePrefix = isMinibus ? '收費穿梭小巴' : '途經校巴路線';

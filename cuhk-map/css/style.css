@@ -150,81 +150,56 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 .stop-map-label {
+  --stop-color: var(--cuhk-purple);
   position: absolute;
   transform: translate(-50%, -100%);
-  padding: 2px 6px 2px 3px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.90);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  border: 1px solid rgba(30, 41, 59, 0.16);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  padding: 3px 7px;
+  border-radius: 7px;
+  color: var(--stop-color);
+  background: #fff6fd;
+  border: 1px solid #702e625c;
+  box-shadow: 0 2px 6px #15203720;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  font-weight: 600;
-  color: #1f2937;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 650;
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
   transition: transform 0.12s ease, border-color 0.12s ease;
 }
 
+.stop-map-label.is-minibus {
+  --stop-color: #176b4c;
+  background: #edfff5;
+  border-color: #23765870;
+}
+
 .stop-map-label:hover {
-  background: #ffffff;
   transform: translate(-50%, -110%) scale(1.05);
   z-index: 6;
 }
 
-.stop-map-label .sml-tag {
-  font-size: 9px;
-  font-weight: 800;
-  padding: 1px 4px;
-  border-radius: 4px;
-  color: #ffffff;
-  line-height: 1.25;
+.stop-map-label:hover,
+.stop-map-label.on-route,
+.stop-map-label.compact {
+  background: var(--stop-color);
+  color: #fff;
+  border-color: #fff;
 }
 
-.stop-map-label.is-bus {
-  border-color: rgba(112, 46, 98, 0.30);
-}
-
-.stop-map-label.is-bus .sml-tag {
-  background: #702e62;
-}
-
-.stop-map-label.is-minibus {
-  border-color: rgba(21, 153, 96, 0.38);
-  background: rgba(242, 253, 248, 0.94);
-}
-
-.stop-map-label.is-minibus .sml-tag {
-  background: #159960;
-}
-
-.stop-map-label.on-route {
-  background: #fff;
-  color: #15192b;
-  border: 1px solid #24294280;
-  box-shadow: inset 0 -3px 0 var(--route), 0 2px 7px #25283c30;
-  font-weight: 700;
-  padding-bottom: 5px;
-}
-.stop-map-label.on-route .sml-tag { background: #252b44; }
 .stop-map-label.compact {
   width: 8px;
   height: 8px;
   padding: 0;
-  border: 1.5px solid #fff;
+  font-size: 0;
+  overflow: hidden;
+  border-width: 1.5px;
   border-radius: 50%;
-  background: var(--route, #702e62);
   box-shadow: 0 1px 3px #23232e55;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
-.stop-map-label.compact.is-minibus { background: var(--route, #237658); border-radius: 2px; }
-.stop-map-label.compact span { display: none; }
+.stop-map-label.compact.is-minibus { border-radius: 2px; }
 .stop-map-label.compact:hover { transform: translate(-50%, -100%) scale(1.4); }
 
 #dining-labels-layer {
