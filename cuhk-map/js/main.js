@@ -35,7 +35,7 @@ async function boot() {
     setProgress(22, '正在讀取香港地政總署 5m 地形網格…');
     const [terrainRes, featuresRes] = await Promise.all([
       fetch('./data/terrain.json'),
-      fetch('./data/features.json?v=atlas-6'),
+      fetch('./data/features.json?v=atlas-7'),
     ]);
 
     if (!terrainRes.ok || !featuresRes.ok) {
@@ -176,7 +176,7 @@ function startScene(terrainData, featuresData) {
     bldgs.setHovered(null);
     ui.showRail();
     // Look across the station from campus, clear of the hospital roof.
-    mapCtrl.flyTo({
+    flyTo({
       x: rail.station.x, z: rail.station.z, distance: 245,
       azimuth: -2.10, pitchRad: Math.PI * .27, durationMs: 800,
     });
@@ -197,6 +197,7 @@ function startScene(terrainData, featuresData) {
   powerToggle.checked = saving;
   powerToggle.addEventListener('change', () => {
     saving = powerToggle.checked;
+    nextFrame = 0;
     try { localStorage.setItem(POWER_KEY, saving ? 'on' : 'off'); } catch { /* Session only. */ }
     document.getElementById('aa-note').hidden = initialSaving === saving;
     renderer.setPixelRatio(pixelRatio());
@@ -271,7 +272,7 @@ function startScene(terrainData, featuresData) {
     bldgs.setSelected(null);
     bldgs.setHovered(null);
     ui.showStop(stop);
-    mapCtrl.flyTo({
+    flyTo({
       x: stop.x, z: stop.z,
       distance: mapCtrl.is3D() ? 120 : 285,
       durationMs: 700,
@@ -282,6 +283,17 @@ function startScene(terrainData, featuresData) {
   shuttle.setViewHeight(window.innerHeight);
 
   // --- Navigation Helpers ---
+  // On phones the menu dismisses any open detail sheet. Retain its framing
+  // across menu toggles until a new focus, sheet or viewport replaces it.
+  let retainedRise = 0;
+  function flyTo(options) {
+    if (retainedRise) {
+      retainedRise = 0;
+      invalidateLayout();
+    }
+    mapCtrl.flyTo(options);
+  }
+
   function stopFollowBus() {
     if (driverView && driverView.isActive()) {
       driverView.exit(false);
@@ -293,6 +305,8 @@ function startScene(terrainData, featuresData) {
 
   function startFollowBus(busEntry) {
     if (!busEntry) return;
+    retainedRise = 0;
+    invalidateLayout();
     ui.hideStop();
     followedBus = busEntry;
     ui.updateFollowHud(busEntry);
@@ -314,7 +328,6 @@ function startScene(terrainData, featuresData) {
     },
     onModeChange: (active, busEntry) => {
       if (!active) {
-        lastShift = undefined;
         lastRise = undefined;
       }
       if (ui) {
@@ -340,7 +353,7 @@ function startScene(terrainData, featuresData) {
     const dist = mapCtrl.is3D()
       ? Math.max(220, Math.min(380, Math.sqrt(b.area) * 5.2 + b.h * 3.5))
       : Math.max(360, Math.min(620, Math.sqrt(b.area) * 8.0));
-    mapCtrl.flyTo({
+    flyTo({
       x: b.cx,
       y: b.gElev * currentExag + Math.min(18, b.h * 0.35),
       z: b.cz,
@@ -354,7 +367,7 @@ function startScene(terrainData, featuresData) {
     stopFollowBus();
     const anchor = featuresData.zoneAnchors[zoneKey];
     if (!anchor) return;
-    mapCtrl.flyTo({
+    flyTo({
       x: anchor[0],
       z: anchor[2],
       distance: mapCtrl.is3D() ? 420 : 680,
@@ -374,7 +387,8 @@ function startScene(terrainData, featuresData) {
     const rotation = new THREE.Quaternion().setFromEuler(
       new THREE.Euler(pitch - Math.PI / 2, azimuth, 0, 'YXZ')
     ).invert();
-    const side = innerWidth > 760 ? document.getElementById('control-drawer').offsetWidth + 96 : 36;
+    const drawerWidth = innerWidth > 760 ? document.getElementById('control-drawer').offsetWidth : 0;
+    const side = drawerWidth ? drawerWidth + 96 : 36;
     const metresPerPixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / innerHeight;
     const halfW = (innerWidth - side) * metresPerPixel / 2;
     const halfH = Math.max(100, innerHeight - 200) * metresPerPixel / 2;
@@ -385,9 +399,11 @@ function startScene(terrainData, featuresData) {
       point.applyQuaternion(rotation);
       dist = Math.max(dist, point.z + Math.max(Math.abs(point.x) / halfW, Math.abs(point.y) / halfH));
     }
-    mapCtrl.flyTo({
-      x: b.cx,
-      z: b.cz,
+    // Centre a requested route in the unobstructed area as part of its flight.
+    const offset = drawerWidth / 2 * metresPerPixel * dist;
+    flyTo({
+      x: b.cx - offset * Math.cos(azimuth),
+      z: b.cz + offset * Math.sin(azimuth),
       distance: dist,
       durationMs: 820,
     });
@@ -422,6 +438,10 @@ function startScene(terrainData, featuresData) {
   // --- UI Wiring ---
   var ui = initUI(featuresData, {
     onFocusRail: focusRail,
+    onCompactDrawerOpen: () => {
+      retainedRise = lastRise ?? 0;
+      invalidateLayout();
+    },
     onContoursToggle: (v) => { terrain.setContoursVisible(v); invalidateLayers(); },
     onLabelsToggle: (v) => {
       invalidateLayers();
@@ -451,7 +471,7 @@ function startScene(terrainData, featuresData) {
     onOverview: () => {
       ui.hideStop();
       stopFollowBus();
-      mapCtrl.flyTo({
+      flyTo({
         x: 40,
         z: 40,
         distance: mapCtrl.is3D() ? 1420 : 2150,
@@ -721,7 +741,8 @@ function startScene(terrainData, featuresData) {
   window.addEventListener('resize', () => {
     invalidateScene();
     invalidateLayout();
-    lastShift = undefined;
+    lastRise = undefined;
+    retainedRise = 0;
     shuttle.setViewHeight(window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -758,7 +779,7 @@ function startScene(terrainData, featuresData) {
   const inspector = document.getElementById('inspector');
   const diningTab = document.getElementById('tab-dining');
   const railBoard = document.querySelector('.rail-board');
-  let lastShift, lastRise;
+  let lastRise, targetRise = 0;
   const panelRects = [];
   const resizeObserver = new ResizeObserver(invalidateLayout);
   const panelObserver = new MutationObserver(records => {
@@ -782,9 +803,7 @@ function startScene(terrainData, featuresData) {
       panelRects.push(rect);
       if (panel.id === 'stop-detail') stopBounds = rect;
     }
-    const expanded = !drawer.classList.contains('collapsed');
-    const shift = expanded && innerWidth > 760 && inspector.classList.contains('hidden')
-      ? Math.round((panelRects[0].right - 60) / 2) : 0;
+    // The drawer overlays the map. Only a phone detail sheet needs vertical clearance.
     const sheet = railBoard.classList.contains('hidden') ? inspector : railBoard;
     let rise = innerWidth <= 760 && innerHeight > 520 && !sheet.classList.contains('hidden')
       ? Math.max(0, Math.round((sheet.offsetHeight - 100) / 2)) : 0;
@@ -792,11 +811,16 @@ function startScene(terrainData, featuresData) {
     if (stopBounds && innerHeight > 520 && stopBounds.left < innerWidth / 2 + 36) {
       rise = Math.min(0, Math.round(innerHeight / 2 - stopBounds.bottom - 54));
     }
-    if (shift !== lastShift || rise !== lastRise) {
-      camera.setViewOffset(innerWidth, innerHeight, -shift, rise, innerWidth, innerHeight);
-      lastRise = rise;
-      lastShift = shift;
-    }
+    if (stopBounds || !sheet.classList.contains('hidden')) retainedRise = 0;
+    targetRise = retainedRise || rise;
+  }
+
+  function positionSheet(dt) {
+    if (lastRise === targetRise) return;
+    const gap = targetRise - lastRise;
+    lastRise = lastRise === undefined || Math.abs(gap) < .25
+      ? targetRise : targetRise - gap * Math.exp(-20 * dt);
+    camera.setViewOffset(innerWidth, innerHeight, 0, lastRise, innerWidth, innerHeight);
   }
 
   function layoutLabels() {
@@ -834,9 +858,8 @@ function startScene(terrainData, featuresData) {
   }
 
   // Compare against the last drawn frame, including projection-only changes
-  // from the mobile inspector and drawer. Normal camera input remains uncapped.
+  // from the mobile inspector. Use the same cadence for vehicles and camera input.
   const world = new THREE.Matrix4(), projection = new THREE.Matrix4();
-  const interval = 1000 / 30;
   let lastTime = performance.now(), lastDraw = lastTime, nextFrame = 0;
 
   function animate(now) {
@@ -846,7 +869,10 @@ function startScene(terrainData, featuresData) {
       if (!driving) pickHover(pendingHover);
       pendingHover = null;
     }
-    if (saving && now < nextFrame - .5) return;
+    if (now < nextFrame - .75) return;
+    const interval = 1000 / (saving ? 30 : 60);
+    // Keep the refresh phase across fractional timestamps, never queue missed frames.
+    nextFrame = (now - nextFrame >= interval ? now : nextFrame) + interval;
 
     const dt = (now - lastTime) * .001;
     lastTime = now;
@@ -862,17 +888,15 @@ function startScene(terrainData, featuresData) {
       mapCtrl.update(now, dt);
     }
 
-    if (!driving && panelsDirty) measurePanels();
+    if (!driving) {
+      if (panelsDirty) measurePanels();
+      positionSheet(dt);
+    }
     camera.updateMatrixWorld();
     const moved = !world.equals(camera.matrixWorld) || !projection.equals(camera.projectionMatrix);
-    const fullRate = !saving && (moved || tracking);
-    const draw = moved || tracking || sceneDirty ||
-      (shuttle.isAnimating() && now >= nextFrame - .5);
-    if (draw) {
+    if (moved || tracking || sceneDirty || shuttle.isAnimating()) {
       const elapsed = (now - lastDraw) * .001;
       lastDraw = now;
-      // Carry the deadline across refreshes, avoiding a backlog after a slow frame.
-      nextFrame = fullRate || now - nextFrame >= interval ? now + interval : nextFrame + interval;
       if (!tracking) shuttle.update(elapsed);
       rail.update(elapsed);
       if (moved || labelsDirty) shuttle.orientSigns(camera, driving);

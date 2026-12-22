@@ -32,6 +32,40 @@ export function initStopPanel({
   let activeSignStop = null;
   let stopEtaTimer = null;
 
+  // Measure after the panel becomes visible, and again on font or viewport changes.
+  const departures = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      const text = target.matches('small') ? target.firstElementChild : target;
+      const overflow = text.offsetWidth - text.parentElement.clientWidth;
+      text.classList.toggle('scrolling', overflow > 0);
+      if (overflow > 0) {
+        text.style.setProperty('--travel', -overflow + 'px');
+        text.style.setProperty('--duration', Math.max(3, overflow / 18) + 's');
+      }
+    }
+  });
+
+  function createRow(route) {
+    const row = doc.createElement('button');
+    row.type = 'button';
+    row.className = 'stop-eta-row';
+    row.dataset.code = route.code;
+    row.innerHTML = `
+      <span class="stop-eta-badge ${usesDarkBadge(route) ? 'dark-text' : ''} ${isCjkCode(route.code) ? 'is-cjk' : ''}">${escapeHtml(route.code)}</span>
+      <span class="stop-eta-info">
+        <strong>${escapeHtml(route.zh)}</strong>
+        <small><span></span></small>
+      </span>
+      <span class="stop-eta-time"></span>
+    `;
+    row.querySelector('.stop-eta-badge').style.background = route.color;
+    row.addEventListener('click', () => selectRoute(route.code));
+    const line = row.querySelector('small');
+    departures.observe(line);
+    departures.observe(line.firstElementChild);
+    return row;
+  }
+
   function renderStopEtas(stop) {
     if (!stop || !stopEtaListEl || !callbacks.getStopLiveEtas) return;
     const { clockText, liveMode: isLive, items } = callbacks.getStopLiveEtas(stop.id);
@@ -39,20 +73,20 @@ export function initStopPanel({
       stopEtaClockEl.textContent = `${clockText.slice(0, 5)}${isLive ? ' · 實時' : ' · 時刻預估'}`;
     }
     if (!items.length) {
+      departures.disconnect();
       stopEtaListEl.innerHTML = '<div class="stop-eta-empty">暫無路線資料</div>';
       return;
     }
-    const scrollTop = stopEtaListEl.scrollTop;
-    stopEtaListEl.replaceChildren();
-    for (const item of items) {
-      const r = item.route;
-      const eta = item.eta;
-      const row = doc.createElement('button');
-      row.type = 'button';
-      row.className = 'stop-eta-row';
-      const darkText = usesDarkBadge(r);
-      const isCjk = isCjkCode(r.code);
-
+    // Keep the focused button and departure animation through ten-second updates.
+    const rows = stopEtaListEl.children;
+    if (items.length !== rows.length || items.some(({ route }, i) => rows[i].dataset.code !== route.code)) {
+      const scrollTop = stopEtaListEl.scrollTop;
+      departures.disconnect();
+      stopEtaListEl.replaceChildren(...items.map(({ route }) => createRow(route)));
+      stopEtaListEl.scrollTop = scrollTop;
+    }
+    for (const [i, { route: r, eta }] of items.entries()) {
+      const row = rows[i];
       let etaMain = '服務已過';
       let etaSub = '';
       let etaCls = 'is-ended';
@@ -75,22 +109,18 @@ export function initStopPanel({
         subMeta = metaParts.join(' · ');
       }
 
-      row.innerHTML = `
-        <span class="stop-eta-badge ${darkText ? 'dark-text' : ''} ${isCjk ? 'is-cjk' : ''}">${escapeHtml(r.code)}</span>
-        <span class="stop-eta-info">
-          <strong>${escapeHtml(r.zh)}</strong>
-          <small>${escapeHtml(subMeta)}</small>
-        </span>
-        <span class="stop-eta-time ${etaCls}">
-          <strong>${escapeHtml(etaMain)}</strong>
-          ${etaSub ? `<small>${escapeHtml(etaSub)}</small>` : ''}
-        </span>
-      `;
-      row.querySelector('.stop-eta-badge').style.background = r.color;
-      row.addEventListener('click', () => selectRoute(r.code));
-      stopEtaListEl.appendChild(row);
+      const departure = row.querySelector('.stop-eta-info small span');
+      if (departure.textContent !== subMeta) {
+        departure.classList.remove('scrolling');
+        departure.textContent = subMeta;
+        // New departure text can be exactly as wide as the old text.
+        departures.unobserve(departure);
+        departures.observe(departure);
+      }
+      const time = row.querySelector('.stop-eta-time');
+      time.className = 'stop-eta-time ' + etaCls;
+      time.innerHTML = `<strong>${escapeHtml(etaMain)}</strong>${etaSub ? `<small>${escapeHtml(etaSub)}</small>` : ''}`;
     }
-    stopEtaListEl.scrollTop = scrollTop;
   }
 
   function refreshStopEtas() {

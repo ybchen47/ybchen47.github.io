@@ -573,6 +573,15 @@ button { -webkit-tap-highlight-color: transparent; }
   min-height: 0;
 }
 .sidebar-collapsible.collapsed { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-panel:not(:has(.collapsed)) :is(.brand-titles, .search-wrap, .sidebar-collapsible) {
+    animation: drawer-in 180ms cubic-bezier(.22,.75,.25,1);
+  }
+  @keyframes drawer-in {
+    from { opacity: 0; transform: translateY(-5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
 
 .drawer-tabs-bar { padding: 5px 17px 14px; flex: none; }
 .drawer-tabs {
@@ -2922,6 +2931,9 @@ body.driver-mode #hover-tooltip {
   --stop-rim: #6b3fa0;
   --post: 13px;
   --mount: 18px;
+  --plate: 85%;
+  --eta-row: 49px;
+  --eta-rows: 5;
   position: fixed;
   z-index: 25;
   top: max(16px, env(safe-area-inset-top));
@@ -2961,7 +2973,7 @@ body.driver-mode #hover-tooltip {
 }
 .stop-nameplate {
   flex: none;
-  width: 85%;
+  width: var(--plate);
   background: #fff;
   border: 3px solid #1e293b;
   color: #1e293b;
@@ -2974,7 +2986,7 @@ body.driver-mode #hover-tooltip {
 .stop-nameplate strong { display: block; font-size: 18px; }
 .stop-nameplate span { display: block; font-size: 13px; font-weight: 500; }
 .stop-eta-card {
-  width: 100%;
+  width: calc(var(--plate) - 16px);
   min-height: 0;
   padding: 9px 6px;
   position: relative;
@@ -3026,23 +3038,25 @@ body.driver-mode #hover-tooltip {
 }
 .stop-eta-list {
   min-height: 0;
-  max-height: 245px;
+  height: calc(var(--eta-row) * var(--eta-rows));
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   scrollbar-width: thin;
   scrollbar-color: #9b98a4 #f5f4f0;
-  background: #fffefa;
+  /* Continue the printed rules into empty slots at quieter stops. */
+  background: repeating-linear-gradient(to bottom, #fffefa 0 calc(var(--eta-row) - 1px),
+    #eae9e6 calc(var(--eta-row) - 1px) var(--eta-row)) local;
   border-radius: 0 0 3px 3px;
 }
 .stop-eta-row {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 31px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
+  gap: 6px;
   width: 100%;
-  min-height: 49px;
-  padding: 6px 10px;
+  height: var(--eta-row);
+  padding: 0 6px;
   border: 0;
   border-bottom: 1px solid #d7d7db;
   background: transparent;
@@ -3071,10 +3085,27 @@ body.driver-mode #hover-tooltip {
   font-size: 13px;
 }
 .stop-eta-info small, .stop-eta-time small { font-size: 10.5px; color: #606273; }
-.stop-eta-info strong, .stop-eta-info small {
+.stop-eta-info strong {
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+.stop-eta-info small {
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.stop-eta-info small span { display: block; width: max-content; }
+@media (prefers-reduced-motion: no-preference) {
+  .stop-eta-info small .scrolling {
+    animation: departure-scroll var(--duration) linear infinite alternate;
+  }
+  @keyframes departure-scroll {
+    0%, 18% { transform: translateX(0); }
+    82%, 100% { transform: translateX(var(--travel)); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stop-eta-info small { overflow-x: auto; scrollbar-width: none; touch-action: pan-x pan-y; }
 }
 .stop-eta-time {
   align-items: flex-end;
@@ -3106,23 +3137,24 @@ body.driver-mode #hover-tooltip {
   .stop-detail {
     --post: 10px;
     --mount: 11px;
+    --plate: 88%;
+    --eta-row: 44px;
+    --eta-rows: 3;
     top: max(10px, env(safe-area-inset-top));
     width: min(226px, 100vw - 90px);
     padding-bottom: 18px;
     max-height: calc(100dvh - 56px);
   }
   .stop-detail canvas { width: clamp(96px, 13dvh, 118px); margin-bottom: 4px; }
-  .stop-nameplate { border-width: 2px; padding: 4px 2px; width: 88%; }
+  .stop-nameplate { border-width: 2px; padding: 4px 2px; }
   .stop-nameplate strong { font-size: 15px; }
   .stop-nameplate span { font-size: 11.5px; }
-  .stop-eta-list { max-height: 132px; }
-  .stop-eta-card { padding: 8px 5px; }
+  .stop-eta-card { width: calc(var(--plate) - 12px); padding: 8px 5px; }
   .stop-eta-head { padding: 5px 7px; font-size: 13px; }
   .stop-eta-head small { font-size: 8px; }
-  .stop-eta-row { grid-template-columns: 31px minmax(0, 1fr) auto; min-height: 44px; padding: 5px 7px; gap: 6px; }
+  .stop-eta-row { padding-inline: 5px; gap: 5px; }
   .stop-eta-info, .stop-eta-time strong { font-size: 12px; }
   .stop-eta-info small, .stop-eta-time small { font-size: 10px; }
-  .stop-eta-info strong { white-space: normal; text-wrap: balance; overflow-wrap: anywhere; }
   .stop-detail .sign-close { width: 40px; height: 40px; }
 }
 @media (max-width: 760px) and (min-height: 521px) {
@@ -3131,13 +3163,12 @@ body.driver-mode #hover-tooltip {
   body:has(.stop-detail:not(.hidden)) .pitch-readout { display: none; }
 }
 @media (max-height: 520px) {
-  .stop-detail { max-height: calc(100dvh - 24px); }
+  .stop-detail { max-height: calc(100dvh - 24px); --eta-rows: 2; }
   .stop-detail canvas { width: clamp(80px, 24dvh, 110px); }
-  .stop-eta-list { max-height: 88px; }
 }
 
 @media (min-height: 521px) and (max-height: 765px) and (max-width: 760px) {
-  .stop-eta-list { max-height: 88px; }
+  .stop-detail { --eta-rows: 2; }
   body:has(.stop-detail:not(.hidden)) .map-controls-dock {
     flex-direction: row;
     align-items: flex-end;

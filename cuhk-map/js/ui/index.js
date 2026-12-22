@@ -80,6 +80,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   });
 
   function toggleDrawer() {
+    if (compact.matches && drawerBody.classList.contains('collapsed')) callbacks.onCompactDrawerOpen?.();
     if (compact.matches && inspector.isVisible()) {
       inspector.hideInspector();
       callbacks.onClearSelection();

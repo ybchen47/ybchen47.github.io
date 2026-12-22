@@ -47,11 +47,11 @@ export function paintSign(canvas, stop, scale = 2, { roundOnly = false } = {}) {
     text('LIGHT BUS', 160, 128, 29, 171);
     text('STOP', 160, 164, 30, 110);
   } else {
-    const rows = Math.ceil(routes.length / 4);
+    const cols = 4;
+    const rows = Math.max(1, Math.ceil(routes.length / cols));
     const top = rows === 3 ? 109 : rows === 2 ? 119 : 130;
     text('校 車 站', 160, top - 55, 28, 132);
     text('BUS STOP', 160, top - 23, 26, 149);
-    const cols = Math.min(4, routes.length);
     const w = rows === 3 ? 35 : 38, h = rows === 3 ? 27 : 32;
     const left = 160 - cols * w / 2;
     ctx.strokeStyle = ink;

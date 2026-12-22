@@ -69,11 +69,39 @@ export function surfaceBuilder(sampler, onVertex) {
   }
   function geometry() {
     const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    const vertices = new Float32Array(positions);
+    // Neighbouring clipped road patches share corners. Only merge exact GPU
+    // positions on plain surfaces, never vertices carrying route attributes.
+    const points = !onVertex && vertices.length > 4096
+      ? shareCorners(vertices, indices) : vertices;
+    geom.setAttribute('position', new THREE.BufferAttribute(points, 3));
     geom.setIndex(indices);
     return geom;
   }
   return { add, quad, geometry };
+}
+
+function shareCorners(vertices, indices) {
+  // Direct-mapped, bounded lookup. A collision just loses a reuse opportunity.
+  const bits = new Uint32Array(vertices.buffer);
+  const recent = new Int32Array(65536).fill(-1);
+  const remap = new Uint32Array(vertices.length / 3);
+  let end = 0;
+  for (let i = 0; i < vertices.length; i += 3) {
+    const key = (Math.imul(bits[i], 73856093) ^ Math.imul(bits[i + 2], 19349663)) >>> 16;
+    const j = recent[key];
+    if (j >= 0 && bits[i] === bits[j] && bits[i + 1] === bits[j + 1] && bits[i + 2] === bits[j + 2]) {
+      remap[i / 3] = j / 3;
+    } else {
+      recent[key] = end;
+      remap[i / 3] = end / 3;
+      vertices[end++] = vertices[i];
+      vertices[end++] = vertices[i + 1];
+      vertices[end++] = vertices[i + 2];
+    }
+  }
+  for (let i = 0; i < indices.length; i++) indices[i] = remap[indices[i]];
+  return vertices.slice(0, end);
 }
 
 // Triangulate in map coordinates first so concave outlines and interior

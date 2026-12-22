@@ -8,15 +8,16 @@ const halfPi = Math.PI / 2;
 // Bake the small mouldings, panels and wheel assemblies into one shared
 // mesh per vehicle type. Only the route-coloured roof needs separate paint.
 export function parts() {
-  const positions = [], normals = [], colors = [];
+  const positions = [], normals = [], colors = [], indices = [];
   const up = new THREE.Vector3(0, 1, 0);
   function add(geo, color, x = 0, y = 0, z = 0) {
     geo.translate(x, y, z);
     const { position, normal } = geo.attributes;
     const c = new THREE.Color(color);
+    const start = positions.length / 3;
     const count = geo.index ? geo.index.count : position.count;
-    for (let i = 0; i < count; i++) {
-      const k = geo.index ? geo.index.getX(i) : i;
+    for (let i = 0; i < count; i++) indices.push(start + (geo.index ? geo.index.getX(i) : i));
+    for (let k = 0; k < position.count; k++) {
       positions.push(position.getX(k), position.getY(k), position.getZ(k));
       normals.push(normal.getX(k), normal.getY(k), normal.getZ(k));
       colors.push(c.r, c.g, c.b);
@@ -39,6 +40,7 @@ export function parts() {
     for (const [key, values] of Object.entries({position: positions, normal: normals, color: colors})) {
       geo.setAttribute(key, new THREE.Float32BufferAttribute(values, 3));
     }
+    geo.setIndex(indices);
     return geo;
   }
   return { add, box, rod, finish };
