@@ -354,13 +354,58 @@ function updateSkirtHeights(skirtMesh, cols, rows, terrainPos) {
   pos.needsUpdate = true;
 }
 
+/**
+ * Identify the elevated CUHK overpass bridge crossing East Rail & Tolo Highway
+ * (Campus Circuit East ↔ Science Park / Marine Science Lab side), both vehicular
+ * carriageway and adjacent pedestrian walkway.
+ */
+export function isOverpassSpan(tier, line) {
+  if (!line || line.length < 2) return false;
+  const a = line[0];
+  const b = line[line.length - 1];
+  const near = (p, tx, tz, tol = 6.0) => Math.hypot(p[0] - tx, p[1] - tz) <= tol;
+  if (tier === 'campus') {
+    return (
+      (near(a, 610.9, -6.2) && near(b, 724.9, -22.1)) ||
+      (near(b, 610.9, -6.2) && near(a, 724.9, -22.1))
+    );
+  }
+  if (tier === 'footpath') {
+    return (
+      (near(a, 611.3, -1.1) && near(b, 728.0, -19.1)) ||
+      (near(b, 611.3, -1.1) && near(a, 728.0, -19.1))
+    );
+  }
+  return false;
+}
+
 // The packaged grid has a 10 m pitch. On a switchback a single sample can
 // fall on a retaining wall instead of the carriageway. Blend only the road
 // corridor towards its local centre-line profile using a physical metric radius
 // (16 m converted via step), on a separate display grid.
 export function gradeRoadCorridors(data, roads, radiusMeters = 16.0, maxDeltaM = 4.0) {
-  const { cols, rows, xMin, zMin, heights, step, scale } = data;
-  const { sampleRaw } = createTerrainSampler(data);
+  const { cols, rows, xMin, zMin, step, scale } = data;
+  // Remove the aerial LiDAR bridge-deck hump baked into the 10m DTM over East Rail
+  // & Tolo Highway (x in [638, 704], z in [-35, +15]) so trains & highway run flat beneath.
+  const heights = Float32Array.from(data.heights);
+  const rNorth = Math.max(0, Math.min(rows - 1, Math.round((-40 - zMin) / step)));
+  const rSouth = Math.max(0, Math.min(rows - 1, Math.round((20 - zMin) / step)));
+  const cMin = Math.max(0, Math.round((638 - xMin) / step));
+  const cMax = Math.min(cols - 1, Math.round((704 - xMin) / step));
+  if (rSouth > rNorth) {
+    for (let c = cMin; c <= cMax; c++) {
+      const hN = heights[rNorth * cols + c];
+      const hS = heights[rSouth * cols + c];
+      for (let r = rNorth + 1; r < rSouth; r++) {
+        const t = (r - rNorth) / (rSouth - rNorth);
+        const interp = hN + (hS - hN) * t;
+        const idx = r * cols + c;
+        if (heights[idx] > interp) heights[idx] = interp;
+      }
+    }
+  }
+  const cleanedData = { ...data, heights };
+  const { sampleRaw } = createTerrainSampler(cleanedData);
   const radiusCells = radiusMeters / step;
   const radiusSq = radiusCells * radiusCells;
   const sums = new Float64Array(heights.length);
@@ -368,6 +413,7 @@ export function gradeRoadCorridors(data, roads, radiusMeters = 16.0, maxDeltaM =
   const influence = new Float32Array(heights.length);
   for (const tier of ['campus', 'highway', 'rail']) {
     for (const line of roads[tier] || []) {
+      if (isOverpassSpan(tier, line)) continue;
       for (const [x, z] of line) {
         const cx = (x - xMin) / step, cz = (z - zMin) / step;
         const h = sampleRaw(x, z) / scale;
@@ -559,7 +605,7 @@ export function benchRoadCarriageways(terrain5m, raw10m, roadsData, buildings = 
   for (const tier of ['highway', 'campus', 'rail', 'service']) {
     const cfg = TIER_CFG[tier];
     for (const line of roadsData[tier] || []) {
-      if (line.length < 2) continue;
+      if (line.length < 2 || isOverpassSpan(tier, line)) continue;
       const ids = new Int32Array(line.length);
       for (let i = 0; i < line.length; i++) {
         ids[i] = getNode(line[i][0], line[i][1], cfg.prio);
