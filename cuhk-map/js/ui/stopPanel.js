@@ -70,7 +70,7 @@ export function initStopPanel({
     if (!stop || !stopEtaListEl || !callbacks.getStopLiveEtas) return;
     const { clockText, liveMode: isLive, items } = callbacks.getStopLiveEtas(stop.id);
     if (stopEtaClockEl) {
-      stopEtaClockEl.textContent = `${clockText.slice(0, 5)}${isLive ? ' · 實時' : ' · 時刻預估'}`;
+      stopEtaClockEl.textContent = `${clockText.slice(0, 5)}\n${isLive ? '實時' : '時刻預估'}`;
     }
     if (!items.length) {
       departures.disconnect();
