@@ -252,7 +252,7 @@
                         "type": "family-name",
                         "text": "Alaoglu",
                         "prons": [
-                            "{{el|orig}} {{lang|el|Αλάογλου|Aláoglou}} {{ipa|el|a.ˈlao.ɣlu}} {{audio|el-GR-alaoglu.mp3}} {{ref|forvo|αλάογλου|el|Αλάογλου}}",
+                            "{{el|orig}} {{lang|el|Αλάογλου|Aláoglou}} {{ipa|el|a.ˈlao.ɣlu}} {{audio|el-GR-alaoglu.mp3}}",
                             "{{en|aprx}} {{ipb|en|ə.ˈlaʊ.ɡluː}} {{audio|en-GB-alaoglu.mp3}}",
                             "* {{ja|tran}} {{lang|ja|アラオグル|Araoguru}}",
                             "* {{ru|tran}} {{lang|ru|Алаоглу|Alaoglu}}",
@@ -389,7 +389,7 @@
                         "type": "family-name",
                         "text": "al-Khwarizmi",
                         "prons": [
-                            "{{fa|orig}} {{lang|fa|خوارزمی|Khwārazmī}} {{ipa|fa|ˌχɒˑ.ɾaz.ˈmiˑ|ˌxɒː.raz.ˈmiː}} {{audio|fa-IR-khwarizmi.mp3}} {{ref|forvo|خوارزمی|fa|{{lang|fa|خوارزمی}}}}",
+                            "{{fa|orig}} {{lang|fa|خوارزمی|Khwārazmī}} {{ipa|fa|ˌχɒˑ.ɾaz.ˈmiˑ|ˌxɒː.raz.ˈmiː}} {{audio|fa-IR-khwarizmi.mp3}}",
                             "{{ar}} {{lang|ar|الخوارزمي|al-Khawārizmī}} {{ipa|ar|ɐ̟l.χɐ̟.ˈwɐ̟ː.ɾɪz̪.mi|al.xa.ˈwaː.riz.mi}} {{audio|ar-XA-al-khawarizmi.mp3}}",
                             "{{en|orig*}} {{ipb|en|æl.ˈkwɒr.ɪz.mi}} {{ref|webster|al-khwarizmi|Khwārizmī, al-}}",
                             "* {{ja|tran}} {{lang|ja|フワーリズミー|Fuwārizumī}}",
@@ -2735,7 +2735,7 @@
                         "type": "family-name",
                         "text": "Čech",
                         "prons": [
-                            "{{cs|orig}} {{ipa|cs|ˈt͡ʃɛx}} {{audio|cs-CZ-cech.mp3}} {{ref|forvo|čech|cs|Čech}}",
+                            "{{cs|orig}} {{ipa|cs|ˈt͡ʃɛx}} {{audio|cs-CZ-cech.mp3}}",
                             "{{en|aprx}} {{ipb|en|ˈt͡ʃɛk}}",
                             "* {{ja|tran}} {{lang|ja|チェック|Chekku}}",
                             "* {{ru|tran}} {{lang|ru|Чех|Chekh}}",
@@ -9463,7 +9463,7 @@
                         "text": "Menelaus",
                         "prons": [
                             "{{el|orig}}",
-                            "> {{el-gre|orig*}} {{lang|el|Μενέλαος|Menélaos}} {{ipa|el|me.ˈne.laos}} {{audio|el-GR-menelaus.mp3}} {{ref|forvo|μενέλαος|el|Μενέλαος}}",
+                            "> {{el-gre|orig*}} {{lang|el|Μενέλαος|Menélaos}} {{ipa|el|me.ˈne.laos}} {{audio|el-GR-menelaus.mp3}}",
                             "> {{el-grc|orig*|reconstructed}} {{lang|grc|Μενέλαος|Menélāos}} {{ipb|grc|me.né.laː.os}}",
                             "{{en|aprx}} {{ipb|en|ˌmɛn.ɪ.ˈleɪ.əs}}",
                             "* {{ja|tran}} {{lang|ja|メネラウス|Menerausu}}",
@@ -11298,7 +11298,7 @@
                         "text": "Ptolemy",
                         "prons": [
                             "{{el|orig}}",
-                            "> {{el-gre|orig*}} {{lang|el|Πτολεμαίος|Ptolemaíos}} {{ipa|el|pto.le.ˈmeos}} {{audio|el-GR-ptolemaios.mp3}} {{ref|forvo|πτολεμαίος|el|Πτολεμαίος}}",
+                            "> {{el-gre|orig*}} {{lang|el|Πτολεμαίος|Ptolemaíos}} {{ipa|el|pto.le.ˈmeos}} {{audio|el-GR-ptolemaios.mp3}}",
                             "> {{el-grc|orig*|reconstructed}} {{lang|grc|Πτολεμαῖος|Ptolemaîos}} {{ipb|grc|pto.le.ˈmâi.os}}",
                             "{{en|orig*}} {{ipb|en|ˈtɒl.ə.mi}}",
                             "* {{ja|tran}} {{lang|ja|プトレマイオス|Putoremaiosu}}",
@@ -11553,7 +11553,7 @@
                         "type": "full-name",
                         "text": "Srinivasa Aiyangar Ramanujan",
                         "prons": [
-                            "{{ta|orig}} {{lang|ta|ஸ்ரீனிவாஸ ஐயங்கார் ராமானுஜன்|Srīṉivāsa Aiyaṅkār Rāmāṉujaṉ}} {{ipa|ta|s̪ɾiː.ni.ʋɑː.s̪ə ʌɪ.jʌŋ.ɡɑːɾ ɾɑː.mɑː.nɯ.d͡ʓən|sriː.ni.ʋɑː.sə əɪ.jəŋ.ɡɑːr rɑː.mɑː.nɯ.d͡ʒən}} {{audio|ta-IN-srinivasa-aiyangar-ramanujan.mp3}} {{ref|forvo|ஸ்ரீனிவாஸ_ஐயங்கார்_ராமானுஜன்|ta|{{lang|ta|ஸ்ரீனிவாஸ ஐயங்கார் ராமானுஜன்}}}}"
+                            "{{ta|orig}} {{lang|ta|ஸ்ரீனிவாஸ ஐயங்கார் ராமானுஜன்|Srīṉivāsa Aiyaṅkār Rāmāṉujaṉ}} {{ipa|ta|s̪ɾiː.ni.ʋɑː.s̪ə ʌɪ.jʌŋ.ɡɑːɾ ɾɑː.mɑː.nɯ.d͡ʓən|sriː.ni.ʋɑː.sə əɪ.jəŋ.ɡɑːr rɑː.mɑː.nɯ.d͡ʒən}} {{audio|ta-IN-srinivasa-aiyangar-ramanujan.mp3}}"
                         ]
                     }
                 ],
@@ -12270,7 +12270,7 @@
                         "type": "family-name",
                         "text": "Schur",
                         "prons": [
-                            "{{he|orig}} {{lang|he|שור|Shor}} {{ipa|he|ˈʃoʁ}} {{audio|he-IL-shor.mp3}} {{ref|forvo|שור|he|{{lang|he|שור}}}}",
+                            "{{he|orig}} {{lang|he|שור|Shor}} {{ipa|he|ˈʃoʁ}} {{audio|he-IL-shor.mp3}}",
                             "{{de|orig}} {{ipa|de|ˈʃuːʁ}} {{audio|de-DE-schur.mp3}}",
                             "{{en|aprx}} {{ipb|en|ˈʃʊər}}",
                             "* {{ja|tran}} {{lang|ja|シューア|Shūa}}",
@@ -15138,7 +15138,7 @@
                         "text": "Yau",
                         "prons": [
                             "{{zh|orig}}",
-                            "> {{zh-yue|orig*}} {{lang|yue|丘|Yāu}} {{ipa|yue|ˈjɐu˥}} {{audio|yue-CN-yau.mp3}} {{ref|forvo|丘|yue|{{lang|zh|丘}}}}",
+                            "> {{zh-yue|orig*}} {{lang|yue|丘|Yāu}} {{ipa|yue|ˈjɐu˥}} {{audio|yue-CN-yau.mp3}}",
                             "> {{zh-cmn|orig*}} {{lang|zh|丘|Qiū}} {{ipa|zh|ˈt͡ɕʰɤu˥}} {{audio|zh-CN-qiu.mp3}}",
                             "{{en|aprx}} {{ipb|en|ˈjaʊ}}",
                             "* {{ja|tran}} {{lang|ja|ヤウ|Yau}}",
@@ -15316,7 +15316,7 @@
                         "text": "Zeno",
                         "prons": [
                             "{{el|orig}}",
-                            "> {{el-gre|orig*}} {{lang|el|Ζήνων|Zínon}} {{ipa|el|ˈzi.non}} {{audio|el-GR-zenon.mp3}} {{ref|forvo|ζήνων|el|Ζήνων}}",
+                            "> {{el-gre|orig*}} {{lang|el|Ζήνων|Zínon}} {{ipa|el|ˈzi.non}} {{audio|el-GR-zenon.mp3}}",
                             "> {{el-grc|orig*|reconstructed}} {{lang|grc|Ζήνων|Zḗnōn}} {{ipb|grc|ˈzdɛ̌ː.nɔːn}}",
                             "{{en|orig*}} {{ipb|en|ˈziː.nəʊ}}",
                             "* {{ja|tran}} {{lang|ja|ゼノン|Zenon}}",
@@ -15329,7 +15329,7 @@
                         "text": "Zeno of Elea",
                         "prons": [
                             "{{el|orig}}",
-                            "> {{el-gre|orig*}} {{lang|el|Ζήνων ο Ελεάτης|Zínon o Eleátis}} {{ipa|el|ˈzi.non o e.le.ˈa.tis}} {{audio|el-GR-zenon-o-eleatis.mp3}} {{ref|forvo|ζήνων_ο_ελεάτης|el|Ζήνων ο Ελεάτης}}",
+                            "> {{el-gre|orig*}} {{lang|el|Ζήνων ο Ελεάτης|Zínon o Eleátis}} {{ipa|el|ˈzi.non o e.le.ˈa.tis}} {{audio|el-GR-zenon-o-eleatis.mp3}}",
                             "> {{el-grc|orig*|reconstructed}} {{lang|grc|Ζήνων ὁ Ἐλεάτης|Zḗnōn ho Eleā́tēs}} {{ipb|grc|ˈzdɛ̌ː.nɔːn ho e.le.ˈǎː.tɛːs}}"
                         ]
                     }
