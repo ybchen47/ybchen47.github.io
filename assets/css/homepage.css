@@ -176,7 +176,7 @@ h2:before {display:flex;align-items:center;gap:12px;content:counter(chapter,deci
 .dictionary-nav svg {width:21px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round}
 .nav-inner .dictionary-nav:hover {text-decoration:underline}
 /* Resources */
-.resource-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.resource-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:20px}
 .resource-card {
   padding:clamp(19px,2vw,28px);border:1px solid var(--rule);border-radius:8px;
   background:color-mix(in srgb,var(--wine) 2%,var(--paper));text-decoration:none;
