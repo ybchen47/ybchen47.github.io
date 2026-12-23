@@ -120,15 +120,21 @@
   function draw(now) {
     const dt = Math.min(80, now - previous);
     previous = now;
-    const sample = Math.floor((now - start) / 64);
+    // Stretch each 64 ms sample to 256 ms and glide between adjacent levels.
+    const position = (now - start) / 256;
+    const sample = Math.floor(position);
+    const fraction = position - sample;
     const bands = names[index];
     let settled = true;
     lobes.forEach((lobe, i) => {
-      const energy = parseInt(bands[i][sample] || '0', 16) / 15;
+      const band = bands[i];
+      const from = parseInt(band[sample] || '0', 16);
+      const to = parseInt(band[sample + 1] || '0', 16);
+      const energy = (from + (to - from) * fraction) / 15;
       const range = i === 0 || i === 3 ? .91 : 1.31;
       const target = active ? .08 + range * energy : rest[i];
-      // Fast attacks and slower releases soften the gaps between syllables.
-      const time = !active ? 65 : target > heights[i] ? 37 : 95;
+      // Let peaks fade a little more slowly than they rise.
+      const time = !active ? 90 : target > heights[i] ? 160 : 260;
       heights[i] += (target - heights[i]) * (1 - Math.exp(-dt / time));
       lobe.style.transform = 'scaleY(' + heights[i].toFixed(3) + ')';
       if (Math.abs(heights[i] - rest[i]) > .003) settled = false;
