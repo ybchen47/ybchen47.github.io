@@ -252,23 +252,14 @@ h2:before {display:flex;align-items:center;gap:12px;content:counter(chapter,deci
   #education .entry::before,#education .entry::after {display:none}
 }
 
-/* Scale each lobe around the same baseline, with a left-to-right delay. */
-.wave-lines .pulse {--rest:1;--peak:1.32;--low:.32;transform-origin:0 0;transform:scaleY(var(--rest))}
-.wave-lines .small {--rest:.22;--peak:.74;--low:.12}
+/* Each frequency band moves around the horizontal axis. */
+.wave-lines .pulse {--rest:1;transform-origin:0 0;transform:scaleY(var(--rest))}
+.wave-lines .small {--rest:.22;}
 @media(prefers-reduced-motion:no-preference) {
   .nav-links::after {transition:transform .28s ease,width .28s ease,opacity .16s ease}
   .resource-card {transition:background-color .2s,border-color .2s}
-  .resource-card:is(:hover,:focus-visible) .pulse {
-    animation:voice 1.4s ease-in-out var(--delay,0ms) infinite;
-  }
   .resource-card:is(:hover,:focus-visible) .contours path {animation:terrain 2.8s ease-in-out infinite;animation-delay:calc(var(--i) * 70ms)}
   .resource-card:is(:hover,:focus-visible) .map-pin {animation:pin 2.8s ease-in-out infinite}
-}
-@keyframes voice {
-  0%,100% {transform:scaleY(var(--rest))}
-  18% {transform:scaleY(var(--peak))}
-  52% {transform:scaleY(var(--low))}
-  79% {transform:scaleY(var(--rest))}
 }
 @keyframes terrain {
   0%,100% {transform:translateY(0)}
