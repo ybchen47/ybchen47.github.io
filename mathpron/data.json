@@ -5129,7 +5129,7 @@
                         "type": "full-name",
                         "text": "Kenji Fukaya",
                         "prons": [
-                            "{{ja|orig|need-ver}} {{lang|ja|深谷賢治|Fukaya Kenji}} {{ipa|ja|ɸɯ̥.ꜛkaꜜ.ja keꜜn.ʑi}} {{audio|ja-JP-fukaya-kenji.mp3}}"
+                            "{{ja|orig}} {{lang|ja|深谷賢治|Fukaya Kenji}} {{ipa|ja|ɸɯ̥.ꜛkaꜜ.ja keꜜn.ʑi}} {{audio|ja-JP-fukaya-kenji.mp3}}"
                         ]
                     }
                 ],
@@ -5290,7 +5290,7 @@
                         "type": "family-name",
                         "text": "Gelfand",
                         "prons": [
-                            "{{yi|orig|need-ver}} {{lang|yi|געלפֿאַנד|Gelfand}} {{ipb|yi|ɡɛl.ˈfand}}",
+                            "{{yi|orig}} {{lang|yi|געלפֿאַנד|Gelfand}} {{ipb|yi|ˈɡɛl.fand}}, {{ipb|yi|ɡɛl.ˈfand}}",
                             "{{ru|orig}} {{lang|ru|Гельфанд|Gelfand}} {{ipa|ru|ɡʲilʲ.ˈfant}} {{audio|ru-RU-gelfand.mp3}}",
                             "{{en|aprx}} {{ipb|en|ɡɪl.ˈfɑːnd}}",
                             "* {{ja|tran}} {{lang|ja|ゲルファント|Gerufanto}}",
@@ -9075,7 +9075,7 @@
                         "type": "family-name",
                         "text": "Maclaurin",
                         "prons": [
-                            "{{gd|orig|need-ver}} {{lang|gd|MacLabhruinn}} {{ipa|gd|mak.ˈɫav.ɾən|mak.ˈlˠav.rən}}",
+                            "{{gd|orig}} {{lang|gd|MacLabhruinn}} {{ipa|gd|maxk.ˈɫ̪au.ɾɪɲ|maxk.ˈlˠau.rɪɲ}}",
                             "{{en|orig}} {{ipb|en|mə.ˈklɔː.rən}} {{ref|collins|maclaurin-series|Maclaurin series}}",
                             "> {{en-GB|orig*}} {{ipa|en-GB|mə.ˈklɔː.ɹən}} {{audio|en-GB-maclaurin.mp3}}",
                             "* {{ja|tran}} {{lang|ja|マクローリン|Makurōrin}}",
@@ -9087,7 +9087,7 @@
                         "type": "full-name",
                         "text": "Colin Maclaurin",
                         "prons": [
-                            "{{gd|orig|need-ver}} {{lang|gd|Cailean MacLabhruinn}} {{ipa|gd|ˈkʰa.lan mak.ˈɫav.ɾən|ˈka.lan mak.ˈlˠav.rən}}",
+                            "{{gd|orig}} {{lang|gd|Cailean MacLabhruinn}} {{ipa|gd|ˈkʰa.lan maxk.ˈɫ̪au.ɾɪɲ|ˈka.lan maxk.ˈlˠau.rɪɲ}}",
                             "{{en|orig}} {{ipb|en|ˈkɒl.ᵻn mə.ˈklɔː.rən}}",
                             "> {{en-GB|orig*}} {{ipa|en-GB|ˈkɒl.ɪn mə.ˈklɔː.ɹən}} {{audio|en-GB-colin-maclaurin.mp3}}"
                         ]
@@ -11723,7 +11723,7 @@
                         "type": "family-name",
                         "text": "Rinow",
                         "prons": [
-                            "{{de|orig|need-ver}} {{ipa|de|ˈʁiː.no}} {{audio|de-DE-rinow.mp3}}",
+                            "{{de|orig}} {{ipa|de|ˈʁiː.no}} {{audio|de-DE-rinow.mp3}}",
                             "{{en|aprx}} {{ipb|en|ˈriː.nəʊ}}",
                             "* {{ja|tran}} {{lang|ja|リノー|Rinō}}",
                             "* {{ru|tran}} {{lang|ru|Ринов|Rinov}}",
@@ -14369,8 +14369,8 @@
                         "prons": [
                             "{{fr|orig}} {{ipa|fr|ˈvjɛt}} {{audio|fr-FR-viete.mp3}}",
                             "{{la}} {{lang|la|Vieta}}",
-                            "> {{la+classical|orig*|need-ver}} {{lang*|la|Vieta}} {{ipa|la|wɪ.ˈeː.t̪ɐ|wɪ.ˈeː.ta}}",
-                            "> {{la+eccles|need-ver}} {{ipa|la|vi.ˈɛː.t̪a}}",
+                            "> {{la+classical|orig*}} {{lang*|la|Vieta}} {{ipa|la|wɪ.ˈeː.t̪ɐ|wɪ.ˈeː.ta}}",
+                            "> {{la+eccles}} {{ipa|la|vi.ˈɛː.t̪a}}",
                             "{{en|aprx}} {{ipb|en|ˌviː.ˈɛt}}, {{lang|la|Vieta}} {{ipb|en|ˌviː.ˈɛt.ə}}",
                             "* {{ja|tran}} {{lang|ja|ビエト|Bieto}}",
                             "* {{ru|tran}} {{lang|ru|Виет|Viyet}}",
