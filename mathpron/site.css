@@ -968,6 +968,10 @@ h3 .text-tag { margin-left: 12px; }
 .pron-list { padding-left: 1.65em; }
 .pron-list li { text-indent: 0; padding: 4px 0; }
 .pron-list li::before { margin-left: -1.2em; margin-right: .85em; color: var(--mute); }
+.changes-list { margin: .6em 0 1em; padding-left: 1.5em; }
+.changes-list li { text-indent: 0; padding: 5px 0; }
+.changes-list li::before { margin-left: -1.15em; margin-right: .7em; color: var(--mute); }
+.changes-list code { font-size: .88em; padding: 1px 5px; border-radius: 4px; background: var(--rule-soft); }
 .expander { margin-left: 2em; }
 footer { text-align: center; color: var(--mute); padding: 38px 16px 48px; font-size: 14px; }
 

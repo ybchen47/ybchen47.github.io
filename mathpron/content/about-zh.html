@@ -1,10 +1,19 @@
 <p>目前，这个项目包含 {{stat|entries}} 个条目。</p>
 
 <h2>来源与许可</h2>
-<p>本词典基于 mathpron 项目贡献者编写的 {{link|https://github.com/ssunqf/mathpron.github.io/tree/7bc4e76a8a00a05b8d2dd45504292e4f198648a7|Mathpron 存档版}}（7bc4e76）。本版保留原词条，重新设计了界面，增加了列表试听与键盘搜索，更新了说明文字，并将原版中的 Forvo 录音全部替换为语音合成音频。高斯插图由 AI 生成。本版独立维护。</p>
+<p>本词典基于 mathpron 项目贡献者编写的 {{link|https://github.com/ssunqf/mathpron.github.io/tree/7bc4e76a8a00a05b8d2dd45504292e4f198648a7|Mathpron 存档版}}（7bc4e76），由本站独立维护。</p>
 <p>原项目按 {{link|https://creativecommons.org/licenses/by-sa/4.0/|CC BY-SA 4.0}} 发布其有权许可的内容。本版对这部分内容的改编也按同一许可发布。转载时请注明作者和来源、附上许可链接并标明改动。</p>
-<p>原版中标注来自 Forvo 的 10 条录音（以及 1 条未引用的历史录音文件）已在本版中全部替换为新生成的语音合成音频，本站不再分发任何 Forvo 录音。第三方素材的权利仍归各自权利人，二次使用前请核实相关授权。</p>
+<p>本站已将原版中的 Forvo 录音全部替换为新生成的语音合成音频，不再分发任何 Forvo 录音。第三方素材的权利仍归各自权利人，二次使用前请核实相关授权。</p>
 <p>程序采用 {{link|https://github.com/ybchen47/ybchen47.github.io/blob/main/mathpron/LICENSE|MIT 许可}}。另见 {{link|./jquery-license.txt|jQuery 许可}} 和 {{link|./fonts/OFL.txt|字体许可}}。</p>
+
+<h2>与原版的改动</h2>
+<p>相较原版存档（7bc4e76），本版主要作了以下调整：</p>
+<ul class="changes-list">
+    <li><strong>音频替换与清理</strong>：将原版中标注来自 Forvo 的 10 条录音（Čech、Alaoglu、Menelaus、Ptolemy、Zeno / Zeno of Elea、al-Khwarizmi、Schur、Ramanujan、Yau）全部替换为各语种神经语音合成音频，移除对应 Forvo 音频脚注，并清理了 1 个未引用的历史录音文件（<code>de-DE-baer-1.mp3</code>）。</li>
+    <li><strong>词条核实与音标修订</strong>：修复 <code>al-Khwarizmi</code> 简介字段的模板语法错误；经词典与音系资料核对，确认并移除了 Rinow、深谷賢治、Viète、Gelfand、Maclaurin 共 5 个词条的“需要确认”标记，并修订了 Gelfand（意第绪语）与 Maclaurin（苏格兰盖尔语）的音标（岩澤健吉与 Louis Joel Mordell 仍保留“需要确认”）。</li>
+    <li><strong>界面与交互改进</strong>：重新设计页面视觉，新增深色模式、顶部主页导航与 AI 生成的高斯插图；增加列表内联试听、键盘快捷搜索与防抖、脚注滚动高亮、音标浮层边界自适应及键盘无障碍操作，并修复了部分词条索引行源语言读音与音频按钮的匹配问题。</li>
+    <li><strong>校验与说明维护</strong>：新增自动化数据校验脚本（<code>validate.py</code>）检查模板语法、条目索引与音频引用完整性，并更新了来源、许可与音频说明。</li>
+</ul>
 
 <h2>原作者的音频说明</h2>
 <p>原项目中的音频大多数是由 AI 合成的（原版中少量取自 {{link|https://forvo.com/|Forvo}} 的音频已在本版中全部替换为 AI 合成音频）。AI 的发音通常更加清晰，并且不带地方口音。当然，AI 经常读错数学家的名字，也经常产生瑕疵，这些都需要手动编辑来修正。</p>
