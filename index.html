@@ -21,7 +21,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="assets/css/homepage.css?v=7" />
+  <link rel="stylesheet" href="assets/css/homepage.css?v=8" />
 
   <!-- MathJax 3 for LaTeX mathematical expressions -->
   <script>
@@ -114,28 +114,33 @@
         </div>
       </div>
       <figure class="poisson" hidden>
-        <svg viewBox="-210 -176 420 352" tabindex="0" role="slider" aria-label="Rotate the log-symplectic torus"
-             aria-valuemin="0" aria-valuemax="360" aria-valuenow="75" aria-describedby="torus-description">
-          <title>Log-symplectic torus · Drag or use the arrow keys to rotate</title>
-          <desc id="torus-description">Drag horizontally or use the arrow keys. The two highlighted trefoil knots are the zero set of the Poisson tensor. Each winds twice around the torus and three times around its tube. Dashed segments lie on the far side.</desc>
-          <g transform="rotate(-29)">
-            <path id="surface" fill-rule="evenodd" clip-rule="evenodd"/>
-            <clipPath id="torus-clip">
-              <use href="#surface" clip-rule="evenodd"/>
-            </clipPath>
-            <g clip-path="url(#torus-clip)">
-              <g class="hidden-curves">
-                <path id="back-0"/>
-                <path id="back-1" class="gold"/>
-              </g>
-              <path id="net"/>
-              <g class="zero-set">
-                <path id="front-0"/>
-                <path id="front-1" class="gold"/>
+        <div class="model-frame">
+          <svg viewBox="-210 -176 420 352" tabindex="0" role="slider" aria-label="Rotate the log-symplectic torus"
+               aria-valuemin="0" aria-valuemax="360" aria-valuenow="75" aria-describedby="torus-description">
+            <title>Click to enlarge · Drag to rotate</title>
+            <desc id="torus-description">Drag horizontally or use the arrow keys. Press Enter to enlarge. The two highlighted trefoil knots are the zero set of the Poisson tensor. Each winds twice around the torus and three times around its tube. Dashed segments lie on the far side.</desc>
+            <g transform="rotate(-29)">
+              <path id="surface" fill-rule="evenodd" clip-rule="evenodd"/>
+              <clipPath id="torus-clip">
+                <use href="#surface" clip-rule="evenodd"/>
+              </clipPath>
+              <g clip-path="url(#torus-clip)">
+                <g class="hidden-curves">
+                  <path id="back-0"/>
+                  <path id="back-1" class="gold"/>
+                </g>
+                <path id="net"/>
+                <g class="zero-set">
+                  <path id="front-0"/>
+                  <path id="front-1" class="gold"/>
+                </g>
               </g>
             </g>
-          </g>
-        </svg>
+          </svg>
+          <button class="enlarge" type="button" aria-label="Enlarge and explore the geometry" aria-haspopup="dialog" title="Explore the geometry">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M21 3l-7 7M9 21H3v-6m0 6 7-7"/></svg>
+          </button>
+        </div>
         <figcaption>\(\pi = \sin(3u-2v)\,\partial_u \wedge \partial_v\)</figcaption>
       </figure>
     </section>
@@ -233,28 +238,30 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
           </span>
           <svg class="resource-art" viewBox="0 0 280 130" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <g stroke-width="1.25">
-                <path d="M28 52c32 0 35 -10 61 -10s31 -3 48 -3 24 -18 42 -18 30 10 41 10" />
-                <path d="M31 56c32 0 35 -14 61 -14s31 1 48 1 24 -18 42 -18 30 10 41 10" />
-                <path d="M34 60c32 0 35 -19 61 -19s31 6 48 6 24 -18 42 -18 30 10 41 10" />
-                <path d="M37 64c32 0 35 -24 61 -24s31 11 48 11 24 -18 42 -18 30 10 41 10" />
-                <path d="M40 68c32 0 35 -31 61 -31s31 18 48 18 24 -18 42 -18 30 10 41 10" />
-                <path d="M43 72c32 0 35 -36 61 -36s31 23 48 23 24 -18 42 -18 30 10 41 10" />
-                <path d="M46 76c32 0 35 -41 61 -41s31 28 48 28 24 -18 42 -18 30 10 41 10" />
-                <path d="M49 80c32 0 35 -45 61 -45s31 32 48 32 24 -18 42 -18 30 10 41 10" />
-                <path d="M52 84c32 0 35 -46 61 -46s31 33 48 33 24 -18 42 -18 30 10 41 10" />
-                <path d="M55 88c32 0 35 -45 61 -45s31 32 48 32 24 -18 42 -18 30 10 41 10" />
-                <path d="M58 92c32 0 35 -41 61 -41s31 28 48 28 24 -18 42 -18 30 10 41 10" />
-                <path d="M61 96c32 0 35 -36 61 -36s31 23 48 23 24 -18 42 -18 30 10 41 10" />
-                <path d="M64 100c32 0 35 -31 61 -31s31 18 48 18 24 -18 42 -18 30 10 41 10" />
-                <path d="M67 104c32 0 35 -24 61 -24s31 11 48 11 24 -18 42 -18 30 10 41 10" />
-                <path d="M70 108c32 0 35 -19 61 -19s31 6 48 6 24 -18 42 -18 30 10 41 10" />
-                <path d="M73 112c32 0 35 -14 61 -14s31 1 48 1 24 -18 42 -18 30 10 41 10" />
+              <g class="contours" stroke-width="1.25">
+                <path style="--i:0" d="M28 52c32 0 35 -10 61 -10s31 -3 48 -3 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:1" d="M31 56c32 0 35 -14 61 -14s31 1 48 1 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:2" d="M34 60c32 0 35 -19 61 -19s31 6 48 6 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:3" d="M37 64c32 0 35 -24 61 -24s31 11 48 11 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:4" d="M40 68c32 0 35 -31 61 -31s31 18 48 18 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:5" d="M43 72c32 0 35 -36 61 -36s31 23 48 23 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:6" d="M46 76c32 0 35 -41 61 -41s31 28 48 28 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:7" d="M49 80c32 0 35 -45 61 -45s31 32 48 32 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:8" d="M52 84c32 0 35 -46 61 -46s31 33 48 33 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:9" d="M55 88c32 0 35 -45 61 -45s31 32 48 32 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:10" d="M58 92c32 0 35 -41 61 -41s31 28 48 28 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:11" d="M61 96c32 0 35 -36 61 -36s31 23 48 23 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:12" d="M64 100c32 0 35 -31 61 -31s31 18 48 18 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:13" d="M67 104c32 0 35 -24 61 -24s31 11 48 11 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:14" d="M70 108c32 0 35 -19 61 -19s31 6 48 6 24 -18 42 -18 30 10 41 10" />
+                <path style="--i:15" d="M73 112c32 0 35 -14 61 -14s31 1 48 1 24 -18 42 -18 30 10 41 10" />
               </g>
               <path d="M28 52l45 60 192 -21 -45 -60Z" stroke-dasharray="3 4" opacity=".55"/>
               <path d="M190 48V66" stroke-dasharray="2 3"/>
-              <path d="M190 48C187 43 176 33 176 25a14 14 0 1 1 28 0c0 8-11 18-14 23Z" fill="var(--paper)" stroke-width="2"/>
-              <circle cx="190" cy="25" r="5" fill="currentColor"/>
+              <g class="map-pin">
+                <path d="M190 48C187 43 176 33 176 25a14 14 0 1 1 28 0c0 8-11 18-14 23Z" fill="var(--paper)" stroke-width="2"/>
+                <circle cx="190" cy="25" r="5" fill="currentColor"/>
+              </g>
           </svg>
           <h3>CUHK Map</h3>
           <p>Explore CUHK in 3D, find shuttle bus and paid minibus routes, and check dining hours.</p>
@@ -309,6 +316,46 @@
     </div>
   </footer>
 
-  <script src="assets/js/homepage.js?v=6"></script>
+  <dialog id="geometry" aria-label="Explore Poisson geometry">
+    <div class="model-bar">
+      <div role="group" aria-label="Choose a model">
+        <button type="button" aria-pressed="true" data-model="torus">Torus</button>
+        <button type="button" aria-pressed="false" data-model="sphere">Sphere</button>
+        <button type="button" aria-pressed="false" data-model="leaves">Symplectic leaves</button>
+      </div>
+      <button type="button" class="dismiss" aria-label="Close geometry viewer" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg>
+      </button>
+    </div>
+    <div class="model-body">
+      <div>
+        <div class="poisson stage"></div>
+        <p class="model-hint">Drag horizontally or use the arrow keys.</p>
+      </div>
+      <div class="model-notes" aria-live="polite">
+        <div id="note-torus">
+          <h2>Log-symplectic torus</h2>
+          <p class="equation">\(\pi = \sin(3u-2v)\,\partial_u \wedge \partial_v\)</p>
+          <p>Follow either colored curve. It winds twice around the torus and three times around the tube before closing into a trefoil knot.</p>
+          <p>The Poisson tensor vanishes along these two knots and changes sign across each one. The two open regions between them are symplectic leaves.</p>
+        </div>
+        <div id="note-sphere" hidden>
+          <h2>Poisson sphere</h2>
+          <p class="equation">\(\pi = z\,\pi_{\mathrm{area}}\)</p>
+          <p>Multiply the Poisson tensor of the unit sphere’s area form by the height <i>z</i>. The gold equator marks the points where this tensor vanishes.</p>
+          <p>Each open hemisphere is a symplectic leaf. On the equator, every point is a leaf of its own.</p>
+        </div>
+        <div id="note-leaves" hidden>
+          <h2>Symplectic leaves</h2>
+          <p class="equation">\(C(x,y,z) = z - x^2 - y^2\)</p>
+          <p>For the Poisson bracket \(\{f,g\}=\nabla C\cdot(\nabla f\times\nabla g)\), every Hamiltonian flow preserves <i>C</i>.</p>
+          <p>Each level of <i>C</i> is a paraboloid and a single symplectic leaf. The drawing shows parts of three leaves, with one highlighted in gold.</p>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="assets/js/homepage.js?v=8"></script>
+  <script src="assets/js/geometry.js?v=1"></script>
 </body>
 </html>

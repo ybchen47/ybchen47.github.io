@@ -30,108 +30,48 @@
     });
   }
 
-  const links = [...document.querySelectorAll('.nav-links a')];
-  const sections = [...document.querySelectorAll('.section')];
+  const nav = document.querySelector('.nav-links');
+  const header = document.querySelector('.site-nav');
+  const links = [...nav.querySelectorAll('a')];
+  const sections = links.map(link => document.querySelector(link.hash));
+  let active, hovered;
+
+  function underline() {
+    const link = hovered || nav.querySelector('a:focus-visible') || active;
+    nav.classList.toggle('has-line', !!link);
+    if (link) {
+      nav.style.setProperty('--left', link.offsetLeft + 'px');
+      nav.style.setProperty('--length', link.offsetWidth + 'px');
+    }
+  }
   function markSection() {
-    const boundary = document.querySelector('header').offsetHeight + 55;
-    const current = sections.filter(s => s.getBoundingClientRect().top <= boundary).pop();
-    for (const link of links) {
-      if (current && link.hash === '#' + current.id) link.setAttribute('aria-current', 'location');
-      else link.removeAttribute('aria-current');
+    const boundary = header.offsetHeight + 55;
+    let next;
+    sections.forEach((section, index) => {
+      if (section.getBoundingClientRect().top <= boundary) next = links[index];
+    });
+    // A tall viewport can reach the end before the last anchor reaches the header.
+    if (window.scrollY > 0 && window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2) {
+      next = links[links.length-1];
     }
+    if (active === next) return;
+    if (active) active.removeAttribute('aria-current');
+    active = next;
+    if (active) active.setAttribute('aria-current', 'location');
+    underline();
   }
-  markSection();
-  window.addEventListener('scroll', markSection, { passive: true });
-  window.addEventListener('resize', markSection);
-
-  // A log-symplectic structure on T². Its zero set consists of two
-  // disjoint (2,3) curves: u = 2t, v = 3t or 3t + π/2.
-  const figure = document.querySelector('.poisson');
-  if (!figure) return;
-  const {sin, cos, atan2, PI} = Math;
-  const turn = 2 * PI, R = 135, r = 55;
-  const tilt = 0.68, eye = Math.sqrt(1 - tilt * tilt);
-
-  // Orthographic projection. With tilt² > r/R the two silhouette
-  // curves do not fold, so the normal determines front/back visibility.
-  function sample(u, v) {
-    const radius = R + r * cos(v);
-    const x = radius * cos(u), y = -radius * sin(u) * tilt - r * sin(v) * eye;
-    return {
-      xy: x.toFixed(2) + ',' + y.toFixed(2),
-      facing: tilt * sin(v) - eye * sin(u) * cos(v)
-    };
+  for (const link of links) {
+    link.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'mouse') { hovered = link; underline(); }
+    });
   }
-
-  function trace(steps, curve) {
-    const parts = ['', ''];
-    let last;
-    for (let i = 0; i <= steps; i++) {
-      const p = curve(turn * i / steps);
-      const side = p.facing >= 0 ? 1 : 0;
-      if (!last) parts[side] += 'M' + p.xy;
-      else {
-        if (side !== last.side) {
-          const fraction = last.facing / (last.facing - p.facing);
-          const edge = curve(turn * (i - 1 + fraction) / steps).xy;
-          parts[last.side] += 'L' + edge;
-          parts[side] += 'M' + edge;
-        }
-        parts[side] += 'L' + p.xy;
-      }
-      last = {side, facing:p.facing};
-    }
-    return parts;
-  }
-
-  const path = (id, d) => figure.querySelector('#' + id).setAttribute('d', d);
-  let outline = '', grid = '';
-  for (const offset of [0, PI]) {
-    for (let i = 0; i < 360; i++) {
-      const u = i * turn / 360;
-      const v = atan2(eye * sin(u), tilt) + offset;
-      outline += (i ? 'L' : 'M') + sample(u,v).xy;
-    }
-    outline += 'Z';
-  }
-  for (let i = 0; i < 84; i++) grid += trace(90, v => sample(turn * i / 84, v))[1];
-  for (let i = 0; i < 32; i++) grid += trace(180, u => sample(u, turn * i / 32))[1];
-  path('surface', outline);
-  path('net', grid);
-
-  // Rotate the viewing azimuth. The unmarked torus is rotationally symmetric.
-  const diagram = figure.querySelector('svg');
-  let azimuth = 75;
-  function rotate(degrees) {
-    azimuth = degrees;
-    diagram.setAttribute('aria-valuenow', Math.round(azimuth));
-    diagram.setAttribute('aria-valuetext', Math.round(azimuth) + ' degrees');
-    const angle = degrees * PI / 180;
-    for (const [i, offset] of [0, PI/2].entries()) {
-      const [back, front] = trace(500, t => sample(2*t + angle, 3*t + offset));
-      path('back-' + i, back);
-      path('front-' + i, front);
-    }
-  }
-  let drag;
-  diagram.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    diagram.setPointerCapture(event.pointerId);
-    drag = {id:event.pointerId, x:event.clientX, start:azimuth};
-  });
-  diagram.addEventListener('pointermove', event => {
-    if (!drag || drag.id !== event.pointerId) return;
-    const delta = (event.clientX - drag.x) * 180 / diagram.getBoundingClientRect().width;
-    rotate(((drag.start + delta) % 360 + 360) % 360);
-  });
-  diagram.addEventListener('lostpointercapture', () => { drag = null; });
-  diagram.addEventListener('keydown', event => {
-    const next = {ArrowRight:azimuth+5, ArrowUp:azimuth+5, ArrowLeft:azimuth-5,
-                  ArrowDown:azimuth-5, Home:0, End:360}[event.key];
-    if (typeof next !== 'number') return;
-    event.preventDefault();
-    rotate(Math.min(360, Math.max(0, next)));
-  });
-  rotate(azimuth);
-  figure.hidden = false;
+  nav.addEventListener('pointerleave', () => { hovered = null; underline(); });
+  nav.addEventListener('focusin', underline);
+  nav.addEventListener('focusout', () => requestAnimationFrame(underline));
+  function refresh() { markSection(); underline(); }
+  window.addEventListener('scroll', markSection, {passive:true});
+  window.addEventListener('resize', refresh);
+  window.addEventListener('load', refresh);
+  document.fonts.ready.then(refresh);
+  refresh();
 })();
