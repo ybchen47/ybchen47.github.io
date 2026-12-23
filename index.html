@@ -21,7 +21,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="assets/css/homepage.css?v=9" />
+  <link rel="stylesheet" href="assets/css/homepage.css?v=10" />
 
   <!-- MathJax 3 for LaTeX mathematical expressions -->
   <script>
@@ -218,17 +218,34 @@
           <svg class="resource-art" viewBox="0 0 280 130" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M14 65H266" opacity=".38"/>
               <path d="M140 9V121" opacity=".45" stroke-dasharray="2 5"/>
-              <g class="wave-lines">
-                <g id="wave"><path d="M18 65C41 65 50 51 72 65S110 142 140 65 186 52 208 65 242 65 262 65"/></g>
-                <use href="#wave" transform="translate(0 130) scale(1 -1)" opacity="0.88"/>
-                <use href="#wave" transform="translate(0 117) scale(1 -0.8)" opacity="0.76"/>
-                <use href="#wave" transform="translate(0 104) scale(1 -0.6)" opacity="0.64"/>
-                <use href="#wave" transform="translate(0 91) scale(1 -0.4)" opacity="0.52"/>
-                <use href="#wave" transform="translate(0 78) scale(1 -0.2)" opacity="0.40"/>
-                <use href="#wave" transform="translate(0 52) scale(1 0.2)" opacity="0.40"/>
-                <use href="#wave" transform="translate(0 39) scale(1 0.4)" opacity="0.52"/>
-                <use href="#wave" transform="translate(0 26) scale(1 0.6)" opacity="0.64"/>
-                <use href="#wave" transform="translate(0 13) scale(1 0.8)" opacity="0.76"/>
+              <defs>
+                <path id="wave-arc" d="M0 0C12 -17 16 -36 34 -36S56 -17 68 0"/>
+                <g id="wave-lobe">
+                  <use href="#wave-arc"/>
+                  <use href="#wave-arc" transform="scale(1 -1)" opacity=".88"/>
+                  <use href="#wave-arc" transform="scale(1 0.8)" opacity="0.76"/>
+                  <use href="#wave-arc" transform="scale(1 -0.8)" opacity="0.76"/>
+                  <use href="#wave-arc" transform="scale(1 0.6)" opacity="0.64"/>
+                  <use href="#wave-arc" transform="scale(1 -0.6)" opacity="0.64"/>
+                  <use href="#wave-arc" transform="scale(1 0.4)" opacity="0.52"/>
+                  <use href="#wave-arc" transform="scale(1 -0.4)" opacity="0.52"/>
+                  <use href="#wave-arc" transform="scale(1 0.2)" opacity="0.40"/>
+                  <use href="#wave-arc" transform="scale(1 -0.2)" opacity="0.40"/>
+                </g>
+              </defs>
+              <g class="wave-lines" transform="translate(0 65)">
+                <g transform="translate(18 0) scale(.794118 1)">
+                  <g class="pulse small"><use href="#wave-lobe"/></g>
+                </g>
+                <g transform="translate(72 0)">
+                  <g class="pulse" style="--delay:210ms"><use href="#wave-lobe"/></g>
+                </g>
+                <g transform="translate(140 0)">
+                  <g class="pulse" style="--delay:420ms"><use href="#wave-lobe"/></g>
+                </g>
+                <g transform="translate(208 0) scale(.794118 1)">
+                  <g class="pulse small" style="--delay:630ms"><use href="#wave-lobe"/></g>
+                </g>
               </g>
               <circle cx="140" cy="65" r="3" fill="currentColor"/>
           </svg>
