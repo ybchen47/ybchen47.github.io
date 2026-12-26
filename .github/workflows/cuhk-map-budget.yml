@@ -1,0 +1,27 @@
+name: CUHK Map Performance Budget
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cuhk-map/**'
+      - '.github/workflows/cuhk-map-budget.yml'
+  pull_request:
+    paths:
+      - 'cuhk-map/**'
+      - '.github/workflows/cuhk-map-budget.yml'
+
+jobs:
+  budget:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check CUHK Map gzip size budgets
+        run: node cuhk-map/scripts/check-budget.mjs
