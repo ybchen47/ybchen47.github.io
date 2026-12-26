@@ -1,0 +1,1895 @@
+{
+  "r1806438": {
+    "code": "LSB",
+    "aliases": [
+      "邵逸夫夫人樓",
+      "Lady Shaw"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT1": "1",
+      "LT2": "1",
+      "LT3": "1",
+      "LT4": "1",
+      "LT5": "1",
+      "LT6": "1",
+      "C1": "G",
+      "C2": "G",
+      "C3": "G",
+      "C4": "G"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 21.1,
+        "z": 136,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -12.1,
+        "z": 80.9,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -45.2,
+        "z": 77.4,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w201907981": {
+    "code": "YIA",
+    "aliases": [
+      "康本",
+      "康本園",
+      "Yasumoto"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT1": "G",
+      "LT2": "G",
+      "LT3": "G",
+      "LT4": "2",
+      "LT5": "2",
+      "LT6": "2",
+      "LT7": "2",
+      "LT8": "2",
+      "LT9": "2"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk); alias '康本' common campus short name",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 432.2,
+        "z": 388.4,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 435.7,
+        "z": 419.4,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 412.2,
+        "z": 407,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135311808": {
+    "code": "ERB",
+    "aliases": [
+      "蒙民偉工程大樓",
+      "工程大樓",
+      "William Mong"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT": "8–9"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 119.8,
+        "z": 209.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134410719": {
+    "code": "MMW",
+    "aliases": [
+      "蒙民偉",
+      "Mong Man Wai"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT1": "7",
+      "LT2": "7"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 230.7,
+        "z": 22.3,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 207.2,
+        "z": -52.7,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 238.6,
+        "z": 28.6,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w188010216": {
+    "code": "LSK",
+    "aliases": [
+      "李兆基",
+      "Lee Shau Kee"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT1": "LG",
+      "LT2": "LG",
+      "LT3": "UG",
+      "LT4": "UG",
+      "LT5": "UG",
+      "LT6": "1",
+      "LT7": "1"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -344.4,
+        "z": 31.5,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -370.8,
+        "z": 2.8,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -300.6,
+        "z": 3.1,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135156233": {
+    "code": "ELB",
+    "aliases": [
+      "利黃瑤璧",
+      "Esther Lee"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT1": "G",
+      "LT2": "G",
+      "LT3": "G",
+      "LT4": "UG"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 142.2,
+        "z": 624.2,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 162.9,
+        "z": 620.7,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w138223979": {
+    "code": "CKB",
+    "aliases": [
+      "陳國本",
+      "Chen Kou Bun"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT3": "UG"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 57.7,
+        "z": 506,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w185266979": {
+    "code": "CYT",
+    "aliases": [
+      "鄭裕彤",
+      "Cheng Yu Tung",
+      "酒店樓"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT1": "1",
+      "LT1A": "1",
+      "LT1B": "1",
+      "LT4": "3",
+      "LT5": "3"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 360.7,
+        "z": 820.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w138223977": {
+    "code": "FYB",
+    "aliases": [
+      "王福元",
+      "Wong Foo Yuan"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT4": "UG"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 51.8,
+        "z": 570.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 80.5,
+        "z": 533.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 88.1,
+        "z": 548.9,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w138223978": {
+    "code": "SB",
+    "aliases": [
+      "信和",
+      "Sino"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) & Campus Map (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -6.4,
+        "z": 475.1,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135181545": {
+    "code": "HYS",
+    "aliases": [
+      "許讓成",
+      "Hui Yeung Shing"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 69.9,
+        "z": 559.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135156235": {
+    "code": "HTB",
+    "aliases": [
+      "何添",
+      "Ho Tim"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "B6": "B"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 93.7,
+        "z": 481.9,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 82.7,
+        "z": 488.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 65.6,
+        "z": 497.7,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w201907994": {
+    "code": "WMY",
+    "aliases": [
+      "伍何曼原",
+      "Wu Ho Man Yuen"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) & Campus Map (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 472.4,
+        "z": 376.9,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 458.3,
+        "z": 376.3,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 490.7,
+        "z": 329.9,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w201907977": {
+    "code": "ARC",
+    "aliases": [
+      "建築樓",
+      "建築學院",
+      "AIT",
+      "Lee Shau Kee Architecture"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) & School of Architecture (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 460.4,
+        "z": 433.5,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135312912": {
+    "code": "SHB",
+    "aliases": [
+      "何善衡",
+      "何善衡工程大樓",
+      "Ho Sin-Hang",
+      "TYW",
+      "王統元堂"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "TYWLT": "1"
+    },
+    "source": "CUHK Registry (RES) & Faculty of Engineering (cuhk.edu.hk); TYW LT floor unverified",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 33.6,
+        "z": 191.6,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134410448": {
+    "code": "BMS",
+    "aliases": [
+      "基本醫學大樓",
+      "基本醫",
+      "李卓敏",
+      "Basic Medical Sciences"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) & Faculty of Medicine (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 174.7,
+        "z": 30.2,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 171.3,
+        "z": 62.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 144,
+        "z": 31.5,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134410450": {
+    "code": "SC",
+    "aliases": [
+      "大學科學館",
+      "Science Centre"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "L1": "1",
+      "L2": "1",
+      "L3": "1",
+      "L4": "2",
+      "L5": "2",
+      "LG23": "LG"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 144,
+        "z": 31.5,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 55.7,
+        "z": 44.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 46.6,
+        "z": 44.5,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134410447": {
+    "code": "SCE",
+    "aliases": [
+      "科學館東",
+      "Science Centre East"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 171.3,
+        "z": 62.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 170.9,
+        "z": 85.8,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 170.6,
+        "z": 96.1,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w185740160": {
+    "code": "LHC",
+    "altCodes": [
+      "LPN"
+    ],
+    "aliases": [
+      "潤昌",
+      "黎陳佩昂講堂",
+      "LPN LT",
+      "Y.C. Liang"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LPNLT": "G",
+      "LT": "G"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -43.4,
+        "z": 1.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135265381": {
+    "code": "KKB",
+    "aliases": [
+      "梁銶琚",
+      "Leung Kau Kui"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -441.2,
+        "z": -9.4,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135265380": {
+    "code": "KHB",
+    "altCodes": [
+      "FKH"
+    ],
+    "aliases": [
+      "FKH",
+      "馮景禧",
+      "Fung King Hey",
+      "SWH",
+      "太古堂"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "SWH1": "G",
+      "SWH2": "G"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk); FKH common alternate code",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -334.5,
+        "z": 56.2,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -344.4,
+        "z": 31.5,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -333.4,
+        "z": 42.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w188010213": {
+    "code": "LDS",
+    "altCodes": [
+      "LDK"
+    ],
+    "aliases": [
+      "LDK",
+      "李達三",
+      "Li Dak Sum"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Graduate School Building Abbreviations & RES (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -332.4,
+        "z": 56.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w107139024": {
+    "code": "HCA",
+    "aliases": [
+      "碧秋",
+      "Pi Ch'iu",
+      "Pi Chiu"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) & Campus Development Office (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -41,
+        "z": 30,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -89.7,
+        "z": 30.3,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -85.5,
+        "z": 2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135311802": {
+    "code": "AB1",
+    "aliases": [
+      "教研一",
+      "教研樓1座",
+      "Academic Building 1"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Campus Directory & Departmental Pages (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 9.7,
+        "z": 276.8,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 21.7,
+        "z": 298,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -10.5,
+        "z": 257.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135787366": {
+    "code": "AB2",
+    "aliases": [
+      "教研二",
+      "教研樓2座",
+      "Academic Building 2"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Campus Directory & Faculty of Medicine (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 701.8,
+        "z": -337.1,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134408690": {
+    "code": "NAH",
+    "aliases": [
+      "新亞人文館",
+      "Humanities"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "12": "G",
+      "115": "1"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 67.9,
+        "z": -205.7,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134408689": {
+    "code": "NAA",
+    "aliases": [
+      "新亞誠明館",
+      "誠明",
+      "Cheng Ming"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) Building Abbreviations (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 131.8,
+        "z": -148.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 131.9,
+        "z": -165.3,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "r3086286": {
+    "code": "UCC",
+    "aliases": [
+      "聯合鄭棟材樓",
+      "鄭棟材",
+      "TC Cheng",
+      "T.C. Cheng"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "C1": "1",
+      "C2": "1"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -259.1,
+        "z": -135.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -280.3,
+        "z": -135.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -237.9,
+        "z": -134.5,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135193164": {
+    "code": "UCA",
+    "aliases": [
+      "聯合曾肇添樓",
+      "曾肇添",
+      "Tsang Shiu Tim"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry (RES) Building Abbreviations (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -283.9,
+        "z": -53.1,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135904507": {
+    "code": "SWC",
+    "aliases": [
+      "逸夫大講堂",
+      "Shaw LT",
+      "Shaw College Lecture Theatre"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {
+      "LT": "G"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -549.2,
+        "z": -257.9,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135904506": {
+    "code": "WLS",
+    "aliases": [
+      "文瀾",
+      "Wen Lan Tang"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry / Shaw College Facilities List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -528.3,
+        "z": -383.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "r2532440": {
+    "code": "IBSB",
+    "altCodes": [
+      "LKSB"
+    ],
+    "aliases": [
+      "羅桂祥",
+      "39區生醫樓",
+      "Lo Kwee Seong"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK School of Biomedical Sciences & Campus Directory (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -332.1,
+        "z": -864.3,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w107139044": {
+    "code": "RRSSB",
+    "aliases": [
+      "逸夫科學",
+      "Run Run Shaw Science"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry & Graduate School Building Abbreviations (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 57.8,
+        "z": 133.8,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 78.2,
+        "z": 139.3,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "r2096073": {
+    "code": "ICS",
+    "aliases": [
+      "中研所",
+      "文物館",
+      "Art Museum"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Registry & Institute of Chinese Studies (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -141.5,
+        "z": 73.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -147.3,
+        "z": 86.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w107139030": {
+    "code": "SRRS",
+    "altCodes": [
+      "RRS"
+    ],
+    "aliases": [
+      "邵堂",
+      "Sir Run Run Shaw Hall"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Registry & Graduate School Building Abbreviations (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -0.8,
+        "z": 2.5,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 42.6,
+        "z": 3.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -0.7,
+        "z": 29.9,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135265606": {
+    "code": "BFC",
+    "aliases": [
+      "范記",
+      "BFC can",
+      "Benny",
+      "Benjamin Franklin"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Campus Directory (cuhk.edu.hk); campus dining aliases unverified",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -125.3,
+        "z": 183.7,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135265609": {
+    "code": "JFC",
+    "aliases": [
+      "富爾敦",
+      "John Fulton"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Office of Student Affairs & Campus Directory (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -242.1,
+        "z": 165.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w230129212": {
+    "code": "PSC",
+    "aliases": [
+      "龐萬倫",
+      "Pommerenke"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Office of Student Affairs & Campus Directory (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 203.4,
+        "z": 334.8,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 173.8,
+        "z": 305.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 227.3,
+        "z": 341.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135190717": {
+    "code": "UHC",
+    "aliases": [
+      "保健處",
+      "中大診所",
+      "University Health Centre"
+    ],
+    "specialRooms": {},
+    "source": "CUHK University Health Service (uhs.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 329.9,
+        "z": 40.5,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w174133709": {
+    "code": "UAB",
+    "aliases": [
+      "行政樓",
+      "Admin Building"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Campus Directory & Transport Office (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -202.1,
+        "z": 108.5,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -147.3,
+        "z": 86.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134410449": {
+    "code": "UL",
+    "aliases": [
+      "大圖",
+      "主圖",
+      "大學圖書館",
+      "University Library",
+      "Main Library"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Library (lib.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -191.5,
+        "z": 36.5,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -191.4,
+        "z": 46,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134408696": {
+    "code": "NAL",
+    "aliases": [
+      "新亞圖書館",
+      "新亞圖",
+      "Chien Mu Library"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Library Location Codes (lib.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 179,
+        "z": -181.3,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135193166": {
+    "code": "UCL",
+    "altCodes": [
+      "WCL"
+    ],
+    "aliases": [
+      "聯合圖書館",
+      "聯合圖",
+      "胡忠圖書館",
+      "Wu Chung Library"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Library Location Codes (lib.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -240.1,
+        "z": -126.3,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -240.6,
+        "z": -101.4,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -238,
+        "z": -85.5,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135021154": {
+    "code": "CCL",
+    "altCodes": [
+      "CCML"
+    ],
+    "aliases": [
+      "崇基圖書館",
+      "崇基圖",
+      "Elisabeth Luce Moore"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Library Location Codes (lib.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 173.3,
+        "z": 386.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 222.7,
+        "z": 354.4,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134820401": {
+    "code": "USC",
+    "aliases": [
+      "體中",
+      "大學體中",
+      "Sports Centre"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Physical Education Unit (peu.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 408.6,
+        "z": 174.3,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134818772": {
+    "code": "LN",
+    "aliases": [
+      "嶺南",
+      "嶺體",
+      "Lingnan"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Physical Education Unit & GS Abbreviations (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 167.6,
+        "z": 551.6,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135098351": {
+    "code": "LKC",
+    "aliases": [
+      "李冠春",
+      "Li Koon Chun"
+    ],
+    "specialRooms": {
+      "LT1": "3"
+    },
+    "source": "CUHK Registry (RES) & AVSU Classroom List (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 20.6,
+        "z": 520.5,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135098352": {
+    "code": "LWC",
+    "aliases": [
+      "李慧珍",
+      "Li Wai Chun"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK Chung Chi College & Registry Directory (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 51.8,
+        "z": 570.6,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w194547401": {
+    "code": "WYS",
+    "aliases": [
+      "伍宜孫",
+      "宜孫",
+      "Wu Yee Sun"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Wu Yee Sun College (wys.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -487.1,
+        "z": -226,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "r10266054": {
+    "code": "LWS",
+    "altCodes": [
+      "WS"
+    ],
+    "aliases": [
+      "和聲",
+      "和聲can",
+      "WS can",
+      "Lee Woo Sing"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Lee Woo Sing College (ws.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -293.6,
+        "z": -245,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -317.5,
+        "z": -248.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -242,
+        "z": -272.6,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w230185998": {
+    "code": "MC",
+    "aliases": [
+      "晨興",
+      "Morningside"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Morningside College (morningside.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 390.3,
+        "z": 80.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w194547399": {
+    "code": "CWC",
+    "aliases": [
+      "敬文",
+      "CW Chu"
+    ],
+    "specialRooms": {},
+    "source": "CUHK C.W. Chu College (cwchu.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -58,
+        "z": -600.7,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w1080920665": {
+    "code": "CUHKMC",
+    "aliases": [
+      "中大醫院",
+      "CUHK Medical Centre"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Medical Centre Official Site (cuhkmc.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 374.5,
+        "z": 736.9,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 432.4,
+        "z": 753,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 369,
+        "z": 725,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w696387742": {
+    "code": "PGH1",
+    "aliases": [
+      "研一",
+      "PGH 1",
+      "研究生宿舍一座"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Postgraduate Halls & Transport Office (cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": 538.4,
+        "z": -62.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w667717925": {
+    "code": "PGH2",
+    "aliases": [
+      "研二",
+      "PGH 2",
+      "研究生宿舍二座"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Postgraduate Halls (pgh.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -101.7,
+        "z": -667.6,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w667717927": {
+    "code": "PGH3",
+    "aliases": [
+      "研三",
+      "PGH 3",
+      "研究生宿舍三座"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Postgraduate Halls (pgh.cuhk.edu.hk); confirmed bound to w667717927 (CUHK Jockey Club Postgraduate Hall 3)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -88.7,
+        "z": -712.9,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135264066": {
+    "code": "PGH4",
+    "aliases": [
+      "研四",
+      "PGH 4"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Postgraduate Halls (pgh.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -210.2,
+        "z": -443.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -238.6,
+        "z": -437.9,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135264060": {
+    "code": "PGH5",
+    "aliases": [
+      "研五",
+      "PGH 5"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Postgraduate Halls (pgh.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -191.9,
+        "z": -466.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -233.8,
+        "z": -489.3,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -210.2,
+        "z": -443.6,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135264063": {
+    "code": "PGH6",
+    "aliases": [
+      "研六",
+      "PGH 6"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Postgraduate Halls (pgh.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -233.8,
+        "z": -489.3,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134410446": {
+    "code": "CKK",
+    "aliases": [
+      "高錕",
+      "科學館北座",
+      "Science Centre North"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK CDO Campus Map lists as Science Centre North Block (H10); short code CKK unverified in RES",
+    "verified": false,
+    "entrances": [
+      {
+        "x": 144,
+        "z": 31.5,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 50.3,
+        "z": 3.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 174.7,
+        "z": 22.4,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134410451": {
+    "code": "ML",
+    "aliases": [
+      "馬臨",
+      "科學館南座",
+      "Science Centre South"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "CUHK CDO Campus Map lists as Science Centre South Block (H10); short code ML unverified in RES",
+    "verified": false,
+    "entrances": [
+      {
+        "x": 171.3,
+        "z": 62.1,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 170.9,
+        "z": 85.8,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134410444": {
+    "code": "TKP",
+    "aliases": [
+      "田家炳",
+      "法律圖書館",
+      "Law Library"
+    ],
+    "specialRooms": {},
+    "source": "CUHK CDO Campus Map (H3b); short code TKP unverified as official timetable code",
+    "verified": false,
+    "entrances": [
+      {
+        "x": -272.6,
+        "z": 43.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w923320403": {
+    "code": "CCT",
+    "aliases": [
+      "崇基can",
+      "CC can",
+      "眾志堂飯堂"
+    ],
+    "specialRooms": {},
+    "source": "Common student nickname '崇基can'; code CCT may overlap with Chung Chi Teaching Blocks",
+    "verified": false,
+    "entrances": [
+      {
+        "x": 315,
+        "z": 351.6,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 255.7,
+        "z": 343.2,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 253,
+        "z": 372.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135193913": {
+    "code": "CCSA",
+    "aliases": [
+      "張祝珊",
+      "聯合can",
+      "UC can"
+    ],
+    "specialRooms": {},
+    "source": "Common student nickname '聯合can'; short code CCSA unverified in RES",
+    "verified": false,
+    "entrances": [
+      {
+        "x": -158.1,
+        "z": -133.2,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w134408688": {
+    "code": "LHK",
+    "aliases": [
+      "樂群館",
+      "梁雄姬",
+      "新亞can",
+      "NA can"
+    ],
+    "specialRooms": {},
+    "source": "Common student nickname '新亞can'; short code LHK unverified in RES",
+    "verified": false,
+    "entrances": [
+      {
+        "x": 230.1,
+        "z": -137.8,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 216.8,
+        "z": -136.9,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 224.6,
+        "z": -92.1,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w545778815": {
+    "code": "HWM",
+    "aliases": [
+      "禤永明",
+      "Huen Wing Ming"
+    ],
+    "roomRule": {
+      "pattern": "^(LG\\d?|UG|G|B\\d?|\\d{1,2})(\\d{2})[A-Z]?$",
+      "floorGroup": 1
+    },
+    "specialRooms": {},
+    "source": "Shaw College directory; short code HWM unverified in RES timetable",
+    "verified": false,
+    "entrances": [
+      {
+        "x": -524.4,
+        "z": -312.4,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w191713160": {
+    "code": "LDSY",
+    "aliases": [
+      "李達三葉耀珍",
+      "圖書館擴建部分",
+      "UL Extension"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Library Extension naming; short code LDSY unverified in RES",
+    "verified": false,
+    "entrances": [
+      {
+        "x": -272.7,
+        "z": 15.3,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": -186.4,
+        "z": 19.3,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  },
+  "w135182311": {
+    "code": "KSB",
+    "aliases": [
+      "汾陽",
+      "汾陽體育館",
+      "Kwok Sports"
+    ],
+    "specialRooms": {},
+    "source": "CUHK PEU facility; short code KSB unverified in RES",
+    "verified": false,
+    "entrances": [
+      {
+        "x": 379.9,
+        "z": 171.9,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 420.8,
+        "z": 184.8,
+        "floor": "G",
+        "verified": false
+      },
+      {
+        "x": 332.3,
+        "z": 130.4,
+        "floor": "G",
+        "verified": false
+      }
+    ]
+  }
+}

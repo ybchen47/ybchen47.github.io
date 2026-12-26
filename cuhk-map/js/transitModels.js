@@ -145,27 +145,114 @@ function buildBody(mini) {
   return finish();
 }
 
+let sharedHeadlightMat = null;
+function getHeadlightMaterial() {
+  if (sharedHeadlightMat) return sharedHeadlightMat;
+  const canvas = globalThis.document?.createElement('canvas');
+  let map = null;
+  if (canvas?.getContext) {
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 128, 128);
+    // Twin subtle warm-white headlamp beams fanning from top (bumper, y=0) toward bottom (far, y=128)
+    for (const cx of [44, 84]) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, 0);
+      ctx.lineTo(cx + 7, 0);
+      ctx.lineTo(cx + 38, 128);
+      ctx.lineTo(cx - 38, 128);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(cx, 0, cx, 128);
+      g.addColorStop(0.0, 'rgba(255, 246, 214, 0.72)');
+      g.addColorStop(0.32, 'rgba(255, 238, 190, 0.36)');
+      g.addColorStop(0.75, 'rgba(255, 224, 160, 0.09)');
+      g.addColorStop(1.0, 'rgba(255, 215, 140, 0.0)');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.restore();
+    }
+    map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+  }
+  sharedHeadlightMat = new THREE.MeshBasicMaterial({
+    map,
+    color: '#fff4d4',
+    transparent: true,
+    opacity: 0.0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -0.6,
+    polygonOffsetUnits: -52,
+  });
+  return sharedHeadlightMat;
+}
+
+export function createHeadlightBeamGeometry(width, length, zStart, yOff = 0.24) {
+  const geo = new THREE.PlaneGeometry(width, length);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, yOff, zStart + length * 0.5);
+  return geo;
+}
+
+export function getSharedHeadlightMaterial() {
+  return getHeadlightMaterial();
+}
+
 export function createFleet() {
   const bodyMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.49, metalness:.08});
+  const beamMat = getHeadlightMaterial();
+  const coachBeamGeo = createHeadlightBeamGeometry(4.8, 13.5, 5.9, 0.26);
+  const miniBeamGeo = createHeadlightBeamGeometry(4.4, 11.5, 4.75, 0.26);
+  const roofMats = [];
+  const beamMeshes = [];
+  let currentNight = 0;
+
   const models = [false,true].map(mini => {
     const length = mini ? 3.35 : 5.22;
     const roof = shell([[4.014,1.62,-length,length,.41],[4.14,1.58,-length,length,.42],
       [4.26,1.42,-length+.17,length-.17,.43],[4.31,1.30,-length+.31,length-.31,.42]]);
     return {body:buildBody(mini),roof};
   });
-  return (mini, color) => {
+
+  const makeVehicle = (mini, color) => {
     const root = new THREE.Group();
     root.name = mini ? 'LightBus' : 'Coach';
     const model = models[Number(mini)];
     const body = new THREE.Mesh(model.body,bodyMat);
     body.castShadow = false;
-    const roof = new THREE.Mesh(model.roof, new THREE.MeshStandardMaterial({
-      color, emissive:color, emissiveIntensity:mini ? .45 : .42, roughness:.35,
-    }));
-    root.add(body,roof);
+    const baseEmissive = mini ? .45 : .42;
+    const roofMat = new THREE.MeshStandardMaterial({
+      color, emissive:color, emissiveIntensity: baseEmissive + currentNight * 0.48, roughness:.35,
+    });
+    roofMats.push({ mat: roofMat, base: baseEmissive });
+    const roof = new THREE.Mesh(model.roof, roofMat);
+
+    const beam = new THREE.Mesh(mini ? miniBeamGeo : coachBeamGeo, beamMat);
+    beam.name = 'HeadlightCone';
+    beam.renderOrder = 10;
+    beam.visible = currentNight > 0.15;
+    beamMeshes.push(beam);
+
+    root.add(body, roof, beam);
     if (mini) root.scale.set(.805,.84,.82);
     return root;
   };
+
+  makeVehicle.setNightFactor = (t) => {
+    const f = Math.max(0, Math.min(1, t || 0));
+    currentNight = f;
+    const showBeams = f > 0.15;
+    beamMat.opacity = showBeams ? ((f - 0.15) / 0.85) * 0.68 : 0.0;
+    for (const b of beamMeshes) b.visible = showBeams;
+    for (const item of roofMats) item.mat.emissiveIntensity = item.base + f * 0.48;
+  };
+
+  return makeVehicle;
 }
 
 // Model the disc and enamel name board as solids. Both faces use the

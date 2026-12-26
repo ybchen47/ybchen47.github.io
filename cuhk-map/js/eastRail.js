@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { parts, shell } from './transitModels.js';
+import { parts, shell, createHeadlightBeamGeometry, getSharedHeadlightMaterial } from './transitModels.js';
 
 const SPACING = 22.6;
 const CARS = 9;
@@ -120,6 +120,9 @@ export function buildEastRail(rails,sampler) {
   const bodies = [carriage(true,false,false),carriage(false,false,false),
     carriage(false,false,true),carriage(true,true,false)];
   const trains=[];
+  const trainBeams = [];
+  const trainBeamGeo = createHeadlightBeamGeometry(4.2, 18.0, 11.2, 0.25);
+  const trainBeamMat = getSharedHeadlightMaterial();
   const a=new THREE.Vector3(), b=new THREE.Vector3(), centre=new THREE.Vector3();
   const station = new THREE.Vector3();
   const platforms=[];
@@ -159,6 +162,14 @@ export function buildEastRail(rails,sampler) {
         const type = j===0?0:j===CARS-1?3:j===2||j===6?2:1;
         const mesh = new THREE.Mesh(bodies[type],material);
         mesh.name='EastRailCar';
+        if (j === 0) {
+          const beam = new THREE.Mesh(trainBeamGeo, trainBeamMat);
+          beam.name = 'TrainHeadlightCone';
+          beam.renderOrder = 10;
+          beam.visible = false;
+          mesh.add(beam);
+          trainBeams.push(beam);
+        }
         group.add(mesh);
         return mesh;
       });
@@ -255,7 +266,14 @@ export function buildEastRail(rails,sampler) {
       }
     }
   }
+  function setNightFactor(t) {
+    const f = Math.max(0, Math.min(1, t || 0));
+    const show = f > 0.15;
+    trainBeamMat.opacity = show ? ((f - 0.15) / 0.85) * 0.68 : 0.0;
+    for (const beam of trainBeams) beam.visible = show;
+  }
+
   setExaggeration(1);
   update(0);
-  return {group,station,platforms,stationTarget,update,setExaggeration,setLiveMode,setLiveSchedule};
+  return {group,station,platforms,stationTarget,update,setExaggeration,setLiveMode,setLiveSchedule,setNightFactor};
 }

@@ -25,6 +25,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const tabShuttle = doc.getElementById('tab-shuttle');
   const tabDining = doc.getElementById('tab-dining');
   const tabCampus = doc.getElementById('tab-campus');
+  const tabRoute = doc.getElementById('tab-route');
 
   const compact = doc.defaultView.matchMedia('(max-width: 760px), (max-height: 520px)');
   function collapseDrawer(collapsed) {
@@ -48,7 +49,11 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     tabShuttle.classList.toggle('hidden', tabName !== 'shuttle');
     tabDining.classList.toggle('hidden', tabName !== 'dining');
     tabCampus.classList.toggle('hidden', tabName !== 'campus');
+    tabRoute?.classList.toggle('hidden', tabName !== 'route');
     collapseDrawer(false);
+    if (tabName === 'dining') dining.ensureRendered();
+    if (tabName === 'shuttle') callbacks.onEnsureShuttle?.();
+    if (tabName === 'route') callbacks.onEnsureRouting?.();
     if (sidebarScroll) sidebarScroll.scrollTop = 0;
   }
 
@@ -74,8 +79,8 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     refreshStopEtas: stops.refreshStopEtas,
   });
   const dining = initDiningPanel({ doc, callbacks, checkOpen, sidebarScroll, restaurants });
-  initSearch({
-    doc, callbacks, checkOpen, campusBuildings, restaurants, zones, setDrawerTab,
+  const search = initSearch({
+    doc, callbacks, checkOpen, campusBuildings, restaurants, zones, setDrawerTab, collapseDrawer,
     openDiningDetail: dining.openDiningDetail,
   });
 
@@ -94,15 +99,45 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     launcher.focus({ preventScroll: true });
   });
 
+  const LAYER_TOGGLE_IDS = {
+    context: ['toggle-context'],
+    dining: ['toggle-dining'],
+    shuttle: ['toggle-shuttle', 'toggle-stops', 'toggle-bus-stops', 'toggle-minibus-stops'],
+  };
+  function setLayerLoading(layerKey, isLoading) {
+    const ids = LAYER_TOGGLE_IDS[layerKey] || [];
+    for (const id of ids) {
+      const input = doc.getElementById(id);
+      const label = input?.closest('label');
+      if (!label) continue;
+      let tag = label.querySelector('.layer-loading-tag');
+      if (isLoading) {
+        if (!tag) {
+          tag = doc.createElement('em');
+          tag.className = 'layer-loading-tag';
+          tag.textContent = '載入中';
+          label.appendChild(tag);
+        }
+      } else if (tag) {
+        tag.remove();
+      }
+    }
+  }
+
   return {
     showRail: stops.showRail,
     showStop: stops.showStop,
     hideStop: stops.hideStop,
-    showInspector(b) {
+    showInspector(b, opts) {
       stops.hideStop();
-      inspector.showInspector(b);
+      inspector.showInspector(b, opts);
     },
     hideInspector: inspector.hideInspector,
+    setTargetFloor: inspector.setTargetFloor,
+    applyHashQuery: search.applyHashQuery,
+    hydrateShuttle: shuttle.hydrateRoutes,
+    ensureDiningGrid: dining.ensureRendered,
+    setLayerLoading,
     showTooltip: inspector.showTooltip,
     showBusTooltip: inspector.showBusTooltip,
     showStopTooltip: inspector.showStopTooltip,

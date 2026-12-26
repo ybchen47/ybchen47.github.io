@@ -8,10 +8,96 @@ const SELECT_COLOR = new THREE.Color('#7c4ab8');
 const SELECT_EMISSIVE = new THREE.Color('#4a2078');
 const DIM_COLOR = new THREE.Color('#d8dde3');
 
+// Shared procedural night-window shader patch (zero mat.emissive interference).
+// Every campus building shares one uniform object & customProgramCacheKey so
+// WebGL compiles only a single shader program across all 205 campus meshes.
+function applyWindowShader(mat, sharedUniforms, cacheKey, litThreshold, maxIntensity) {
+  mat.customProgramCacheKey = () => cacheKey;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightFactor = sharedUniforms.uNightFactor;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aRoofGap;
+        varying vec3 vWinPos;
+        varying vec3 vWinNormal;
+        varying float vRoofGap;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vWinPos = transformed;
+        vWinNormal = normalize(objectNormal);
+        vRoofGap = aRoofGap;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uNightFactor;
+        varying vec3 vWinPos;
+        varying vec3 vWinNormal;
+        varying float vRoofGap;
+
+        float winHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float winHash2(vec2 p) {
+          return fract(sin(dot(p, vec2(269.5, 183.3))) * 43758.5453123);
+        }`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (uNightFactor > 0.01 && abs(vWinNormal.y) < 0.5) {
+          vec2 hNorm = normalize(vWinNormal.xz + vec2(1e-5, 0.0));
+          vec2 wallTan = vec2(-hNorm.y, hNorm.x);
+          float uCoord = dot(vWinPos.xz, wallTan);
+          float faceBucket = floor(dot(vWinPos.xz, hNorm) * 0.25);
+
+          float floorF = vWinPos.y / 3.4;
+          float bayF = uCoord / 2.6;
+          float floorIdx = floor(floorF);
+          float bayIdx = floor(bayF);
+          float fy = fract(floorF);
+          float fu = fract(bayF);
+
+          // Crisp window frame margins + solid roof parapet (>= 1.2m below roof)
+          float maskU = smoothstep(0.15, 0.22, fu) * (1.0 - smoothstep(0.78, 0.85, fu));
+          float maskY = smoothstep(0.24, 0.31, fy) * (1.0 - smoothstep(0.74, 0.81, fy));
+          float parapet = smoothstep(0.95, 1.45, vRoofGap);
+          float wallMask = 1.0 - smoothstep(0.32, 0.50, abs(vWinNormal.y));
+
+          // Per-window deterministic occupancy & subtle floor-level clustering
+          vec2 cellId = vec2(bayIdx + faceBucket * 19.0, floorIdx);
+          float floorMood = winHash(vec2(floorIdx, faceBucket * 7.0 + floor(bayIdx * 0.2))) * 0.14 - 0.07;
+          float h1 = winHash(cellId) + floorMood;
+          float h2 = winHash2(cellId);
+          float h3 = winHash(cellId + vec2(37.0, 11.0));
+          float lit = step(${litThreshold.toFixed(2)}, h1);
+
+          // Gently soften sub-pixel flicker when viewing from far overview
+          float fw = max(fwidth(bayF), fwidth(floorF));
+          float pane = mix(maskU * maskY, 0.42, smoothstep(0.45, 1.35, fw));
+
+          // Warm amber (#ffd28a) to soft warm-white (#fff1d6) in linear RGB
+          vec3 warmCol = mix(vec3(1.0, 0.64, 0.25), vec3(1.0, 0.89, 0.68), h2);
+          float lum = (0.68 + 0.52 * h3) * ${maxIntensity.toFixed(2)};
+          totalEmissiveRadiance += warmCol * (pane * parapet * wallMask * lit * lum * uNightFactor);
+        }`
+      );
+  };
+}
+
 export function buildBuildings(featuresData, sampler, maxExag, invalidate = () => {}) {
   const { buildings, zones } = featuresData;
   const group = new THREE.Group();
   group.name = 'BuildingsGroup';
+
+  const campusWinUniforms = { uNightFactor: { value: 0.0 } };
+  const ctxWinUniforms = { uNightFactor: { value: 0.0 } };
 
   const campusGroup = new THREE.Group();
   campusGroup.name = 'CampusBuildings';
@@ -61,6 +147,7 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
         emissive: '#000000',
         emissiveIntensity: 0.0,
       });
+      applyWindowShader(mat, campusWinUniforms, 'cuhk-bldg-win-v1', 0.54, 1.08);
 
       const mesh = new THREE.Mesh(geom, mat);
       mesh.castShadow = true;
@@ -93,9 +180,13 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
   // Merge all surrounding context buildings into 1 draw call for silky 60fps
   let contextMesh = null;
   let contextBaseY = null;
-  if (contextGeos.length > 0) {
-    const merged = mergeGeometries(contextGeos, false);
-    for (const g of contextGeos) g.dispose();
+  let contextVisible = true;
+  let currentExagState = 1.0;
+
+  function buildMergedContext(geos) {
+    if (!geos.length || contextMesh) return;
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
     if (merged) {
       const pos = merged.attributes.position;
       contextBaseY = new Float32Array(pos.count);
@@ -109,12 +200,38 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
         transparent: true,
         opacity: 0.78,
       });
+      applyWindowShader(ctxMat, ctxWinUniforms, 'cuhk-ctx-win-v1', 0.80, 0.62);
       contextMesh = new THREE.Mesh(merged, ctxMat);
       contextMesh.castShadow = true;
       contextMesh.receiveShadow = true;
+      contextMesh.visible = contextVisible;
       contextMesh.name = 'ContextBuildings';
       group.add(contextMesh);
+      if (currentExagState !== 1.0) applyContextExaggeration(currentExagState);
     }
+  }
+  buildMergedContext(contextGeos);
+
+  function loadContextBuildings(extraBuildings, exag = currentExagState) {
+    if (contextMesh || !extraBuildings?.length) return false;
+    currentExagState = exag;
+    const geos = [];
+    for (const b of extraBuildings) {
+      if (b.campus || !b.o || b.o.length < 3) continue;
+      const site = measureSite(b, sampler);
+      const bottom = Math.min(b.baseY, site.low * maxExag - lift(site, maxExag)) - 1;
+      const geom = createBuildingGeometry(b, bottom);
+      if (!geom) continue;
+      geom.translate(0, lift(site, 1), 0);
+      footprints.push(site);
+      const nonIdx = geom.index ? geom.toNonIndexed() : geom;
+      const vertCount = nonIdx.attributes.position.count;
+      geos.push(nonIdx);
+      contextMeta.push({ vertCount, site });
+    }
+    buildMergedContext(geos);
+    invalidate();
+    return Boolean(contextMesh);
   }
 
   // State management
@@ -238,15 +355,11 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
   }
 
   function setContextVisible(visible) {
-    if (contextMesh) contextMesh.visible = visible;
+    contextVisible = Boolean(visible);
+    if (contextMesh) contextMesh.visible = contextVisible;
   }
 
-  function setExaggeration(exag) {
-    for (const mesh of campusMeshes) {
-      const site = mesh.userData.site;
-      mesh.position.y = lift(site, exag) - lift(site, 1);
-      mesh.updateMatrix();
-    }
+  function applyContextExaggeration(exag) {
     if (contextMesh && contextBaseY) {
       const pos = contextMesh.geometry.attributes.position;
       let ptr = 0;
@@ -260,6 +373,16 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
       pos.needsUpdate = true;
       contextMesh.geometry.computeBoundingSphere();
     }
+  }
+
+  function setExaggeration(exag) {
+    currentExagState = exag;
+    for (const mesh of campusMeshes) {
+      const site = mesh.userData.site;
+      mesh.position.y = lift(site, exag) - lift(site, 1);
+      mesh.updateMatrix();
+    }
+    applyContextExaggeration(exag);
   }
 
   // Conservative roof clearance with a gradual approach to the walls.
@@ -276,6 +399,13 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
     return floor;
   }
 
+  function setNightFactor(t) {
+    const f = Math.max(0, Math.min(1, t || 0));
+    campusWinUniforms.uNightFactor.value = f;
+    ctxWinUniforms.uNightFactor.value = f;
+    edgeMat.opacity = 0.28 - 0.12 * f;
+  }
+
   return {
     group,
     cameraFloor,
@@ -290,7 +420,9 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
     setHovered,
     setSelected,
     setContextVisible,
+    loadContextBuildings,
     setExaggeration,
+    setNightFactor,
     getSelectedBuilding: () => (selectedMesh ? selectedMesh.userData.building : null),
   };
 }
@@ -354,6 +486,12 @@ function createBuildingGeometry(b, bottom) {
     geom.rotateX(-Math.PI / 2);
     geom.translate(0, bottom, 0);
     geom.computeVertexNormals();
+    const posAttr = geom.attributes.position;
+    const roofGap = new Float32Array(posAttr.count);
+    for (let i = 0; i < posAttr.count; i++) {
+      roofGap[i] = Math.max(0, b.topY - posAttr.getY(i));
+    }
+    geom.setAttribute('aRoofGap', new THREE.BufferAttribute(roofGap, 1));
     return geom;
   } catch (err) {
     return null;

@@ -1,6 +1,9 @@
-import { arrivalsBoard } from '../arrivals.js';
-import { paintSign, STOP_COLORS } from '../stopSign.js';
 import { escapeHtml, isCjkCode, usesDarkBadge } from './dom.js';
+
+let arrivalsModPromise = null;
+let stopSignModPromise = null;
+const loadArrivalsMod = () => (arrivalsModPromise ||= import('../arrivals.js'));
+const loadStopSignMod = () => (stopSignModPromise ||= import('../stopSign.js'));
 
 export function initStopPanel({
   doc, callbacks, compact, collapseDrawer, hideInspector, hideTooltip, selectRoute,
@@ -26,7 +29,17 @@ export function initStopPanel({
   const signFace = sign.querySelector('canvas');
   const stopEtaListEl = doc.getElementById('stop-eta-list');
   const stopEtaClockEl = doc.getElementById('stop-eta-clock');
-  const arrivals = arrivalsBoard(doc.querySelector('.rail-board'));
+  const railBoardEl = doc.querySelector('.rail-board');
+  const railStatusEl = railBoardEl.querySelector('.rail-status');
+  const railTimesEl = railBoardEl.querySelector('.rail-times');
+  const railCloseBtn = railBoardEl.querySelector('.rail-close');
+  let arrivals = null;
+  let railWanted = false;
+  railCloseBtn.addEventListener('click', () => {
+    railWanted = false;
+    if (arrivals) arrivals.hide();
+    else railBoardEl.classList.add('hidden');
+  });
   const transfer = sign.querySelector('.rail-transfer');
   transfer.addEventListener('click',callbacks.onFocusRail);
   let activeSignStop = null;
@@ -142,25 +155,46 @@ export function initStopPanel({
     sign.classList.add('hidden');
     delete sign.dataset.kind;
     if (compact.matches) collapseDrawer(true);
-    arrivals.show();
+    railWanted = true;
+    if (arrivals) {
+      arrivals.show();
+      return;
+    }
+    railBoardEl.classList.remove('hidden');
+    railTimesEl.replaceChildren();
+    railStatusEl.classList.remove('alert');
+    railStatusEl.textContent = '正在載入港鐵班次模組…';
+    loadArrivalsMod()
+      .then(({ arrivalsBoard }) => {
+        if (!arrivals) arrivals = arrivalsBoard(railBoardEl);
+        if (railWanted) arrivals.show();
+      })
+      .catch(() => {
+        if (railWanted) {
+          railStatusEl.classList.add('alert');
+          railStatusEl.textContent = '未能載入港鐵班次模組';
+        }
+      });
   }
   function hideStop() {
-    arrivals.hide();
+    railWanted = false;
+    if (arrivals) arrivals.hide();
+    else railBoardEl.classList.add('hidden');
     clearStopEtaTimer();
     activeSignStop = null;
     sign.classList.add('hidden');
     delete sign.dataset.kind;
   }
   function showStop(stop) {
-    arrivals.hide();
+    railWanted = false;
+    if (arrivals) arrivals.hide();
+    else railBoardEl.classList.add('hidden');
     transfer.hidden = !['station','pslb_station','piazza'].includes(stop.id);
     hideInspector();
     hideTooltip();
     if (compact.matches) collapseDrawer(true);
-    sign.style.setProperty('--stop-rim', STOP_COLORS[stop.kind]);
-    const { en } = paintSign(signFace, stop, 3, { roundOnly: true });
     sign.querySelector('.stop-nameplate strong').textContent = stop.zh;
-    sign.querySelector('.stop-nameplate span').textContent = en;
+    sign.querySelector('.stop-nameplate span').textContent = stop.en || '';
     if (activeSignStop?.id !== stop.id) stopEtaListEl.scrollTop = 0;
     activeSignStop = stop;
     renderStopEtas(stop);
@@ -168,6 +202,14 @@ export function initStopPanel({
     stopEtaTimer = setInterval(refreshStopEtas, 10000);
     sign.dataset.kind = stop.kind;
     sign.classList.remove('hidden');
+    loadStopSignMod()
+      .then(({ paintSign, STOP_COLORS }) => {
+        if (activeSignStop?.id !== stop.id) return;
+        sign.style.setProperty('--stop-rim', STOP_COLORS[stop.kind]);
+        const { en } = paintSign(signFace, stop, 3, { roundOnly: true });
+        sign.querySelector('.stop-nameplate span').textContent = en;
+      })
+      .catch(() => {});
   }
   sign.querySelector('.sign-close').addEventListener('click', hideStop);
   for (const input of [allStops, busStops, miniStops]) {

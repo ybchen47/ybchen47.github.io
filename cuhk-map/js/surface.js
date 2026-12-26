@@ -1,5 +1,51 @@
 import * as THREE from 'three';
 
+// Densify sparse polylines (e.g. compressed straight road/route segments) at runtime
+// so terrain grading, benching, viaduct profiles, and bus lane offsets match dense inputs.
+export function densifyLine(line, maxStep = 5.0) {
+  if (!line || line.length < 2) return line || [];
+  const out = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len > maxStep) {
+      const n = Math.ceil(len / maxStep);
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        out.push([a[0] + dx * t, a[1] + dz * t]);
+      }
+    }
+    out.push(b);
+  }
+  return out;
+}
+
+export function densifyPathWithWidths(path, halfWidths, maxStep = 4.5) {
+  if (!path || path.length < 2) return { path: path || [], halfWidths: halfWidths || null };
+  const hasHW = Boolean(halfWidths && halfWidths.length === path.length);
+  const outPts = [path[0]];
+  const outHW = hasHW ? [halfWidths[0]] : null;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len > maxStep) {
+      const n = Math.ceil(len / maxStep);
+      const hwA = hasHW ? halfWidths[i - 1] : 0;
+      const hwB = hasHW ? halfWidths[i] : 0;
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        outPts.push([a[0] + dx * t, a[1] + dz * t]);
+        if (hasHW) outHW.push(hwA + (hwB - hwA) * t);
+      }
+    }
+    outPts.push(b);
+    if (hasHW) outHW.push(halfWidths[i]);
+  }
+  return { path: outPts, halfWidths: outHW };
+}
+
 // A PlaneGeometry cell has a diagonal from (1, 0) to (0, 1). Cut each
 // convex patch on all three families of grid lines before sampling height.
 // Within each resulting polygon the terrain is exactly one affine plane.
@@ -8,20 +54,29 @@ export function splitOnTerrain(points, grid, emit, axis = 0) {
     emit(points);
     return;
   }
-  const origin = [grid.xMin, grid.zMin, grid.xMin + grid.zMin][axis];
-  const coord = axis === 2 ? p => p[0] + p[1] : p => p[axis];
+  const step = grid.step;
+  const origin = axis === 0 ? grid.xMin : axis === 1 ? grid.zMin : grid.xMin + grid.zMin;
   let min = Infinity, max = -Infinity;
-  for (const p of points) {
-    min = Math.min(min, coord(p));
-    max = Math.max(max, coord(p));
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const v = axis === 2 ? p[0] + p[1] : p[axis];
+    if (v < min) min = v;
+    if (v > max) max = v;
   }
-  const first = Math.floor((min - origin) / grid.step) + 1;
-  for (let cut = origin + first * grid.step; cut < max - 1e-7; cut += grid.step) {
+  const first = Math.floor((min - origin) / step) + 1;
+  let cut = origin + first * step;
+  if (cut >= max - 1e-7) {
+    splitOnTerrain(points, grid, emit, axis + 1);
+    return;
+  }
+  for (; cut < max - 1e-7; cut += step) {
     if (cut <= min + 1e-7) continue;
     const low = [], high = [];
     let a = points[points.length - 1];
-    for (const b of points) {
-      const da = coord(a) - cut, db = coord(b) - cut;
+    let da = (axis === 2 ? a[0] + a[1] : a[axis]) - cut;
+    for (let i = 0; i < points.length; i++) {
+      const b = points[i];
+      const db = (axis === 2 ? b[0] + b[1] : b[axis]) - cut;
       if (da * db < 0) {
         const t = da / (da - db);
         const p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
@@ -31,6 +86,7 @@ export function splitOnTerrain(points, grid, emit, axis = 0) {
       if (db <= 0) low.push(b);
       if (db >= 0) high.push(b);
       a = b;
+      da = db;
     }
     splitOnTerrain(low, grid, emit, axis + 1);
     points = high;

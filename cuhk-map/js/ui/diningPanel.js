@@ -134,7 +134,17 @@ export function initDiningPanel({ doc, callbacks, checkOpen, sidebarScroll, rest
     }
   }
 
-  toggleOpenOnly.addEventListener('change', () => renderDiningGrid());
+  let hasRendered = false;
+  function ensureRendered() {
+    if (hasRendered) return;
+    hasRendered = true;
+    renderDiningGrid();
+  }
+
+  toggleOpenOnly.addEventListener('change', () => {
+    hasRendered = true;
+    renderDiningGrid();
+  });
   diningBackBtn.addEventListener('click', () => closeDiningDetail());
   ddFocusBtn.addEventListener('click', () => {
     if (activeDiningItem) callbacks.onFocusBuilding(activeDiningItem.b);
@@ -143,7 +153,5 @@ export function initDiningPanel({ doc, callbacks, checkOpen, sidebarScroll, rest
     if (activeDiningItem) callbacks.onSelectRestaurantBuilding(activeDiningItem.b, true);
   });
 
-  renderDiningGrid();
-
-  return { openDiningDetail };
+  return { openDiningDetail, ensureRendered };
 }

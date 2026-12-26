@@ -1,5 +1,7 @@
 import { escapeHtml, isCjkCode, usesDarkBadge } from './dom.js';
-import { renderOfficialUDiagram } from './routeDiagram.js';
+
+let routeDiagramModPromise = null;
+const loadRouteDiagramMod = () => (routeDiagramModPromise ||= import('./routeDiagram.js'));
 
 const BUS_SECTION_ORDER = [
   {
@@ -193,69 +195,91 @@ export function initShuttlePanel({
   });
 
   const routeCards = new Map();
-  const routesByCode = new Map(allRoutes.map(route => [route.code, route]));
+  const routesByCode = new Map();
+  let pendingRouteReq = null;
+
   function routeStatus(route) {
     return checkOpen.getRouteStatus
       ? checkOpen.getRouteStatus(route)
       : { open: true, state: 'green', label: '服務正常' };
   }
-  const totalOpenBuses = allRoutes.filter(r => routeStatus(r).open).length;
-  busOpenSummary.textContent = `服務中 ${totalOpenBuses} / ${allRoutes.length}`;
 
-  routeSectionsEl.innerHTML = '';
-  for (const sec of BUS_SECTION_ORDER) {
-    const secRoutes = allRoutes.filter((r) => r.category === sec.key);
-    if (!secRoutes.length) continue;
+  function hydrateRoutes(routesList = []) {
+    routesByCode.clear();
+    routeCards.clear();
+    routeSectionsEl.innerHTML = '';
 
-    const openInSec = secRoutes.filter(r => routeStatus(r).open).length;
-
-    const groupEl = doc.createElement('div');
-    groupEl.className = 'icon-section-group';
-
-    const hdr = doc.createElement('div');
-    hdr.className = 'icon-section-header';
-    const primaryTitleHtml = sec.href
-      ? `<a href="${escapeHtml(sec.href)}" target="_blank" rel="noopener noreferrer" class="section-title-link" title="${escapeHtml(sec.title || '')}">${escapeHtml(sec.label)}<span class="stl-arrow">↗</span></a>`
-      : `<span>${escapeHtml(sec.label)}</span>`;
-    const titleHtml =
-      sec.extraLinks && sec.extraLinks.length
-        ? `<span class="section-title-group">${primaryTitleHtml}${sec.extraLinks
-            .map(
-              (lnk) =>
-                `<a href="${escapeHtml(lnk.href)}" target="_blank" rel="noopener noreferrer" class="section-sub-link" title="${escapeHtml(lnk.title || '')}">${escapeHtml(lnk.label)}<span class="stl-arrow">↗</span></a>`
-            )
-            .join('')}</span>`
-        : primaryTitleHtml;
-    hdr.innerHTML = `${titleHtml}<span class="section-open-count">${escapeHtml(openInSec)}/${escapeHtml(secRoutes.length)} 服務中</span>`;
-    groupEl.appendChild(hdr);
-
-    const grid = doc.createElement('div');
-    grid.className = 'icon-tile-grid bus-grid-4';
-
-    for (const r of secRoutes) {
-      const st = routeStatus(r);
-      const tile = doc.createElement('button');
-      tile.className = 'icon-tile';
-      tile.type = 'button';
-      tile.title = `${r.code} ${r.zh} · ${st.label}`;
-      const isCjk = isCjkCode(r.code);
-      const shortTitle = BUS_TILE_SHORT_NAMES[r.code] || r.zh;
-      tile.innerHTML = `
-        <div class="bus-tile-shield ${usesDarkBadge(r) ? 'dark-text' : ''}">
-          <span class="bus-tile-code ${isCjk ? 'is-cjk' : ''}">${escapeHtml(r.code)}</span>
-          <span class="tile-status-dot ${escapeHtml(st.state)}" aria-label="${escapeHtml(st.label)}"></span>
-        </div>
-        <div class="tile-title">${escapeHtml(shortTitle)}</div>
-      `;
-      tile.querySelector('.bus-tile-shield').style.background = r.color;
-      tile.addEventListener('click', () => setActiveRoute(r.code, true));
-      grid.appendChild(tile);
-      routeCards.set(r.code, tile);
+    if (!routesList.length) {
+      busOpenSummary.textContent = '服務中 載入中…';
+      routeSectionsEl.innerHTML = '<div class="search-item"><span class="si-en">正在載入校巴路線與實時班次…</span></div>';
+      return;
     }
 
-    groupEl.appendChild(grid);
-    routeSectionsEl.appendChild(groupEl);
+    for (const r of routesList) routesByCode.set(r.code, r);
+    const totalOpenBuses = routesList.filter(r => routeStatus(r).open).length;
+    busOpenSummary.textContent = `服務中 ${totalOpenBuses} / ${routesList.length}`;
+
+    for (const sec of BUS_SECTION_ORDER) {
+      const secRoutes = routesList.filter((r) => r.category === sec.key);
+      if (!secRoutes.length) continue;
+
+      const openInSec = secRoutes.filter(r => routeStatus(r).open).length;
+
+      const groupEl = doc.createElement('div');
+      groupEl.className = 'icon-section-group';
+
+      const hdr = doc.createElement('div');
+      hdr.className = 'icon-section-header';
+      const primaryTitleHtml = sec.href
+        ? `<a href="${escapeHtml(sec.href)}" target="_blank" rel="noopener noreferrer" class="section-title-link" title="${escapeHtml(sec.title || '')}">${escapeHtml(sec.label)}<span class="stl-arrow">↗</span></a>`
+        : `<span>${escapeHtml(sec.label)}</span>`;
+      const titleHtml =
+        sec.extraLinks && sec.extraLinks.length
+          ? `<span class="section-title-group">${primaryTitleHtml}${sec.extraLinks
+              .map(
+                (lnk) =>
+                  `<a href="${escapeHtml(lnk.href)}" target="_blank" rel="noopener noreferrer" class="section-sub-link" title="${escapeHtml(lnk.title || '')}">${escapeHtml(lnk.label)}<span class="stl-arrow">↗</span></a>`
+              )
+              .join('')}</span>`
+          : primaryTitleHtml;
+      hdr.innerHTML = `${titleHtml}<span class="section-open-count">${escapeHtml(openInSec)}/${escapeHtml(secRoutes.length)} 服務中</span>`;
+      groupEl.appendChild(hdr);
+
+      const grid = doc.createElement('div');
+      grid.className = 'icon-tile-grid bus-grid-4';
+
+      for (const r of secRoutes) {
+        const st = routeStatus(r);
+        const tile = doc.createElement('button');
+        tile.className = 'icon-tile';
+        tile.type = 'button';
+        tile.title = `${r.code} ${r.zh} · ${st.label}`;
+        const isCjk = isCjkCode(r.code);
+        const shortTitle = BUS_TILE_SHORT_NAMES[r.code] || r.zh;
+        tile.innerHTML = `
+          <div class="bus-tile-shield ${usesDarkBadge(r) ? 'dark-text' : ''}">
+            <span class="bus-tile-code ${isCjk ? 'is-cjk' : ''}">${escapeHtml(r.code)}</span>
+            <span class="tile-status-dot ${escapeHtml(st.state)}" aria-label="${escapeHtml(st.label)}"></span>
+          </div>
+          <div class="tile-title">${escapeHtml(shortTitle)}</div>
+        `;
+        tile.querySelector('.bus-tile-shield').style.background = r.color;
+        tile.addEventListener('click', () => setActiveRoute(r.code, true));
+        grid.appendChild(tile);
+        routeCards.set(r.code, tile);
+      }
+
+      groupEl.appendChild(grid);
+      routeSectionsEl.appendChild(groupEl);
+    }
+
+    if (pendingRouteReq) {
+      const { code, shouldFrame } = pendingRouteReq;
+      pendingRouteReq = null;
+      setActiveRoute(code, shouldFrame);
+    }
   }
+  hydrateRoutes(allRoutes);
 
   routeBackBtn.addEventListener('click', () => setActiveRoute(null, false));
 
@@ -270,13 +294,29 @@ export function initShuttlePanel({
 
   fhExitBtn.addEventListener('click', () => callbacks.onStopFollowBus());
   if (fhDriverBtn) {
-    fhDriverBtn.addEventListener('click', () => callbacks.onEnterDriverView?.());
+    fhDriverBtn.addEventListener('click', async () => {
+      if (fhDriverBtn.disabled) return;
+      const origLabel = fhDriverBtn.textContent;
+      fhDriverBtn.disabled = true;
+      fhDriverBtn.textContent = '載入中…';
+      try {
+        await callbacks.onEnterDriverView?.();
+      } finally {
+        fhDriverBtn.disabled = false;
+        fhDriverBtn.textContent = origLabel;
+      }
+    });
   }
   if (dvExitBtn) {
     dvExitBtn.addEventListener('click', () => callbacks.onExitDriverView?.());
   }
 
   function setActiveRoute(code, shouldFrame = false) {
+    if (code && !routesByCode.size) {
+      pendingRouteReq = { code, shouldFrame };
+      callbacks.onEnsureShuttle?.();
+      return;
+    }
     activeRouteCode = code || null;
     if (activeRouteCode && routesByCode.has(activeRouteCode)) {
       const r = routesByCode.get(activeRouteCode);
@@ -307,7 +347,19 @@ export function initShuttlePanel({
           ? '跟隨小巴'
           : '跟隨校巴';
 
-      renderOfficialUDiagram(rdStopsEl, r, (stopId) => callbacks.onFocusStop(stopId));
+      rdStopsEl.innerHTML = '<div class="search-item"><span class="si-en">正在載入路線圖…</span></div>';
+      const targetCode = activeRouteCode;
+      loadRouteDiagramMod()
+        .then(({ renderOfficialUDiagram }) => {
+          if (activeRouteCode === targetCode) {
+            renderOfficialUDiagram(rdStopsEl, r, (stopId) => callbacks.onFocusStop(stopId));
+          }
+        })
+        .catch(() => {
+          if (activeRouteCode === targetCode) {
+            rdStopsEl.innerHTML = '<div class="search-item"><span class="si-en">未能載入路線圖</span></div>';
+          }
+        });
       shuttleGridView.classList.add('hidden');
       routeDetailEl.classList.remove('hidden');
       if (sidebarScroll) sidebarScroll.scrollTop = 0;
@@ -402,5 +454,5 @@ export function initShuttlePanel({
     if (isLiveMode) renderLiveStatus();
   }
 
-  return { setActiveRoute, updateFollowHud, updateLiveStatus, setDriverMode, updateDriverHud };
+  return { hydrateRoutes, setActiveRoute, updateFollowHud, updateLiveStatus, setDriverMode, updateDriverHud };
 }

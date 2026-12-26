@@ -368,7 +368,9 @@ export class AppleMapController {
   update(now, dt) {
     if (!this.enabled) return;
     if (this._anim) {
-      const t = Math.min(1, (now - this._anim.startTime) / this._anim.duration);
+      const t = this._anim.duration <= 0
+        ? 1
+        : Math.max(0, Math.min(1, (now - this._anim.startTime) / this._anim.duration));
       const ease = 1 - Math.pow(1 - t, 3);
       const { from, to } = this._anim;
       this.current.x = from.x + (to.x - from.x) * ease;

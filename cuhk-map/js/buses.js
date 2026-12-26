@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createFleet, createSigns } from './transitModels.js';
-import { surfaceBuilder } from './surface.js';
+import { surfaceBuilder, densifyPathWithWidths } from './surface.js';
 import { routeObstacles, clearWalls, buildRouteSurface } from './routeSurface.js';
 import {
   CONDITIONAL_STOPS,
@@ -27,7 +27,12 @@ import {
 const LEFT_LANE_SLOTS = [1.30, 1.56, 1.82, 2.08, 2.34, 1.43, 1.69, 1.95, 2.21, 2.45];
 
 export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelectStop) {
-  const routesData = featuresData.shuttleRoutes || [];
+  // Expand compressed straight segments back to <=4.5m spacing so lane offsets,
+  // wall clearance, 5-point smoothing, and conditional detour detection match dense paths.
+  const routesData = (featuresData.shuttleRoutes || []).map((route) => {
+    const dense = densifyPathWithWidths(route.path, route.pathHalfWidth, 4.5);
+    return { ...route, path: dense.path, pathHalfWidth: dense.halfWidths };
+  });
   const stopsData = featuresData.shuttleStops || [];
 
   const group = new THREE.Group();
@@ -1048,6 +1053,10 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     return targetVec;
   }
 
+  function setNightFactor(t) {
+    vehicle.setNightFactor?.(t);
+  }
+
   return {
     group,
     busPickMeshes,
@@ -1070,6 +1079,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     setExaggeration,
     setHiddenBus,
     sampleBusAhead,
+    setNightFactor,
     getSpeedMul: () => speedMul,
     isPaused: () => paused,
     isAnimating: () => visible && (liveMode || !paused),

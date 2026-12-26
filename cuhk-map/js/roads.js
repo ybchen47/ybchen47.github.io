@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { surfaceBuilder } from './surface.js';
+import { surfaceBuilder, densifyLine } from './surface.js';
 import { isOverpassSpan } from './terrain.js';
 
 // Metres in map space. Small fixed offsets give deterministic priority at
@@ -13,69 +13,134 @@ const tiers = {
   rail:     { width: 5.0, color: '#53677c', y: 0.67 },
 };
 
-export function buildRoads(roadsData, campusOutline, sampler) {
+export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
   const group = new THREE.Group();
   group.name = 'RoadsGroup';
   const layers = {};
-  function draw(parent, surface, color, height, name) {
+  const nightTintTargets = [];
+
+  function computeNightColor(hex, role) {
+    const n = parseInt(String(hex).replace('#', ''), 16);
+    const sr = ((n >> 16) & 255) / 255;
+    const sg = ((n >> 8) & 255) / 255;
+    const sb = (n & 255) / 255;
+    // Scale perceptual sRGB luminance and blend gently toward cool slate night ambient
+    let scale = 0.36, mix = 0.28, tr = 0.105, tg = 0.165, tb = 0.265;
+    if (role === 'markings') {
+      scale = 0.56; mix = 0.16; tr = 0.30; tg = 0.42; tb = 0.58;
+    } else if (role === 'edge') {
+      scale = 0.28; mix = 0.32; tr = 0.09; tg = 0.14; tb = 0.22;
+    } else if (role === 'boundary') {
+      scale = 0.44; mix = 0.22; tr = 0.18; tg = 0.24; tb = 0.36;
+    }
+    const r = Math.min(1, sr * scale * (1 - mix) + tr * mix);
+    const g = Math.min(1, sg * scale * (1 - mix) + tg * mix);
+    const b = Math.min(1, sb * scale * (1 - mix) + tb * mix);
+    return new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
+  }
+
+  function drawGeom(parent, geom, color, height, name) {
     const mat = new THREE.MeshBasicMaterial({
       color, side: THREE.DoubleSide, toneMapped: false,
       polygonOffset: true, polygonOffsetUnits: -Math.round(height * 60),
       polygonOffsetFactor: name === 'Edge' ? 0 : -0.35,
     });
-    const mesh = new THREE.Mesh(surface.geometry(), mat);
+    const role =
+      name.includes('Markings') ? 'markings' :
+      name.includes('Edge') ? 'edge' :
+      name === 'CampusBoundary' ? 'boundary' : 'deck';
+    nightTintTargets.push({
+      mat,
+      orig: mat.color.clone(),
+      night: computeNightColor(color, role),
+    });
+    const mesh = new THREE.Mesh(geom, mat);
     mesh.position.y = height;
     mesh.name = name;
     parent.add(mesh);
+  }
+  function draw(parent, surface, color, height, name) {
+    drawGeom(parent, surface.geometry(), color, height, name);
+  }
+  function wrapBuf(buf) {
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(buf.positions, 3));
+    geom.setIndex(new THREE.BufferAttribute(buf.indices, 1));
+    return geom;
   }
 
   const overpassRoadLines = [];
   const overpassFootpathLines = [];
 
-  for (const [tier, spec] of Object.entries(tiers)) {
-    const lines = roadsData[tier];
-    if (!lines?.length) continue;
-    const layer = new THREE.Group();
-    layer.name = 'RoadTier_' + tier;
-    layers[tier] = layer;
-    group.add(layer);
-    const deck = surfaceBuilder(sampler);
-    const edge = surfaceBuilder(sampler);
-    const marks = surfaceBuilder(sampler);
-    const radius = spec.width / 2;
-    const border = radius + (radius < 1.5 ? 0.18 : 0.38);
-    const ends = new Set();
-    for (const line of lines) {
-      if (isOverpassSpan(tier, line)) {
-        if (tier === 'campus') overpassRoadLines.push(line);
-        else if (tier === 'footpath') overpassFootpathLines.push(line);
-        continue;
+  if (prebuilt && prebuilt.layers) {
+    for (const [tier, spec] of Object.entries(tiers)) {
+      const lines = roadsData[tier];
+      if (!lines?.length) continue;
+      const layer = new THREE.Group();
+      layer.name = 'RoadTier_' + tier;
+      layers[tier] = layer;
+      group.add(layer);
+      for (const line of lines) {
+        if (isOverpassSpan(tier, line)) {
+          if (tier === 'campus') overpassRoadLines.push(line);
+          else if (tier === 'footpath') overpassFootpathLines.push(line);
+        }
       }
-      const chains = splitSharpCorners(line);
-      let dashOffset = 0;
-      for (const chain of chains) {
-        const pts = stations(chain);
-        if (pts.length < 2) continue;
-        strip(deck, pts, radius);
-        strip(edge, pts, border);
-        for (const p of [pts[0], pts.at(-1)]) {
-          const key = p.x.toFixed(2) + ',' + p.z.toFixed(2);
-          if (ends.has(key)) continue;
-          ends.add(key);
-          cap(deck, p, radius);
-          cap(edge, p, border);
-        }
-        if (spec.dash) dashOffset = dashes(marks, pts, ...spec.dash, dashOffset);
-        if (tier === 'rail') {
-          strip(marks, pts, 0.36, 1.15);
-          strip(marks, pts, 0.36, -1.15);
-        }
+      const pLayer = prebuilt.layers[tier];
+      if (!pLayer) continue;
+      const radius = spec.width / 2;
+      drawGeom(layer, wrapBuf(pLayer.edge), radius < 1.5 ? '#ab9b82' : '#e0ded3', spec.y - 0.055, 'Edge');
+      drawGeom(layer, wrapBuf(pLayer.deck), spec.color, spec.y, 'Deck');
+      if (pLayer.marks) {
+        drawGeom(layer, wrapBuf(pLayer.marks), spec.dash ? '#e1e4dd' : '#65caff', spec.y + 0.035, 'Markings');
       }
     }
-    draw(layer, edge, radius < 1.5 ? '#ab9b82' : '#e0ded3', spec.y - 0.055, 'Edge');
-    draw(layer, deck, spec.color, spec.y, 'Deck');
-    if (spec.dash || tier === 'rail') {
-      draw(layer, marks, spec.dash ? '#e1e4dd' : '#65caff', spec.y + 0.035, 'Markings');
+  } else {
+    for (const [tier, spec] of Object.entries(tiers)) {
+      const lines = roadsData[tier];
+      if (!lines?.length) continue;
+      const layer = new THREE.Group();
+      layer.name = 'RoadTier_' + tier;
+      layers[tier] = layer;
+      group.add(layer);
+      const deck = surfaceBuilder(sampler);
+      const edge = surfaceBuilder(sampler);
+      const marks = surfaceBuilder(sampler);
+      const radius = spec.width / 2;
+      const border = radius + (radius < 1.5 ? 0.18 : 0.38);
+      const ends = new Set();
+      for (const line of lines) {
+        if (isOverpassSpan(tier, line)) {
+          if (tier === 'campus') overpassRoadLines.push(line);
+          else if (tier === 'footpath') overpassFootpathLines.push(line);
+          continue;
+        }
+        const chains = splitSharpCorners(line);
+        let dashOffset = 0;
+        for (const chain of chains) {
+          const pts = stations(chain);
+          if (pts.length < 2) continue;
+          strip(deck, pts, radius);
+          strip(edge, pts, border);
+          for (const p of [pts[0], pts.at(-1)]) {
+            const key = p.x.toFixed(2) + ',' + p.z.toFixed(2);
+            if (ends.has(key)) continue;
+            ends.add(key);
+            cap(deck, p, radius);
+            cap(edge, p, border);
+          }
+          if (spec.dash) dashOffset = dashes(marks, pts, ...spec.dash, dashOffset);
+          if (tier === 'rail') {
+            strip(marks, pts, 0.36, 1.15);
+            strip(marks, pts, 0.36, -1.15);
+          }
+        }
+      }
+      draw(layer, edge, radius < 1.5 ? '#ab9b82' : '#e0ded3', spec.y - 0.055, 'Edge');
+      draw(layer, deck, spec.color, spec.y, 'Deck');
+      if (spec.dash || tier === 'rail') {
+        draw(layer, marks, spec.dash ? '#e1e4dd' : '#65caff', spec.y + 0.035, 'Markings');
+      }
     }
   }
 
@@ -85,10 +150,12 @@ export function buildRoads(roadsData, campusOutline, sampler) {
     buildOverpassViaduct(group, layers, overpassRoadLines, overpassFootpathLines, sampler, draw);
   }
 
-  if (campusOutline?.length) {
+  if (prebuilt && prebuilt.boundary) {
+    drawGeom(group, wrapBuf(prebuilt.boundary), '#9286a6', 0.1, 'CampusBoundary');
+  } else if (campusOutline?.length) {
     const boundary = surfaceBuilder(sampler);
     for (const line of campusOutline) {
-      strip(boundary, stations(line.map(([x, , z]) => [x, z])), 0.6);
+      strip(boundary, stations(line.map((p) => (p.length >= 3 ? [p[0], p[2]] : [p[0], p[1]]))), 0.6);
     }
     draw(group, boundary, '#9286a6', 0.1, 'CampusBoundary');
   }
@@ -101,7 +168,16 @@ export function buildRoads(roadsData, campusOutline, sampler) {
   function setExaggeration(exag) {
     group.traverse(child => { if (child.isMesh) child.scale.y = exag; });
   }
-  return { group, setFootpathsVisible, setExaggeration };
+
+  function setNightFactor(t) {
+    const f = Math.max(0, Math.min(1, t || 0));
+    for (const item of nightTintTargets) {
+      if (f <= 0.001) item.mat.color.copy(item.orig);
+      else item.mat.color.copy(item.orig).lerp(item.night, f);
+    }
+  }
+
+  return { group, setFootpathsVisible, setExaggeration, setNightFactor };
 }
 
 // Split polylines wherever the interior turn angle exceeds 45° so each side
@@ -310,7 +386,7 @@ function buildOverpassViaduct(group, layers, roadLines, footpathLines, sampler, 
   // & Tolo Highway, and clears both edges of any west/east hillside berm.
   function buildBridgeProfile(rawLine, halfW, crownM = 2.4) {
     const ordered = rawLine[0][0] <= rawLine[rawLine.length - 1][0] ? rawLine : [...rawLine].reverse();
-    const pts = stations(ordered);
+    const pts = stations(densifyLine(ordered, 4.0));
     const n = pts.length;
     if (n < 2) return null;
 

@@ -23,8 +23,10 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
   const inspectorEl = doc.getElementById('inspector');
   const inspZoneDot = doc.getElementById('insp-zone-dot');
   const inspZoneName = doc.getElementById('insp-zone-name');
+  const inspCodeBadge = doc.getElementById('insp-code-badge');
   const inspZh = doc.getElementById('insp-zh');
   const inspEn = doc.getElementById('insp-en');
+  const inspTargetFloor = doc.getElementById('insp-target-floor');
   const inspDesc = doc.getElementById('insp-zone-desc');
   const inspCat = doc.getElementById('insp-cat');
   const inspHeight = doc.getElementById('insp-height');
@@ -36,6 +38,8 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
   const inspClose = doc.getElementById('insp-close');
   const inspFocus = doc.getElementById('insp-focus');
   const inspZoneFilter = doc.getElementById('insp-zone-filter');
+  const inspRouteFrom = doc.getElementById('insp-route-from');
+  const inspRouteTo = doc.getElementById('insp-route-to');
   let currentBuilding = null;
 
   // --- Inspector ---
@@ -53,15 +57,47 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
     toggleZone(currentBuilding.zone);
   });
 
-  function showInspector(b) {
+  inspRouteFrom?.addEventListener('click', () => {
+    if (currentBuilding) callbacks.onRouteFromBuilding?.(currentBuilding);
+  });
+
+  inspRouteTo?.addEventListener('click', () => {
+    if (currentBuilding) callbacks.onRouteToBuilding?.(currentBuilding);
+  });
+
+  // Reserved interface for future floor-slicing; currently displays target floor/room banner.
+  function setTargetFloor(label) {
+    if (!inspTargetFloor) return;
+    const text = label ? String(label).trim() : '';
+    if (text) {
+      inspTargetFloor.textContent = `目標：${text}`;
+      inspTargetFloor.classList.remove('hidden');
+    } else {
+      inspTargetFloor.textContent = '';
+      inspTargetFloor.classList.add('hidden');
+    }
+  }
+
+  function showInspector(b, opts = {}) {
     if (compact.matches) collapseDrawer(true);
     currentBuilding = b;
     const zInfo = zones[b.zone] || zones.central;
 
     inspZoneDot.style.background = zInfo.accent;
     inspZoneName.textContent = `${zInfo.zh} · ${zInfo.en}`;
+    if (inspCodeBadge) {
+      if (b.meta?.code) {
+        inspCodeBadge.textContent = b.meta.code;
+        inspCodeBadge.title = b.meta.verified === false ? `${b.meta.code}（代碼待核實）` : `中大建築代碼 ${b.meta.code}`;
+        inspCodeBadge.classList.remove('hidden');
+      } else {
+        inspCodeBadge.textContent = '';
+        inspCodeBadge.classList.add('hidden');
+      }
+    }
     inspZh.textContent = b.zh || b.en || `${zInfo.zh}建築`;
     inspEn.textContent = b.zh && b.en ? b.en : b.en ? '' : zInfo.en;
+    setTargetFloor(opts.targetFloor || null);
     inspDesc.textContent = zInfo.desc || '';
 
     inspCat.textContent = CATEGORY_LABELS[b.cat] || '校園建築';
@@ -113,6 +149,7 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
 
   function hideInspector() {
     currentBuilding = null;
+    setTargetFloor(null);
     inspectorEl.classList.add('hidden');
   }
 
@@ -127,7 +164,8 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
 
   function showTooltip(b, clientX, clientY) {
     const zInfo = zones[b.zone] || zones.central;
-    ttZh.textContent = b.zh || b.en || `${zInfo.zh}建築`;
+    const baseName = b.zh || b.en || `${zInfo.zh}建築`;
+    ttZh.textContent = b.meta?.code ? `${b.meta.code} · ${baseName}` : baseName;
     ttEn.textContent = b.zh && b.en ? b.en : '';
     ttEn.style.display = b.zh && b.en ? 'block' : 'none';
     const rests = b.restaurants || [];
@@ -181,6 +219,6 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
 
   return {
     isVisible: () => !inspectorEl.classList.contains('hidden'),
-    showInspector, hideInspector, showTooltip, showBusTooltip, showStopTooltip, hideTooltip,
+    showInspector, hideInspector, setTargetFloor, showTooltip, showBusTooltip, showStopTooltip, hideTooltip,
   };
 }

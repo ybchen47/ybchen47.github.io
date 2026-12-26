@@ -40,6 +40,9 @@ function createSkyDome() {
     uniforms: {
       uHorizonColor: { value: new THREE.Color('#e4ebf1') },
       uZenithColor: { value: new THREE.Color('#9fc3e6') },
+      uSunDir: { value: new THREE.Vector3(0.54, 0.74, 0.40).normalize() },
+      uSunGlowColor: { value: new THREE.Color('#fff6e8') },
+      uSunGlowStrength: { value: 0.16 },
     },
     vertexShader: `
       varying vec3 vLocalDir;
@@ -51,11 +54,19 @@ function createSkyDome() {
     fragmentShader: `
       uniform vec3 uHorizonColor;
       uniform vec3 uZenithColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunGlowColor;
+      uniform float uSunGlowStrength;
       varying vec3 vLocalDir;
       void main() {
-        float t = smoothstep(0.0, 0.58, max(0.0, vLocalDir.y));
+        vec3 dir = normalize(vLocalDir);
+        float t = smoothstep(0.0, 0.58, max(0.0, dir.y));
         vec3 col = mix(uHorizonColor, uZenithColor, t);
+        float sunCos = max(0.0, dot(dir, normalize(uSunDir)));
+        float halo = pow(sunCos, 10.0) * 0.45 + pow(sunCos, 96.0) * 0.9;
+        col += uSunGlowColor * halo * uSunGlowStrength * smoothstep(-0.08, 0.08, dir.y);
         gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -78,6 +89,8 @@ export function createDriverView({
   getCurrentExag,
   applyExaggeration,
   setLabelsSuppressed,
+  getLightingState,
+  onRestoreLighting,
   onHudUpdate,
   onModeChange,
 }) {
@@ -220,6 +233,27 @@ export function createDriverView({
     renderer.shadowMap.needsUpdate = true;
   }
 
+  function syncLighting(state) {
+    if (!state) return;
+    const u = skyDome.material.uniforms;
+    u.uHorizonColor.value.set(state.skyHorizon || '#e4ebf1');
+    u.uZenithColor.value.set(state.skyZenith || '#9fc3e6');
+    if (state.sunDir) u.uSunDir.value.set(state.sunDir[0], state.sunDir[1], state.sunDir[2]).normalize();
+    u.uSunGlowColor.value.set(state.sunGlowColor || state.sunColor || '#fff6e8');
+    u.uSunGlowStrength.value = state.sunGlowStrength ?? 0.16;
+
+    const dir = state.shadowDir || state.sunDir;
+    if (dir) {
+      sunDirOffset.set(dir[0], dir[1], dir[2]).normalize().multiplyScalar(650);
+      if (mode !== 'off' && activeBus) {
+        sunLight.target.position.copy(lastShadowPos);
+        sunLight.position.copy(lastShadowPos).add(sunDirOffset);
+        sunLight.target.updateMatrixWorld();
+        if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+      }
+    }
+  }
+
   function enter(busEntry) {
     if (!busEntry) return;
     if (mode === 'active' || mode === 'entering') {
@@ -253,12 +287,17 @@ export function createDriverView({
       },
     };
 
-    // Preserve sun direction vector scaled to ~650m for tight +-160m vehicle shadow frustum
-    sunDirOffset
-      .copy(sunLight.position)
-      .sub(sunLight.target.position)
-      .normalize()
-      .multiplyScalar(650);
+    // Sync sky dome and sun/moon offset to current solar lighting state
+    const curLight = getLightingState?.();
+    if (curLight) {
+      syncLighting(curLight);
+    } else {
+      sunDirOffset
+        .copy(sunLight.position)
+        .sub(sunLight.target.position)
+        .normalize()
+        .multiplyScalar(650);
+    }
 
     startPos.copy(camera.position);
     startQuat.copy(camera.quaternion);
@@ -324,8 +363,7 @@ export function createDriverView({
       if (scene.fog) scene.fog.density = savedState.fogDensity;
       applyExaggeration(savedState.exag);
 
-      sunLight.position.copy(savedState.sunPos);
-      sunLight.target.position.copy(savedState.sunTargetPos);
+      sunLight.target.position.set(0, 0, 0);
       sunLight.target.updateMatrixWorld();
       const sb = savedState.shadowBounds;
       sunLight.shadow.camera.left = sb.left;
@@ -336,7 +374,12 @@ export function createDriverView({
       sunLight.shadow.camera.far = sb.far;
       sunLight.shadow.camera.updateProjectionMatrix();
       renderer.shadowMap.autoUpdate = savedState.shadowAutoUpdate;
-      renderer.shadowMap.needsUpdate = true;
+      if (onRestoreLighting) {
+        onRestoreLighting();
+      } else {
+        sunLight.position.copy(savedState.sunPos);
+        renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
+      }
       savedState = null;
     }
 
@@ -425,6 +468,7 @@ export function createDriverView({
     enter,
     exit,
     update,
+    syncLighting,
     isActive: () => mode !== 'off',
     getMode: () => mode,
     getActiveBus: () => activeBus,

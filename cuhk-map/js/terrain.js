@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { densifyLine } from './surface.js';
+import { hexToRgb01 } from './lighting.js';
 
 /**
  * Exact O(1) height sampler matching Three.js PlaneGeometry triangulation.
@@ -38,11 +40,14 @@ export function createTerrainSampler(terrainData) {
  * Builds a HalfFloat RedFormat DataTexture of the original 10m elevation grid (in metres)
  * for GPU fragment-shader 4-tap bilinear bicubic contour evaluation (zero triangle kinks).
  */
-function createBicubicHeightTexture(srcData) {
+function createBicubicHeightTexture(srcData, prebuiltHalf = null) {
   const { cols, rows, heights, scale } = srcData;
-  const halfData = new Uint16Array(cols * rows);
-  for (let i = 0; i < heights.length; i++) {
-    halfData[i] = THREE.DataUtils.toHalfFloat(heights[i] * scale);
+  let halfData = prebuiltHalf;
+  if (!halfData) {
+    halfData = new Uint16Array(cols * rows);
+    for (let i = 0; i < heights.length; i++) {
+      halfData[i] = THREE.DataUtils.toHalfFloat(heights[i] * scale);
+    }
   }
   const tex = new THREE.DataTexture(halfData, cols, rows, THREE.RedFormat, THREE.HalfFloatType);
   tex.magFilter = THREE.LinearFilter;
@@ -62,67 +67,79 @@ function createBicubicHeightTexture(srcData) {
  * - Architectural geological plinth skirt walls around all 4 edges
  * - Tolo Harbour shoreline blended directly on the terrain surface
  */
-export function buildTerrain(terrainData, contourSourceData = null) {
+export function buildTerrain(terrainData, contourSourceData = null, prebuilt = null) {
   const { cols, rows, width, depth, xMin, zMin, heights, scale, elevMax } = terrainData;
   const group = new THREE.Group();
   group.name = 'TerrainGroup';
 
-  // 1. Main Terrain PlaneGeometry (lies in XZ after rotateX(-PI/2))
-  const geom = new THREE.PlaneGeometry(width, depth, cols - 1, rows - 1);
-  geom.rotateX(-Math.PI / 2);
+  // 1. Main Terrain geometry (reuse Worker precomputed buffers when available)
+  let geom, pos, count, baseY;
+  if (prebuilt && prebuilt.positions && prebuilt.indices) {
+    geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(prebuilt.positions, 3));
+    geom.setAttribute('normal', new THREE.BufferAttribute(prebuilt.normals, 3));
+    geom.setAttribute('color', new THREE.BufferAttribute(prebuilt.colors, 3));
+    geom.setIndex(new THREE.BufferAttribute(prebuilt.indices, 1));
+    pos = geom.attributes.position;
+    count = pos.count;
+    baseY = prebuilt.baseY;
+  } else {
+    geom = new THREE.PlaneGeometry(width, depth, cols - 1, rows - 1);
+    geom.rotateX(-Math.PI / 2);
 
-  const pos = geom.attributes.position;
-  const count = pos.count;
-  const baseY = new Float32Array(count);
+    pos = geom.attributes.position;
+    count = pos.count;
+    baseY = new Float32Array(count);
 
-  for (let i = 0; i < count; i++) {
-    const h = heights[i] * scale;
-    baseY[i] = h;
-    pos.setY(i, h);
-  }
-  geom.computeVertexNormals();
-
-  // Compute refined architectural elevation + slope tinting
-  const normals = geom.attributes.normal;
-  const colors = new Float32Array(count * 3);
-
-  const cSea = new THREE.Color('#c2d3dc');
-  const cCoast = new THREE.Color('#e4e4dc');
-  const cMidHill = new THREE.Color('#d2ddd0');
-  const cHighHill = new THREE.Color('#b4c7af');
-  const cRidge = new THREE.Color('#9db597');
-  const cSteepRock = new THREE.Color('#cfc9be');
-  const tmp = new THREE.Color();
-
-  for (let i = 0; i < count; i++) {
-    const h = baseY[i];
-    const ny = normals.getY(i);
-    const slope = Math.max(0, Math.min(1, 1.0 - ny));
-
-    if (h <= 0.15) {
-      tmp.copy(cSea);
-    } else if (h < 22) {
-      tmp.copy(cCoast).lerp(cMidHill, h / 22);
-    } else if (h < 105) {
-      tmp.copy(cMidHill).lerp(cHighHill, (h - 22) / 83);
-    } else {
-      const t = Math.min(1, (h - 105) / Math.max(1, elevMax - 105));
-      tmp.copy(cHighHill).lerp(cRidge, t);
+    for (let i = 0; i < count; i++) {
+      const h = heights[i] * scale;
+      baseY[i] = h;
+      pos.setY(i, h);
     }
+    geom.computeVertexNormals();
 
-    // Subtle exposed limestone tone on steeper slopes
-    if (h > 1.0 && slope > 0.08) {
-      tmp.lerp(cSteepRock, Math.min(0.42, (slope - 0.08) * 1.4));
+    // Compute refined architectural elevation + slope tinting
+    const normals = geom.attributes.normal;
+    const colors = new Float32Array(count * 3);
+
+    const cSea = new THREE.Color('#c2d3dc');
+    const cCoast = new THREE.Color('#e4e4dc');
+    const cMidHill = new THREE.Color('#d2ddd0');
+    const cHighHill = new THREE.Color('#b4c7af');
+    const cRidge = new THREE.Color('#9db597');
+    const cSteepRock = new THREE.Color('#cfc9be');
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < count; i++) {
+      const h = baseY[i];
+      const ny = normals.getY(i);
+      const slope = Math.max(0, Math.min(1, 1.0 - ny));
+
+      if (h <= 0.15) {
+        tmp.copy(cSea);
+      } else if (h < 22) {
+        tmp.copy(cCoast).lerp(cMidHill, h / 22);
+      } else if (h < 105) {
+        tmp.copy(cMidHill).lerp(cHighHill, (h - 22) / 83);
+      } else {
+        const t = Math.min(1, (h - 105) / Math.max(1, elevMax - 105));
+        tmp.copy(cHighHill).lerp(cRidge, t);
+      }
+
+      // Subtle exposed limestone tone on steeper slopes
+      if (h > 1.0 && slope > 0.08) {
+        tmp.lerp(cSteepRock, Math.min(0.42, (slope - 0.08) * 1.4));
+      }
+
+      colors[i * 3] = tmp.r;
+      colors[i * 3 + 1] = tmp.g;
+      colors[i * 3 + 2] = tmp.b;
     }
-
-    colors[i * 3] = tmp.r;
-    colors[i * 3 + 1] = tmp.g;
-    colors[i * 3 + 2] = tmp.b;
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   }
-  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
   const texSrc = contourSourceData || terrainData;
-  const heightTex = createBicubicHeightTexture(texSrc);
+  const heightTex = createBicubicHeightTexture(texSrc, prebuilt?.heightTexHalf || null);
 
   const contourUniforms = {
     uContourVisible: { value: 1.0 },
@@ -131,6 +148,9 @@ export function buildTerrain(terrainData, contourSourceData = null) {
     uHeightTexSize: { value: new THREE.Vector2(texSrc.cols, texSrc.rows) },
     uTerrainOrigin: { value: new THREE.Vector2(xMin, zMin) },
     uTerrainStep: { value: texSrc.step },
+    uSeaColor: { value: new THREE.Vector3(0.51, 0.68, 0.76) },
+    uContourColor: { value: new THREE.Vector3(0.24, 0.28, 0.30) },
+    uContourAlpha: { value: 1.0 },
   };
 
   const mat = new THREE.MeshStandardMaterial({
@@ -149,6 +169,9 @@ export function buildTerrain(terrainData, contourSourceData = null) {
     shader.uniforms.uHeightTexSize = contourUniforms.uHeightTexSize;
     shader.uniforms.uTerrainOrigin = contourUniforms.uTerrainOrigin;
     shader.uniforms.uTerrainStep = contourUniforms.uTerrainStep;
+    shader.uniforms.uSeaColor = contourUniforms.uSeaColor;
+    shader.uniforms.uContourColor = contourUniforms.uContourColor;
+    shader.uniforms.uContourAlpha = contourUniforms.uContourAlpha;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -176,6 +199,9 @@ export function buildTerrain(terrainData, contourSourceData = null) {
         uniform vec2 uHeightTexSize;
         uniform vec2 uTerrainOrigin;
         uniform float uTerrainStep;
+        uniform vec3 uSeaColor;
+        uniform vec3 uContourColor;
+        uniform float uContourAlpha;
 
         // GPU Gems 2: 4 bilinear texture taps for smooth C2 bicubic B-spline elevation
         float sampleBicubicHeight(vec2 worldXZ) {
@@ -213,7 +239,7 @@ export function buildTerrain(terrainData, contourSourceData = null) {
         // Colour the sea on the same surface so a second water plane
         // cannot flicker at grazing angles or cover the waterfront path.
         float shore = smoothstep(0.4, 0.9, meshElev);
-        gl_FragColor.rgb = mix(vec3(0.51, 0.68, 0.76), gl_FragColor.rgb, shore);
+        gl_FragColor.rgb = mix(uSeaColor, gl_FragColor.rgb, shore);
         if (uContourVisible > 0.5 && meshElev > 1.2) {
           float trueElev = sampleBicubicHeight(vTerrainXZ);
           if (trueElev > 1.2) {
@@ -226,9 +252,8 @@ export function buildTerrain(terrainData, contourSourceData = null) {
             float fMajor = abs(fract(trueElev / majorStep - 0.5) - 0.5) / max(fwidth(trueElev / majorStep), 0.0005);
             float lineMajor = 1.0 - smoothstep(0.0, 1.55, fMajor);
 
-            vec3 contourCol = vec3(0.24, 0.28, 0.30);
-            float alpha = max(lineMinor * 0.14, lineMajor * 0.30);
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, contourCol, alpha);
+            float alpha = max(lineMinor * 0.14, lineMajor * 0.30) * uContourAlpha;
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, uContourColor, alpha);
           }
         }
         #include <dithering_fragment>`
@@ -279,6 +304,29 @@ export function buildTerrain(terrainData, contourSourceData = null) {
     basePlate.visible = Boolean(visible);
   }
 
+  const daySkirtCol = new THREE.Color('#c9d0d6');
+  const nightSkirtCol = new THREE.Color('#2c3748');
+  const dayBaseCol = new THREE.Color('#343c46');
+  const nightBaseCol = new THREE.Color('#131a26');
+
+  function setLighting(state) {
+    if (!state) return;
+    if (state.isClassic) {
+      contourUniforms.uSeaColor.value.set(0.51, 0.68, 0.76);
+      contourUniforms.uContourColor.value.set(0.24, 0.28, 0.30);
+      contourUniforms.uContourAlpha.value = 1.0;
+    } else {
+      const [sr, sg, sb] = hexToRgb01(state.seaColor);
+      const [cr, cg, cb] = hexToRgb01(state.contourColor);
+      contourUniforms.uSeaColor.value.set(sr, sg, sb);
+      contourUniforms.uContourColor.value.set(cr, cg, cb);
+      contourUniforms.uContourAlpha.value = state.contourAlpha ?? 1.0;
+    }
+    const nf = state.nightFactor || 0;
+    skirtMesh.material.color.copy(daySkirtCol).lerp(nightSkirtCol, nf);
+    basePlateMat.color.copy(dayBaseCol).lerp(nightBaseCol, nf);
+  }
+
   return {
     group,
     terrainMesh,
@@ -286,6 +334,7 @@ export function buildTerrain(terrainData, contourSourceData = null) {
     setExaggeration,
     setContoursVisible,
     setPlinthVisible,
+    setLighting,
   };
 }
 
@@ -412,8 +461,9 @@ export function gradeRoadCorridors(data, roads, radiusMeters = 16.0, maxDeltaM =
   const weights = new Float64Array(heights.length);
   const influence = new Float32Array(heights.length);
   for (const tier of ['campus', 'highway', 'rail']) {
-    for (const line of roads[tier] || []) {
-      if (isOverpassSpan(tier, line)) continue;
+    for (const rawLine of roads[tier] || []) {
+      if (isOverpassSpan(tier, rawLine)) continue;
+      const line = densifyLine(rawLine, 5.0);
       for (const [x, z] of line) {
         const cx = (x - xMin) / step, cz = (z - zMin) / step;
         const h = sampleRaw(x, z) / scale;
@@ -604,8 +654,9 @@ export function benchRoadCarriageways(terrain5m, raw10m, roadsData, buildings = 
 
   for (const tier of ['highway', 'campus', 'rail', 'service']) {
     const cfg = TIER_CFG[tier];
-    for (const line of roadsData[tier] || []) {
-      if (line.length < 2 || isOverpassSpan(tier, line)) continue;
+    for (const rawLine of roadsData[tier] || []) {
+      if (rawLine.length < 2 || isOverpassSpan(tier, rawLine)) continue;
+      const line = densifyLine(rawLine, 5.0);
       const ids = new Int32Array(line.length);
       for (let i = 0; i < line.length; i++) {
         ids[i] = getNode(line[i][0], line[i][1], cfg.prio);

@@ -9,7 +9,25 @@ import { footprintTriangles, surfaceBuilder } from './surface.js';
 export function buildLandmarks(featuresData, sampler) {
   const group = new THREE.Group();
   group.name = 'LandmarksGroup';
-  function addArea(feature, color, height) {
+  const nightTintTargets = [];
+
+  function computeNightColor(hex, isWater) {
+    const n = parseInt(String(hex).replace('#', ''), 16);
+    const sr = ((n >> 16) & 255) / 255;
+    const sg = ((n >> 8) & 255) / 255;
+    const sb = (n & 255) / 255;
+    const scale = isWater ? 0.26 : 0.34;
+    const mix = isWater ? 0.42 : 0.28;
+    const tr = isWater ? 0.068 : 0.095;
+    const tg = isWater ? 0.145 : 0.145;
+    const tb = isWater ? 0.240 : 0.230;
+    const r = Math.min(1, sr * scale * (1 - mix) + tr * mix);
+    const g = Math.min(1, sg * scale * (1 - mix) + tg * mix);
+    const b = Math.min(1, sb * scale * (1 - mix) + tb * mix);
+    return new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
+  }
+
+  function addArea(feature, color, height, isWater = false) {
     const surface = surfaceBuilder(sampler);
     for (const triangle of footprintTriangles(feature.o, feature.i)) surface.add(triangle);
     const mat = new THREE.MeshBasicMaterial({
@@ -17,24 +35,38 @@ export function buildLandmarks(featuresData, sampler) {
       polygonOffset: true, polygonOffsetUnits: -Math.round(height * 100),
       polygonOffsetFactor: height > 0.11 ? -0.45 : -0.1,
     });
+    nightTintTargets.push({
+      mat,
+      orig: mat.color.clone(),
+      night: computeNightColor(color, isWater),
+    });
     const mesh = new THREE.Mesh(surface.geometry(), mat);
     mesh.position.y = height;
     group.add(mesh);
   }
 
-  for (const lake of featuresData.waters || []) addArea(lake, '#69b4cd', 0.09);
+  for (const lake of featuresData.waters || []) addArea(lake, '#69b4cd', 0.09, true);
   for (const p of featuresData.pitches || []) {
-    if (p.kind === 'swimming_pool') addArea(p, '#67c6db', 0.15);
+    if (p.kind === 'swimming_pool') addArea(p, '#67c6db', 0.15, true);
     else if (p.kind === 'track' || p.sport === 'running' || p.sport === 'athletics') {
-      addArea(p, '#ce9079', 0.11);
-    } else if (p.sport === 'tennis' || p.sport === 'basketball') addArea(p, '#76a9a0', 0.14);
-    else addArea(p, '#92be8d', 0.16);
+      addArea(p, '#ce9079', 0.11, false);
+    } else if (p.sport === 'tennis' || p.sport === 'basketball') addArea(p, '#76a9a0', 0.14, false);
+    else addArea(p, '#92be8d', 0.16, false);
   }
 
   function setExaggeration(exag) {
     for (const mesh of group.children) mesh.scale.y = exag;
   }
-  return { group, setExaggeration };
+
+  function setNightFactor(t) {
+    const f = Math.max(0, Math.min(1, t || 0));
+    for (const item of nightTintTargets) {
+      if (f <= 0.001) item.mat.color.copy(item.orig);
+      else item.mat.color.copy(item.orig).lerp(item.night, f);
+    }
+  }
+
+  return { group, setExaggeration, setNightFactor };
 }
 
 /**
