@@ -60,7 +60,7 @@ function computePerp(pts, i) {
   return [mx * miter, mz * miter];
 }
 
-function buildChainGeometry(pts, sampler, startDist) {
+function buildChainGeometry(pts, sampler, startDist, halfW = RIBBON_HALF_W) {
   if (!pts || pts.length < 2) return { geom: null, endDist: startDist };
   const clean = [];
   for (let i = 0; i < pts.length; i++) {
@@ -74,7 +74,7 @@ function buildChainGeometry(pts, sampler, startDist) {
   let ax = 0, az = 0, dx = 1, dz = 0, segLen = 1, baseD = startDist;
   const surface = surfaceBuilder(sampler, (px, pz) => {
     const u = (px - ax) * dx + (pz - az) * dz;
-    const v = ((pz - az) * dx - (px - ax) * dz) / RIBBON_HALF_W;
+    const v = ((pz - az) * dx - (px - ax) * dz) / halfW;
     uvs.push(baseD + Math.max(0, Math.min(segLen, u)), Math.max(-1, Math.min(1, v)));
   });
 
@@ -89,7 +89,7 @@ function buildChainGeometry(pts, sampler, startDist) {
     if (segLen < 0.05) continue;
     dx /= segLen; dz /= segLen;
     baseD = cum;
-    const w = RIBBON_HALF_W;
+    const w = halfW;
     surface.quad(
       [a[0] + pa[0] * w, a[1] + pa[1] * w],
       [b[0] + pb[0] * w, b[1] + pb[1] * w],
@@ -135,13 +135,66 @@ export function createWalkRouteRenderer(sampler) {
   group.name = 'WalkRouteGroup';
 
   const ribbonsGroup = new THREE.Group();
-  group.add(ribbonsGroup);
+  const beaconsGroup = new THREE.Group();
+  group.add(ribbonsGroup, beaconsGroup);
 
   const startPin = makeEndpointPin('#16a34a');
   const endPin = makeEndpointPin('#dc2626');
   startPin.visible = false;
   endPin.visible = false;
   group.add(startPin, endPin);
+
+  const beaconRingGeom = new THREE.RingGeometry(2.6, 4.7, 24).rotateX(-Math.PI / 2);
+  const beaconDiscGeom = new THREE.CircleGeometry(2.6, 24).rotateX(-Math.PI / 2);
+  const beaconHeadGeom = new THREE.SphereGeometry(1.75, 14, 10);
+  const whiteBasicMat = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, depthWrite: false });
+  const darkBasicMat = new THREE.MeshBasicMaterial({ color: '#1e293b', side: THREE.DoubleSide, depthWrite: false });
+  const transitMatCache = new Map();
+  const beaconMatCache = new Map();
+
+  function getTransitRibbonMat(colorHex) {
+    const key = colorHex || '#6b3fa0';
+    if (transitMatCache.has(key)) return transitMatCache.get(key);
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: routeVert,
+      fragmentShader: routeFrag,
+      uniforms: { uColor: { value: new THREE.Color(key) }, uTime },
+      side: THREE.DoubleSide,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetUnits: -64,
+      polygonOffsetFactor: -0.6,
+    });
+    transitMatCache.set(key, mat);
+    return mat;
+  }
+
+  function getBeaconMat(colorHex) {
+    const key = colorHex || '#6b3fa0';
+    if (beaconMatCache.has(key)) return beaconMatCache.get(key);
+    const mat = new THREE.MeshBasicMaterial({ color: key, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false });
+    beaconMatCache.set(key, mat);
+    return mat;
+  }
+
+  function addStopBeacon(x, z, colorHex, kind = 'board') {
+    const bg = new THREE.Group();
+    const ring = new THREE.Mesh(beaconRingGeom, getBeaconMat(kind === 'transfer' ? '#f59e0b' : colorHex));
+    ring.position.y = 1.25;
+    ring.renderOrder = 15;
+    const disc = new THREE.Mesh(beaconDiscGeom, kind === 'alight' ? darkBasicMat : whiteBasicMat);
+    disc.position.y = 1.2;
+    disc.renderOrder = 14;
+    const head = new THREE.Mesh(beaconHeadGeom, getBeaconMat(kind === 'transfer' ? '#f59e0b' : colorHex));
+    head.position.y = 6.2;
+    bg.add(ring, disc, head);
+    bg.userData.xz = [x, z];
+    bg.position.set(x, sampler.sampleRaw(x, z) * currentExag, z);
+    beaconsGroup.add(bg);
+  }
 
   // Elevation profile hover marker (cyan glowing beacon)
   const hoverMarker = new THREE.Group();
@@ -189,6 +242,11 @@ export function createWalkRouteRenderer(sampler) {
   });
 
   let currentRoute = null;
+  let currentPlan = null;
+  let currentStartCoord = null;
+  let currentEndCoord = null;
+  let currentBoundsPts = null;
+  let currentRailOverlay = null;
   let currentExag = 1.0;
   let hoverXZ = null;
 
@@ -196,6 +254,9 @@ export function createWalkRouteRenderer(sampler) {
     while (ribbonsGroup.children.length) {
       const m = ribbonsGroup.children.pop();
       m.geometry?.dispose();
+    }
+    while (beaconsGroup.children.length) {
+      beaconsGroup.remove(beaconsGroup.children[beaconsGroup.children.length - 1]);
     }
   }
 
@@ -206,19 +267,9 @@ export function createWalkRouteRenderer(sampler) {
     pin.visible = true;
   }
 
-  function setRoute(route) {
-    clearRibbons();
-    hoverMarker.visible = false;
-    hoverXZ = null;
-    currentRoute = route && route.ok ? route : null;
-    if (!currentRoute) {
-      startPin.visible = false;
-      endPin.visible = false;
-      return;
-    }
-
+  function addWalkChains(walkRes) {
     let cumD = 0;
-    for (const chain of currentRoute.renderChains || []) {
+    for (const chain of walkRes?.renderChains || []) {
       const { geom, endDist } = buildChainGeometry(chain.pts, sampler, cumD);
       cumD = endDist;
       if (!geom) continue;
@@ -228,9 +279,87 @@ export function createWalkRouteRenderer(sampler) {
       mesh.renderOrder = chain.isSteps ? 12 : 11;
       ribbonsGroup.add(mesh);
     }
+  }
 
-    positionPin(startPin, currentRoute.startCoord);
-    positionPin(endPin, currentRoute.endCoord);
+  function setRoute(route) {
+    clearRibbons();
+    hoverMarker.visible = false;
+    hoverXZ = null;
+    currentPlan = null;
+    currentRailOverlay = null;
+    currentRoute = route && route.ok ? route : null;
+    if (!currentRoute) {
+      currentStartCoord = currentEndCoord = currentBoundsPts = null;
+      startPin.visible = false;
+      endPin.visible = false;
+      return;
+    }
+
+    addWalkChains(currentRoute);
+    currentStartCoord = currentRoute.startCoord;
+    currentEndCoord = currentRoute.endCoord;
+    currentBoundsPts = currentRoute.fullPts;
+    positionPin(startPin, currentStartCoord);
+    positionPin(endPin, currentEndCoord);
+  }
+
+  function setMultimodalPlan(plan) {
+    clearRibbons();
+    hoverMarker.visible = false;
+    hoverXZ = null;
+    currentRoute = null;
+    currentPlan = plan || null;
+    currentRailOverlay = null;
+    if (!currentPlan) {
+      currentStartCoord = currentEndCoord = currentBoundsPts = null;
+      startPin.visible = false;
+      endPin.visible = false;
+      return;
+    }
+
+    const ptsAll = [];
+    for (const wl of currentPlan.walkLegs || []) {
+      addWalkChains(wl);
+      for (const p of wl.fullPts || []) ptsAll.push(p);
+    }
+
+    const legs = currentPlan.transitLegs || [];
+    for (let i = 0; i < legs.length; i++) {
+      const leg = legs[i];
+      if (leg.lanePts?.length >= 2) {
+        const { geom } = buildChainGeometry(leg.lanePts, sampler, 0, 2.85);
+        if (geom) {
+          const mesh = new THREE.Mesh(geom, getTransitRibbonMat(leg.color));
+          mesh.position.y = RIBBON_Y + 0.08;
+          mesh.scale.y = currentExag;
+          mesh.renderOrder = 13;
+          ribbonsGroup.add(mesh);
+        }
+        for (const p of leg.lanePts) ptsAll.push(p);
+      }
+      if (leg.boardStop) {
+        addStopBeacon(leg.boardStop.x, leg.boardStop.z, leg.color, i > 0 ? 'transfer' : 'board');
+      }
+      if (leg.alightStop) {
+        addStopBeacon(leg.alightStop.x, leg.alightStop.z, leg.color, i < legs.length - 1 ? 'transfer' : 'alight');
+      }
+    }
+
+    if (currentPlan.railEnd) {
+      currentRailOverlay = { x: 341.5, z: 625.0, text: currentPlan.railEnd.badgeText || '東鐵綫 · 大學站' };
+      ptsAll.push([341.5, 625.0]);
+    } else if (currentPlan.railStartInfo?.trainLabel) {
+      currentRailOverlay = { x: 341.5, z: 625.0, text: `東鐵 · ${currentPlan.railStartInfo.trainLabel}` };
+      ptsAll.push([341.5, 625.0]);
+    }
+
+    const firstWl = currentPlan.walkLegs?.[0];
+    const lastWl = currentPlan.walkLegs?.[currentPlan.walkLegs.length - 1];
+    currentStartCoord = firstWl?.startCoord || (legs[0]?.boardStop ? [legs[0].boardStop.x, legs[0].boardStop.z] : null);
+    currentEndCoord = lastWl?.endCoord || (legs[legs.length - 1]?.alightStop ? [legs[legs.length - 1].alightStop.x, legs[legs.length - 1].alightStop.z] : null);
+    currentBoundsPts = ptsAll.length ? ptsAll : null;
+    positionPin(startPin, currentStartCoord);
+    positionPin(endPin, currentEndCoord);
   }
 
   function clear() {
@@ -251,10 +380,12 @@ export function createWalkRouteRenderer(sampler) {
   function setExaggeration(exag) {
     currentExag = exag;
     for (const m of ribbonsGroup.children) m.scale.y = exag;
-    if (currentRoute) {
-      positionPin(startPin, currentRoute.startCoord);
-      positionPin(endPin, currentRoute.endCoord);
+    for (const bg of beaconsGroup.children) {
+      const [x, z] = bg.userData.xz;
+      bg.position.y = sampler.sampleRaw(x, z) * exag;
     }
+    if (currentStartCoord) positionPin(startPin, currentStartCoord);
+    if (currentEndCoord) positionPin(endPin, currentEndCoord);
     if (hoverXZ) setHoverPoint(hoverXZ[0], hoverXZ[1]);
   }
 
@@ -263,32 +394,34 @@ export function createWalkRouteRenderer(sampler) {
   }
 
   function update(dt) {
-    if (!currentRoute || !group.visible) return;
+    if ((!currentRoute && !currentPlan) || !group.visible) return;
     uTime.value = (uTime.value + Math.min(dt, 0.08)) % 1400;
   }
 
   function getBounds() {
-    if (!currentRoute || !currentRoute.fullPts?.length) return null;
+    if (!currentBoundsPts?.length) return null;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const [x, z] of currentRoute.fullPts) {
+    for (const [x, z] of currentBoundsPts) {
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
     }
     const cx = (minX + maxX) * 0.5;
     const cz = (minZ + maxZ) * 0.5;
     const cy = sampler.sample(cx, cz, currentExag);
-    return { cx, cy, cz, path: currentRoute.fullPts };
+    return { cx, cy, cz, path: currentBoundsPts };
   }
 
   return {
     group,
     setRoute,
+    setMultimodalPlan,
     clear,
     setHoverPoint,
     setExaggeration,
     setVisible,
     update,
     getBounds,
-    hasRoute: () => Boolean(currentRoute && group.visible),
+    getRailOverlay: () => (group.visible ? currentRailOverlay : null),
+    hasRoute: () => Boolean((currentRoute || currentPlan) && group.visible),
   };
 }

@@ -648,9 +648,110 @@ export function createRouter(graph) {
     };
   }
 
+  /**
+   * Single-source Dijkstra across the full walk graph (forward or reverse).
+   * - reverse=false: travel from `endpoint` -> every node u.
+   * - reverse=true : travel from every node u -> `endpoint` (respects asymmetric uphill/downhill!).
+   * Returns { timeSec, distM, upM, cost: Float32Array, relaxed } for fast RAPTOR access/egress.
+   */
+  function runWalkField(endpoint, { mode = 'fastest', climbPenaltySecPerM = 15, now = new Date(), reverse = false } = {}) {
+    const forbidSteps = mode === 'accessible';
+    const seeds = resolveEndpointNodes(endpoint, { forbidSteps });
+    const INF = Infinity;
+    const costArr = new Float32Array(nNodes).fill(INF);
+    const timeArr = new Float32Array(nNodes).fill(INF);
+    const distArr = new Float32Array(nNodes).fill(INF);
+    const upArr = new Float32Array(nNodes).fill(INF);
+    if (!seeds.length) {
+      return { timeSec: timeArr, distM: distArr, upM: upArr, cost: costArr, relaxed: false };
+    }
+
+    const solve = (maxGradeLimit) => {
+      costArr.fill(INF);
+      timeArr.fill(INF);
+      distArr.fill(INF);
+      upArr.fill(INF);
+      epoch++;
+      if (epoch > 0xffffff00) {
+        seenEpoch.fill(0);
+        closedEpoch.fill(0);
+        epoch = 1;
+      }
+      const heap = new MinHeap();
+      for (const s of seeds) {
+        seenEpoch[s.node] = epoch;
+        costArr[s.node] = 0;
+        timeArr[s.node] = 0;
+        distArr[s.node] = 0;
+        upArr[s.node] = 0;
+        heap.push(s.node, 0);
+      }
+      let reached = 0;
+      while (heap.size > 0) {
+        const u = heap.pop();
+        if (closedEpoch[u] === epoch) continue;
+        closedEpoch[u] = epoch;
+        reached++;
+        const cu = costArr[u];
+        const tu = timeArr[u];
+        const du = distArr[u];
+        const uu = upArr[u];
+        const neighbors = adj[u];
+        for (let i = 0; i < neighbors.length; i++) {
+          const { to, ei, forward } = neighbors[i];
+          if (closedEpoch[to] === epoch) continue;
+          const edge = edges[ei];
+          if (edge.type === 'connector' && !isConnectorAvailable(edge, now)) continue;
+          if (forbidSteps && edge.tier === 'steps') continue;
+          if (edge.maxGrade > maxGradeLimit) continue;
+
+          // Physical direction walked: u -> to when forward search, to -> u when reverse search
+          const physFwd = reverse ? !forward : forward;
+          const baseTime = edgeTimeSec(edge, physFwd);
+          const tierMul = edge.tier === 'campus' ? CAMPUS_ROAD_PENALTY : 1.0;
+          const asc = physFwd ? edge.up : edge.down;
+          const stepCost = baseTime * tierMul + (mode === 'least_climb' ? asc * climbPenaltySecPerM : 0);
+          const candC = cu + stepCost;
+          if (seenEpoch[to] !== epoch || candC < costArr[to]) {
+            seenEpoch[to] = epoch;
+            costArr[to] = candC;
+            timeArr[to] = tu + baseTime;
+            distArr[to] = du + edge.len;
+            upArr[to] = uu + asc;
+            heap.push(to, candC);
+          }
+        }
+      }
+      return reached;
+    };
+
+    let relaxed = false;
+    if (mode === 'accessible') {
+      const cnt = solve(ACCESSIBLE_STD_GRADE);
+      if (cnt < 25) {
+        solve(ACCESSIBLE_RELAXED_GRADE);
+        relaxed = true;
+      }
+    } else {
+      solve(Infinity);
+    }
+
+    return { timeSec: timeArr, distM: distArr, upM: upArr, cost: costArr, relaxed };
+  }
+
+  function walkTimesFrom(endpoint, opts = {}) {
+    return runWalkField(endpoint, { ...opts, reverse: false });
+  }
+
+  function walkTimesTo(endpoint, opts = {}) {
+    return runWalkField(endpoint, { ...opts, reverse: true });
+  }
+
   return {
     graph,
     findNearestNode,
     findRoute,
+    walkTimesFrom,
+    walkTimesTo,
   };
 }

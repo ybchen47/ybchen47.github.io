@@ -13,8 +13,9 @@ import {
   createStreetLampLayer,
 } from './lighting.js';
 
-const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || 'atlas-9';
+const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || 'atlas-15';
 const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
+const DEBUG_NOW_PARAM = DEBUG_MODE ? new URLSearchParams(window.location.search).get('now') : null;
 
 function perfMark(name) {
   try { performance.mark(name); } catch { /* ignore */ }
@@ -357,13 +358,22 @@ async function startScene(terrainData, featuresData) {
   let eastRailPromise = null;
   let mtrLiveFeed = null;
   let mtrFeedPromise = null;
+  let lastMtrFeedData = null;
+  let transitNeedsMtr = false;
   let shuttle = null;
   let shuttlePromise = null;
+  let shuttleDataCache = null;
   let diningLabels = null;
   let driverView = null;
   let driverViewPromise = null;
   let walkRouting = null;
   let walkRoutingPromise = null;
+  let transitBundle = null;
+  let transitBundlePromise = null;
+  let locate = null;
+  let locatePromise = null;
+  let iosOrientationRequested = false;
+  let iosOrientationPermPromise = null;
   let streetLamps = null;
   let currentLighting = { ...CLASSIC_LIGHTING };
   let shadowRecomputeCount = 1;
@@ -377,7 +387,18 @@ async function startScene(terrainData, featuresData) {
 
   const railStationPos = computeRailStationAnchor(featuresData.roads.rail, sampler);
   const railMarker = document.getElementById('rail-marker');
+  const transitRailBadge = document.getElementById('transit-rail-badge');
   const railProjection = new THREE.Vector3();
+  const transitRailProj = new THREE.Vector3();
+
+  function syncMtrFeedPolling() {
+    const want = Boolean(shuttlePref.liveMode || transitNeedsMtr);
+    if (want) {
+      ensureMtrLiveFeed().then((feed) => feed.setEnabled(true)).catch(() => {});
+    } else {
+      mtrLiveFeed?.setEnabled(false);
+    }
+  }
 
   function ensureEastRail() {
     if (rail) return Promise.resolve(rail);
@@ -387,6 +408,7 @@ async function startScene(terrainData, featuresData) {
         rail = buildEastRail(featuresData.roads.rail, sampler);
         rail.setExaggeration(currentExag);
         rail.setLiveMode(shuttlePref.liveMode);
+        if (lastMtrFeedData) rail.setLiveSchedule(lastMtrFeedData);
         rail.setNightFactor(currentLighting.nightFactor);
         railStationPos.copy(rail.station);
         scene.add(rail.group);
@@ -405,8 +427,10 @@ async function startScene(terrainData, featuresData) {
     if (!mtrFeedPromise) {
       mtrFeedPromise = import('./arrivals.js').then(({ createMtrLiveFeed }) => {
         mtrLiveFeed = createMtrLiveFeed((feed) => {
+          lastMtrFeedData = feed;
           rail?.setLiveSchedule(feed);
           ui?.updateLiveStatus(feed);
+          transitBundle?.panel.onMtrFeedUpdated(feed);
         });
         return mtrLiveFeed;
       });
@@ -417,6 +441,7 @@ async function startScene(terrainData, featuresData) {
   function focusRail() {
     if (driverView?.isActive()) return;
     stopFollowBus();
+    locate?.onUserManualInteract();
     bldgs.setSelected(null);
     bldgs.setHovered(null);
     ui.showRail();
@@ -428,6 +453,7 @@ async function startScene(terrainData, featuresData) {
     });
   }
   railMarker.addEventListener('click', focusRail);
+  transitRailBadge?.addEventListener('click', focusRail);
 
   const powerToggle = document.getElementById('power-save');
   powerToggle.checked = saving;
@@ -466,6 +492,7 @@ async function startScene(terrainData, featuresData) {
     bldgs.setExaggeration(exag);
     shuttle?.setExaggeration(exag);
     streetLamps?.setExaggeration(exag);
+    locate?.setExaggeration(exag);
     walkRouting?.renderer.setExaggeration(exag);
     zoneLabels.setExaggeration(exag);
     diningLabels?.setExaggeration(exag);
@@ -480,6 +507,7 @@ async function startScene(terrainData, featuresData) {
       zoneLabels.setVisible(false);
       diningLabels?.setVisible(false);
       stopLabelsLayer.style.display = 'none';
+      transitRailBadge?.classList.add('hidden');
       if (ui) ui.hideTooltip();
     } else {
       zoneLabels.setVisible(userLabelsPref.zone);
@@ -502,12 +530,14 @@ async function startScene(terrainData, featuresData) {
       bldgs.setHovered(null);
       ui?.hideTooltip();
       if (followedBus) stopFollowBus();
+      locate?.onUserManualInteract();
     },
   });
 
   function focusStop(stop) {
     if (!stop) return;
     stopFollowBus();
+    locate?.onUserManualInteract();
     bldgs.setSelected(null);
     bldgs.setHovered(null);
     ui.showStop(stop);
@@ -541,6 +571,7 @@ async function startScene(terrainData, featuresData) {
 
   function startFollowBus(busEntry) {
     if (!busEntry) return;
+    locate?.onUserManualInteract();
     retainedRise = 0;
     invalidateLayout();
     ui.hideStop();
@@ -572,6 +603,8 @@ async function startScene(terrainData, featuresData) {
           onModeChange: (active, busEntry) => {
             if (!active) lastRise = undefined;
             walkRouting?.renderer.setVisible(!active);
+            locate?.setSuppressed(active);
+            if (active) hideLocateCard();
             if (ui) {
               ui.setDriverMode(active);
               if (active && busEntry && shuttle) {
@@ -598,6 +631,7 @@ async function startScene(terrainData, featuresData) {
   function focusBuilding(b) {
     ui.hideStop();
     stopFollowBus();
+    locate?.onUserManualInteract();
     const dist = mapCtrl.is3D()
       ? Math.max(220, Math.min(380, Math.sqrt(b.area) * 5.2 + b.h * 3.5))
       : Math.max(360, Math.min(620, Math.sqrt(b.area) * 8.0));
@@ -613,6 +647,7 @@ async function startScene(terrainData, featuresData) {
   function focusZone(zoneKey) {
     ui.hideStop();
     stopFollowBus();
+    locate?.onUserManualInteract();
     const anchor = featuresData.zoneAnchors[zoneKey];
     if (!anchor) return;
     flyTo({
@@ -697,6 +732,117 @@ async function startScene(terrainData, featuresData) {
     });
   }
 
+  // On-demand lazy loader for Multimodal Transit (RAPTOR) pack
+  function ensureTransit({ onHashDirty } = {}) {
+    if (transitBundle) return Promise.resolve(transitBundle.panel);
+    if (!transitBundlePromise) {
+      const shuttleDataReq = shuttleDataCache
+        ? Promise.resolve(shuttleDataCache)
+        : fetch(`./data/shuttle.json?v=${encodeURIComponent(ASSET_VER)}`).then((r) => {
+            if (!r.ok) throw new Error('shuttle.json load failed');
+            return r.json();
+          }).then((d) => { shuttleDataCache = d; return d; });
+
+      const calReq = fetch(`./data/academicCalendar.json?v=${encodeURIComponent(ASSET_VER)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+
+      transitBundlePromise = Promise.all([
+        ensureRouting(),
+        shuttleDataReq,
+        calReq,
+        import('./liveSchedule.js'),
+        import('./transitPlanner.js'),
+        import('./ui/transitPanel.js'),
+      ])
+        .then(([rt, shuttleData, academicCalendar, liveMod, { createTransitPlanner }, { initTransitPanel }]) => {
+          if (!rt) throw new Error('walk routing unavailable');
+          if (DEBUG_NOW_PARAM) {
+            const ms = liveMod.parseHKDateTimeMs(DEBUG_NOW_PARAM);
+            if (Number.isFinite(ms)) liveMod.setDebugNowOverride(ms);
+          }
+
+          const planner = createTransitPlanner({
+            router: rt.router,
+            shuttleRoutes: shuttleData.shuttleRoutes || [],
+            shuttleStops: shuttleData.shuttleStops || [],
+            holidaySet: new Set(featuresData.holidays || []),
+            academicCalendar,
+            getRouteScheduleInfo: (code) => shuttle?.getRouteScheduleInfo?.(code) || null,
+            getRouteLaneSegment: (code, bDist, aDist, o) => shuttle?.getRouteLaneSegment?.(code, bDist, aDist, o) || null,
+            debugMode: DEBUG_MODE,
+          });
+
+          const panel = initTransitPanel({
+            doc: document,
+            planner,
+            getMtrFeed: () => lastMtrFeedData,
+            ensureMtrPolling: (on) => {
+              transitNeedsMtr = Boolean(on);
+              syncMtrFeedPolling();
+            },
+            canFollowBusTrip: (code, depLabel) => Boolean(shuttle?.findActiveBusByDeparture?.(code, depLabel)),
+            onSelectPlan: (plan, { frame = true } = {}) => {
+              rt.renderer.setMultimodalPlan(plan);
+              invalidateLayers();
+              if (frame) frameWalkRoute(rt.renderer.getBounds());
+            },
+            onClearPlan: () => {
+              rt.renderer.clear();
+              invalidateLayers();
+            },
+            onFocusPos: (pos) => {
+              if (!pos) return;
+              stopFollowBus();
+              flyTo({
+                x: pos.x,
+                z: pos.z,
+                distance: pos.span ? Math.max(150, Math.min(340, pos.span * 2.4 + 100)) : 210,
+                durationMs: 650,
+              });
+            },
+            onFollowBusTrip: async (code, depLabel) => {
+              const s = await ensureShuttle();
+              if (!s) return;
+              const bus = s.findActiveBusByDeparture?.(code, depLabel);
+              if (bus) {
+                ui.setActiveRoute(code, false);
+                startFollowBus(bus);
+              } else {
+                showMapToast('該班次目前未在地圖上行駛，請稍後再試或切換至實時模式。', 'info');
+              }
+            },
+            onHashDirty,
+          });
+
+          transitBundle = { planner, panel };
+          if (DEBUG_MODE) {
+            window.__cuhkTransitDebug = {
+              planner,
+              panel,
+              setNow: (iso) => {
+                const ms = iso ? liveMod.parseHKDateTimeMs(iso) : null;
+                liveMod.setDebugNowOverride(ms);
+                return liveMod.getHKTime();
+              },
+              injectMockMtrFeed: (feed) => {
+                lastMtrFeedData = feed;
+                panel.onMtrFeedUpdated(feed);
+              },
+              getMtrFeed: () => lastMtrFeedData,
+            };
+          }
+          return panel;
+        })
+        .catch((err) => {
+          console.error('Transit pack load error:', err);
+          transitBundlePromise = null;
+          return null;
+        });
+    }
+    return transitBundlePromise;
+  }
+
   // On-demand lazy loader for slope/stair walking routing pack (walkGraph.json + routing.js + routeRenderer.js + routePanel.js)
   function ensureRouting() {
     if (walkRouting) return Promise.resolve(walkRouting);
@@ -725,14 +871,17 @@ async function startScene(terrainData, featuresData) {
             router,
             campusBuildings,
             zones: featuresData.zones,
+            debugMode: DEBUG_MODE,
+            onEnsureTransit: ensureTransit,
             onRouteCalculated: (res, { frame = true } = {}) => {
               walkRenderer.setRoute(res);
-              invalidateScene();
+              invalidateLayers();
               if (frame) frameWalkRoute(walkRenderer.getBounds());
             },
             onRouteCleared: () => {
+              locate?.stopMockWalk();
               walkRenderer.clear();
-              invalidateScene();
+              invalidateLayers();
             },
             onHoverProfile: (pt) => {
               if (pt) walkRenderer.setHoverPoint(pt.x, pt.z);
@@ -740,6 +889,27 @@ async function startScene(terrainData, featuresData) {
               invalidateScene();
             },
             onFocusSegment: (seg) => focusWalkSegment(seg),
+            onRequestMyLocation: () => {
+              requestIosOrientationInGesture();
+              return ensureLocate().then((loc) =>
+                loc.requestCurrentPosition({
+                  orientationPermPromise: iosOrientationPermPromise,
+                  mockCoords: debugMockGps,
+                })
+              );
+            },
+            onToggleMockWalk: (route) => {
+              if (!DEBUG_MODE) return;
+              ensureLocate().then((loc) => {
+                if (loc.isMockWalking()) {
+                  loc.stopMockWalk();
+                  panel.setMockWalkActive(false);
+                } else if (route?.fullPts?.length >= 2) {
+                  const ok = loc.startMockWalk(route.fullPts, 1.4);
+                  panel.setMockWalkActive(ok);
+                }
+              });
+            },
           });
           walkRouting = { router, renderer: walkRenderer, panel };
           if (statusEl && !panel.getLastRoute()) {
@@ -790,14 +960,22 @@ async function startScene(terrainData, featuresData) {
   function ensureShuttle() {
     if (shuttle) return Promise.resolve(shuttle);
     if (!shuttlePromise) {
+      const dataReq = shuttleDataCache
+        ? Promise.resolve(shuttleDataCache)
+        : fetch(`./data/shuttle.json?v=${encodeURIComponent(ASSET_VER)}`).then((r) => {
+            if (!r.ok) throw new Error('shuttle.json load failed');
+            return r.json();
+          }).then((d) => { shuttleDataCache = d; return d; });
       shuttlePromise = Promise.all([
-        fetch(`./data/shuttle.json?v=${encodeURIComponent(ASSET_VER)}`).then((r) => {
-          if (!r.ok) throw new Error('shuttle.json load failed');
-          return r.json();
-        }),
+        dataReq,
         import('./buses.js'),
+        DEBUG_NOW_PARAM ? import('./liveSchedule.js') : Promise.resolve(null),
       ])
-        .then(([shuttleData, { buildShuttleSystem }]) => {
+        .then(([shuttleData, { buildShuttleSystem }, liveMod]) => {
+          if (liveMod && DEBUG_NOW_PARAM) {
+            const ms = liveMod.parseHKDateTimeMs(DEBUG_NOW_PARAM);
+            if (Number.isFinite(ms)) liveMod.setDebugNowOverride(ms);
+          }
           perfMark('cuhk:deferredShuttle:start');
           shuttle = buildShuttleSystem(
             {
@@ -902,6 +1080,7 @@ async function startScene(terrainData, featuresData) {
     onOverview: () => {
       ui.hideStop();
       stopFollowBus();
+      locate?.onUserManualInteract();
       flyTo({
         x: 40,
         z: 40,
@@ -932,26 +1111,32 @@ async function startScene(terrainData, featuresData) {
     // Apple Maps right-side controls
     onToggle3D: () => {
       stopFollowBus();
+      locate?.onUserManualInteract();
       mapCtrl.toggle3D();
     },
     onPitchChange: (deg) => {
       stopFollowBus();
+      locate?.onUserManualInteract();
       mapCtrl.setPitchDeg(deg);
     },
     onRotateDelta: (rad) => {
       stopFollowBus();
+      locate?.onUserManualInteract();
       mapCtrl.rotateByRad(rad);
     },
     onResetNorth: () => {
       stopFollowBus();
+      locate?.onUserManualInteract();
       mapCtrl.resetNorth();
     },
     onZoomIn: () => {
       stopFollowBus();
+      locate?.onUserManualInteract();
       mapCtrl.zoomByFactor(0.75);
     },
     onZoomOut: () => {
       stopFollowBus();
+      locate?.onUserManualInteract();
       mapCtrl.zoomByFactor(1.32);
     },
     // Shuttle Bus & Paid Minibus controls (gracefully queued if still loading)
@@ -977,19 +1162,7 @@ async function startScene(terrainData, featuresData) {
       shuttle?.setSpeed(speed);
     },
     onLiveModeToggle: (enabled) => {
-      invalidateLayers();
-      shuttlePref.liveMode = enabled;
-      shuttle?.setLiveMode(enabled);
-      rail?.setLiveMode(enabled);
-      if (enabled) {
-        ensureEastRail().then((r) => r.setLiveMode(true)).catch(() => {});
-        ensureMtrLiveFeed().then((feed) => feed.setEnabled(true)).catch(() => {});
-      } else {
-        mtrLiveFeed?.setEnabled(false);
-      }
-      if (enabled && followedBus && !followedBus.liveActive) {
-        stopFollowBus();
-      }
+      applyTransitLiveMode(enabled);
     },
     onCategoryChange: (cat) => {
       invalidateLayers();
@@ -1055,6 +1228,10 @@ async function startScene(terrainData, featuresData) {
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
 
+    if (locate?.pickHit(raycaster)) {
+      return { kind: 'userloc' };
+    }
+
     if (shuttle?.group.visible) {
       const busHits = raycaster.intersectObjects(shuttle.busPickMeshes, false);
       const visibleBusHit = busHits.find((h) => h.object.parent && h.object.parent.visible);
@@ -1107,7 +1284,10 @@ async function startScene(terrainData, featuresData) {
     }
 
     renderer.domElement.style.cursor = 'pointer';
-    if (hit.kind === 'bus') {
+    if (hit.kind === 'userloc') {
+      bldgs.setHovered(null);
+      ui.hideTooltip();
+    } else if (hit.kind === 'bus') {
       bldgs.setHovered(null);
       ui.showBusTooltip(hit.entry, e.clientX, e.clientY);
     } else if (hit.kind === 'stop') {
@@ -1245,13 +1425,18 @@ async function startScene(terrainData, featuresData) {
     const hit = pickInteractive(e.clientX, e.clientY);
     if (!hit) {
       if (driverView?.isActive()) return;
+      hideLocateCard();
       bldgs.setSelected(null);
       ui.hideInspector();
       ui.hideStop();
       return;
     }
 
-    if (hit.kind === 'bus') {
+    if (hit.kind === 'userloc') {
+      if (driverView?.isActive()) return;
+      openLocateCard();
+    } else if (hit.kind === 'bus') {
+      hideLocateCard();
       if (driverView?.isActive() && hit.entry !== driverView.getActiveBus()) {
         driverView.exit(false);
       }
@@ -1259,11 +1444,14 @@ async function startScene(terrainData, featuresData) {
       ui.setActiveRoute(hit.entry.route.code, false);
       startFollowBus(hit.entry);
     } else if (hit.kind === 'stop') {
+      hideLocateCard();
       if (driverView?.isActive()) return;
       focusStop(hit.stop);
     } else if (hit.kind === 'rail') {
+      hideLocateCard();
       focusRail();
     } else {
+      hideLocateCard();
       if (driverView?.isActive()) {
         stopFollowBus();
       }
@@ -1340,12 +1528,7 @@ async function startScene(terrainData, featuresData) {
     } catch { /* ignore */ }
   }
 
-  const lpBtn = document.getElementById('btn-lighting');
-  const lpIconSun = document.getElementById('lighting-icon-sun');
-  const lpIconMoon = document.getElementById('lighting-icon-moon');
-  const lpBtnTag = document.getElementById('lighting-btn-tag');
-  const lpPopover = document.getElementById('lighting-popover');
-  const lpClose = document.getElementById('lp-close');
+  const globalLiveBtn = document.getElementById('btn-global-live');
   const lpAstro = document.getElementById('lp-astro');
   const lpTimeVal = document.getElementById('lp-time-val');
   const lpSunTimes = document.getElementById('lp-sun-times');
@@ -1355,29 +1538,55 @@ async function startScene(terrainData, featuresData) {
   const lpPresetBtns = document.querySelectorAll('.lp-preset-btn');
   const lpSeasonBtns = document.querySelectorAll('.lp-season-btn');
 
+  let prevLightingBeforeGlobalLive = null;
+
+  function syncGlobalLiveButton() {
+    if (!globalLiveBtn) return;
+    const transitLive = Boolean(shuttlePref.liveMode);
+    const solarLive = lightingPref.mode === 'live';
+    const allLive = transitLive && solarLive;
+    const partial = !allLive && (transitLive || solarLive);
+    globalLiveBtn.classList.toggle('active', allLive);
+    globalLiveBtn.classList.toggle('is-partial', partial);
+    globalLiveBtn.setAttribute('aria-pressed', String(allLive));
+    globalLiveBtn.title = allLive
+      ? '全局實時已開啟（校巴 · 港鐵 · 日照）· 點擊恢復演示與日間模式'
+      : partial
+        ? '部分項目已開啟實時 · 點擊一鍵切換全局實時（校巴 · 港鐵 · 日照）'
+        : '一鍵切換全局實時（校巴 · 港鐵 · 日照）';
+  }
+
+  function applyTransitLiveMode(enabled) {
+    const on = Boolean(enabled);
+    invalidateLayers();
+    shuttlePref.liveMode = on;
+    shuttle?.setLiveMode(on);
+    rail?.setLiveMode(on);
+    if (on) {
+      ensureShuttle().catch(() => {});
+      ensureEastRail().then((r) => r.setLiveMode(true)).catch(() => {});
+    }
+    syncMtrFeedPolling();
+    if (on && followedBus && !followedBus.liveActive) {
+      stopFollowBus();
+    }
+    transitBundle?.panel.refreshView?.();
+    syncGlobalLiveButton();
+  }
+
   function azCompassZh(az) {
     const dirs = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'];
     return dirs[Math.round((((az % 360) + 360) % 360) / 45) % 8];
   }
 
   function syncLightingUI(s) {
-    const isNight = s.nightFactor > 0.55;
-    lpIconSun?.classList.toggle('hidden', isNight);
-    lpIconMoon?.classList.toggle('hidden', !isNight);
-    lpBtn?.classList.toggle('is-night', isNight);
-    if (lpBtnTag) {
-      lpBtnTag.textContent =
-        lightingPref.mode === 'classic' ? '日間' :
-        lightingPref.mode === 'live' ? '實時' :
-        formatMinutesHHMM(lightingPref.minutes);
-    }
     if (lpAstro) {
       if (s.isClassic) {
         lpAstro.textContent = '經典沙盤固定光影';
       } else if (s.isMoon) {
-        lpAstro.textContent = `月光夜景 · 太陽仰角 ${s.altDeg.toFixed(1)}°`;
+        lpAstro.textContent = `月光夜景 · 仰角 ${s.altDeg.toFixed(1)}°`;
       } else {
-        lpAstro.textContent = `太陽仰角 ${s.altDeg.toFixed(1)}° · 方位 ${azCompassZh(s.azDeg)} (${Math.round(s.azDeg)}°)`;
+        lpAstro.textContent = `仰角 ${s.altDeg.toFixed(1)}° · ${azCompassZh(s.azDeg)} (${Math.round(s.azDeg)}°)`;
       }
     }
     if (lpTimeVal) {
@@ -1414,6 +1623,7 @@ async function startScene(terrainData, featuresData) {
       const tgt = presetTargets[btn.dataset.preset];
       btn.classList.toggle('active', lightingPref.mode === 'custom' && Math.abs(lightingPref.minutes - tgt) <= 10);
     });
+    syncGlobalLiveButton();
   }
 
   const tmpShadowDir = new THREE.Vector3();
@@ -1455,6 +1665,7 @@ async function startScene(terrainData, featuresData) {
     bldgs.setNightFactor(s.nightFactor);
     shuttle?.setNightFactor(s.nightFactor);
     rail?.setNightFactor(s.nightFactor);
+    locate?.setNightFactor(s.nightFactor);
     driverView?.syncLighting(s);
 
     // Lazy-initialize single-draw-call streetlamps only when nightFactor > 0.05
@@ -1472,20 +1683,26 @@ async function startScene(terrainData, featuresData) {
     invalidateScene();
   }
 
-  function setLightingPopoverOpen(open) {
-    lpPopover?.classList.toggle('hidden', !open);
-    lpBtn?.classList.toggle('is-open', open);
-    lpBtn?.setAttribute('aria-expanded', String(open));
-  }
-
-  lpBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setLightingPopoverOpen(lpPopover.classList.contains('hidden'));
-  });
-  lpClose?.addEventListener('click', () => setLightingPopoverOpen(false));
-  document.addEventListener('pointerdown', (e) => {
-    if (lpPopover && !lpPopover.classList.contains('hidden') && !e.target.closest('.lighting-anchor')) {
-      setLightingPopoverOpen(false);
+  globalLiveBtn?.addEventListener('click', () => {
+    const allLive = Boolean(shuttlePref.liveMode) && lightingPref.mode === 'live';
+    if (!allLive) {
+      if (lightingPref.mode !== 'live') {
+        prevLightingBeforeGlobalLive = { ...lightingPref };
+      }
+      ui.setLiveMode(true, { notify: false });
+      applyTransitLiveMode(true);
+      lightingPref.mode = 'live';
+      applyLighting({ forceShadow: true, save: true, updateHash: true });
+    } else {
+      ui.setLiveMode(false, { notify: false });
+      applyTransitLiveMode(false);
+      if (prevLightingBeforeGlobalLive && prevLightingBeforeGlobalLive.mode !== 'live') {
+        Object.assign(lightingPref, prevLightingBeforeGlobalLive);
+      } else {
+        lightingPref.mode = 'classic';
+      }
+      prevLightingBeforeGlobalLive = null;
+      applyLighting({ forceShadow: true, save: true, updateHash: true });
     }
   });
 
@@ -1538,6 +1755,308 @@ async function startScene(terrainData, featuresData) {
 
   applyTimeHashOrQuery();
   applyLighting({ forceShadow: false });
+
+  // --- "Where Am I" Lazy Geolocation, Compass, Blue-Dot Card & Toast ---
+  const locateBtn = document.getElementById('btn-locate');
+  const locateBtnLabel = document.getElementById('locate-btn-label');
+  const locIcoCrosshair = locateBtn?.querySelector('.loc-ico-crosshair');
+  const locIcoHeading = locateBtn?.querySelector('.loc-ico-heading');
+  const locIcoSpin = locateBtn?.querySelector('.loc-ico-spin');
+  const mapToastEl = document.getElementById('map-toast');
+  const locateCardEl = document.getElementById('locate-card');
+  const lcTitleEl = document.getElementById('lc-title');
+  const lcSubEl = document.getElementById('lc-sub');
+  const lcStopNameEl = document.getElementById('lc-stop-name');
+  const lcStopEtaEl = document.getElementById('lc-stop-eta');
+  const lcDiningListEl = document.getElementById('lc-dining-list');
+  const lcCloseBtn = document.getElementById('lc-close');
+  const lcFromHereBtn = document.getElementById('lc-from-here');
+  const lcNearbyDiningBtn = document.getElementById('lc-nearby-dining');
+  const lcStopBtn = document.getElementById('lc-stop-btn');
+
+  // Parse ?debug=1&mockgps=lat,lon[,heading[,accuracy]] & ?debug=1&mockerr=code
+  let debugMockGps = null;
+  let debugMockErr = null;
+  if (DEBUG_MODE) {
+    const qp = new URLSearchParams(window.location.search);
+    const mg = qp.get('mockgps');
+    if (mg) {
+      const parts = mg.split(',').map((s) => Number(s.trim()));
+      if (Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+        debugMockGps = {
+          lat: parts[0],
+          lon: parts[1],
+          heading: Number.isFinite(parts[2]) ? parts[2] : null,
+          accuracy: Number.isFinite(parts[3]) ? parts[3] : 12,
+        };
+      }
+    }
+    const me = qp.get('mockerr');
+    if (me && Number.isFinite(Number(me))) debugMockErr = Number(me);
+  }
+
+  // Hide locate button when browser lacks Geolocation API (unless ?debug=1 mock is set)
+  const hasGeoSupport = typeof navigator !== 'undefined' && 'geolocation' in navigator;
+  if (!hasGeoSupport && !debugMockGps && !debugMockErr) {
+    locateBtn?.classList.add('hidden');
+  }
+
+  let toastTimer = null;
+  function showMapToast(message, level = 'info', durationMs = 3600) {
+    if (!mapToastEl || !message) return;
+    clearTimeout(toastTimer);
+    mapToastEl.textContent = message;
+    mapToastEl.classList.remove('hidden', 'is-warn', 'is-error');
+    if (level === 'warn') mapToastEl.classList.add('is-warn');
+    else if (level === 'error') mapToastEl.classList.add('is-error');
+    toastTimer = setTimeout(() => mapToastEl.classList.add('hidden'), durationMs);
+  }
+  mapToastEl?.addEventListener('click', () => {
+    clearTimeout(toastTimer);
+    mapToastEl.classList.add('hidden');
+  });
+
+  function requestIosOrientationInGesture() {
+    // Must be called synchronously inside the user's tap handler before any await import()
+    if (
+      typeof DeviceOrientationEvent !== 'undefined' &&
+      typeof DeviceOrientationEvent.requestPermission === 'function' &&
+      !iosOrientationRequested
+    ) {
+      iosOrientationRequested = true;
+      iosOrientationPermPromise = DeviceOrientationEvent.requestPermission().catch(() => 'denied');
+    }
+  }
+
+  function syncLocateButton({ state = 'off', hasHeading = false, isMockWalking = false } = {}) {
+    if (!locateBtn) return;
+    locateBtn.dataset.locState = state;
+    locIcoCrosshair?.classList.toggle('hidden', state === 'locating' || state === 'heading');
+    locIcoHeading?.classList.toggle('hidden', state !== 'heading');
+    locIcoSpin?.classList.toggle('hidden', state !== 'locating');
+    if (locateBtnLabel) {
+      locateBtnLabel.textContent =
+        state === 'locating' ? '定位中' :
+        state === 'follow' ? '跟隨' :
+        state === 'heading' ? '朝向' :
+        state === 'free' ? '已定位' : '定位';
+    }
+    locateBtn.title =
+      state === 'off' ? '定位我在哪（點擊開始，長按關閉）' :
+      state === 'locating' ? '正在取得你的位置…（長按取消）' :
+      state === 'follow' ? (hasHeading ? '跟隨中 · 點擊切換朝向旋轉 · 長按關閉' : '跟隨中 · 長按關閉定位') :
+      state === 'heading' ? '跟隨並依朝向旋轉 · 點擊返回跟隨 · 長按關閉' :
+      '定位開啟中 · 點擊重新置中跟隨 · 長按關閉';
+    walkRouting?.panel.setMockWalkActive?.(isMockWalking);
+  }
+
+  function hideLocateCard() {
+    locateCardEl?.classList.add('hidden');
+    lcDiningListEl?.classList.add('hidden');
+    invalidateLayout();
+  }
+
+  function renderLocateStopInfo(x, z) {
+    if (!lcStopNameEl || !lcStopEtaEl) return;
+    if (!shuttle) {
+      lcStopNameEl.textContent = '載入中…';
+      lcStopEtaEl.textContent = '';
+      ensureShuttle().then((s) => {
+        if (s && locateCardEl && !locateCardEl.classList.contains('hidden')) {
+          const latest = locate?.getLocationInfo();
+          if (latest) renderLocateStopInfo(latest.x, latest.z);
+        }
+      });
+      return;
+    }
+    const near = shuttle.getNearestStop?.(x, z);
+    if (!near) {
+      lcStopNameEl.textContent = '附近暫無校巴站';
+      lcStopEtaEl.textContent = '';
+      return;
+    }
+    lcStopNameEl.textContent = `${near.stop.zh}（約 ${Math.round(near.distM)} m）`;
+    const etaData = shuttle.getStopLiveEtas(near.stop.id);
+    lcStopEtaEl.innerHTML = '';
+    const upcoming = (etaData.items || []).filter((it) => it.eta && Number.isFinite(it.waitSec)).slice(0, 2);
+    if (!upcoming.length) {
+      lcStopEtaEl.textContent = '目前時段暫無即將到站班次';
+      return;
+    }
+    for (const item of upcoming) {
+      const badge = document.createElement('span');
+      badge.className = `lc-eta-badge ${item.route.textDark ? 'dark-text' : ''}`;
+      badge.style.background = item.route.color || '#6b3fa0';
+      badge.textContent = item.code;
+      const txt = document.createElement('span');
+      const mins = Math.max(0, Math.round(item.waitSec / 60));
+      txt.textContent = mins === 0 ? '即將到站' : `${mins} 分鐘`;
+      lcStopEtaEl.append(badge, txt);
+    }
+  }
+
+  function openLocateCard() {
+    const info = locate?.getLocationInfo();
+    if (!info || !locateCardEl) return;
+    ui.hideInspector();
+    ui.hideStop();
+    lcTitleEl.textContent = info.nearestBuilding
+      ? `你在 ${info.nearestBuilding.zh || info.nearestBuilding.en} 附近`
+      : '香港中文大學校園內';
+    lcSubEl.textContent =
+      `地面海拔 ${info.elev.toFixed(1)} m · 精度 ±${Math.round(info.accuracy)} m` +
+      (info.accuracy > 100 ? '（較低）' : '');
+    renderLocateStopInfo(info.x, info.z);
+    lcDiningListEl?.classList.add('hidden');
+    locateCardEl.classList.remove('hidden');
+    invalidateLayout();
+  }
+
+  lcCloseBtn?.addEventListener('click', hideLocateCard);
+  lcStopBtn?.addEventListener('click', () => {
+    hideLocateCard();
+    locate?.stop();
+  });
+  lcFromHereBtn?.addEventListener('click', () => {
+    const info = locate?.getLocationInfo();
+    hideLocateCard();
+    if (!info) return;
+    ui.setDrawerTab('route');
+    ensureRouting().then((rt) => rt?.panel.setFromMyLocation(info.x, info.z));
+  });
+  lcNearbyDiningBtn?.addEventListener('click', () => {
+    const info = locate?.getLocationInfo();
+    if (!info || !lcDiningListEl) return;
+    if (!lcDiningListEl.classList.contains('hidden')) {
+      lcDiningListEl.classList.add('hidden');
+      return;
+    }
+    lcDiningListEl.innerHTML = '';
+    if (!info.nearbyDining.length) {
+      const empty = document.createElement('div');
+      empty.className = 'lc-sub';
+      empty.textContent = '附近暫無餐飲資料';
+      lcDiningListEl.appendChild(empty);
+    } else {
+      for (const { b, distM } of info.nearbyDining) {
+        const openN = b.restaurants.filter((r) => isRestaurantOpen(r)).length;
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'lc-dining-item';
+        const left = document.createElement('span');
+        left.textContent = b.zh || b.en;
+        const right = document.createElement('small');
+        right.textContent = `約 ${Math.round(distM)}m · 營業 ${openN}/${b.restaurants.length}`;
+        row.append(left, right);
+        row.addEventListener('click', () => {
+          hideLocateCard();
+          bldgs.setSelected(b.id);
+          ui.showInspector(b);
+          focusBuilding(b);
+        });
+        lcDiningListEl.appendChild(row);
+      }
+    }
+    lcDiningListEl.classList.remove('hidden');
+  });
+
+  function ensureLocate() {
+    if (locate) return Promise.resolve(locate);
+    if (!locatePromise) {
+      locatePromise = import('./locate.js').then(({ createLocationController }) => {
+        locate = createLocationController({
+          scene,
+          sampler,
+          featuresData,
+          mapCtrl,
+          debugMode: DEBUG_MODE,
+          onStateChange: (st) => {
+            syncLocateButton(st);
+            if (st.state === 'off') hideLocateCard();
+            invalidateLayers();
+          },
+          onPositionUpdate: (pos) => {
+            walkRouting?.panel.onUserLocationMoved?.(pos.x, pos.z);
+            if (locateCardEl && !locateCardEl.classList.contains('hidden')) {
+              openLocateCard();
+            }
+            invalidateLayers();
+          },
+          onToast: showMapToast,
+          onInvalidate: invalidateScene,
+        });
+        locate.setExaggeration(currentExag);
+        locate.setNightFactor(currentLighting.nightFactor);
+        locate.setSuppressed(Boolean(driverView?.isActive()));
+        if (window.__CUHK_MAP__) window.__CUHK_MAP__.locate = locate;
+        return locate;
+      });
+    }
+    return locatePromise;
+  }
+
+  // Locate button click (cycle modes) & long-press >= 550ms (turn off)
+  let locLongPressTimer = null;
+  let locLongPressed = false;
+  locateBtn?.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) return;
+    locLongPressed = false;
+    clearTimeout(locLongPressTimer);
+    if (locate?.isActive()) {
+      locLongPressTimer = setTimeout(() => {
+        locLongPressed = true;
+        hideLocateCard();
+        locate?.stop();
+      }, 550);
+    }
+  });
+  const clearLocPress = () => clearTimeout(locLongPressTimer);
+  locateBtn?.addEventListener('pointerup', clearLocPress);
+  locateBtn?.addEventListener('pointercancel', clearLocPress);
+  locateBtn?.addEventListener('pointerleave', clearLocPress);
+  locateBtn?.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (locate?.isActive()) {
+      hideLocateCard();
+      locate.stop();
+    }
+  });
+  locateBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (locLongPressed) {
+      locLongPressed = false;
+      return;
+    }
+    requestIosOrientationInGesture();
+    ensureLocate().then((loc) => {
+      if (debugMockErr && !loc.isActive()) {
+        loc.injectMockError(debugMockErr);
+      } else {
+        loc.cycleMode({
+          orientationPermPromise: iosOrientationPermPromise,
+          mockCoords: debugMockGps,
+        });
+      }
+    });
+  });
+
+  if (DEBUG_MODE) {
+    window.__cuhkLocateDebug = {
+      ensureLocate,
+      injectMockPosition: (lat, lon, hdg = null, acc = 12) =>
+        ensureLocate().then((loc) => loc.injectMockPosition(lat, lon, hdg, acc)),
+      injectMockError: (code) => ensureLocate().then((loc) => loc.injectMockError(code)),
+      startMockWalk: (speedMps = 1.4) =>
+        ensureLocate().then((loc) => {
+          const r = walkRouting?.panel.getLastRoute?.();
+          if (r?.fullPts?.length >= 2) return loc.startMockWalk(r.fullPts, speedMps);
+          return false;
+        }),
+      stopMockWalk: () => locate?.stopMockWalk(),
+      getState: () => locate?.getState() || 'unloaded',
+      verifyGeo: () => ensureLocate().then((loc) => loc.verifyGeo()),
+    };
+  }
 
   if (DEBUG_MODE) {
     const solarCheck = verifySolarPositions();
@@ -1613,7 +2132,7 @@ async function startScene(terrainData, featuresData) {
   // deferred dining & bus-stop badges register via measureBadgeElements().
   measureBadgeElements(document.querySelectorAll('#rail-marker, .zone-label'));
   const panels = document.querySelectorAll(
-    '.sidebar-panel, .search-results, .inspector, .rail-board, .stop-detail, .map-controls-dock, .follow-hud, .attribution'
+    '.sidebar-panel, .search-results, .inspector, .rail-board, .stop-detail, .locate-card, .map-controls-dock, .follow-hud, .attribution'
   );
 
   const occupied = [];
@@ -1677,9 +2196,18 @@ async function startScene(terrainData, featuresData) {
     camera.setViewOffset(innerWidth, innerHeight, 0, lastRise, innerWidth, innerHeight);
   }
 
+  const locProjection = new THREE.Vector3();
   function layoutLabels() {
     occupied.length = 0;
     occupied.push(...panelRects);
+    if (locate?.getWorldPosition(locProjection)) {
+      locProjection.project(camera);
+      if (Math.abs(locProjection.z) < 1 && Math.abs(locProjection.x) < 1) {
+        const lx = (1 + locProjection.x) * innerWidth / 2;
+        const ly = (1 - locProjection.y) * innerHeight / 2;
+        occupied.push({ left: lx - 18, right: lx + 18, top: ly - 18, bottom: ly + 18 });
+      }
+    }
     const diningFocus = !drawer.classList.contains('collapsed') && !diningTab.classList.contains('hidden');
     railProjection.copy(railStationPos).project(camera);
     if (Math.abs(railProjection.z) < 1 && Math.abs(railProjection.x) < 1) {
@@ -1689,6 +2217,22 @@ async function startScene(terrainData, featuresData) {
       if (offset) place(railMarker, x - 76, y);
       railMarker.classList.toggle('offset', offset);
     } else railMarker.style.display = 'none';
+
+    const railOv = walkRouting?.renderer.getRailOverlay?.();
+    if (railOv && transitRailBadge) {
+      transitRailProj.set(railOv.x, sampler.sampleRaw(railOv.x, railOv.z) * currentExag + 14, railOv.z).project(camera);
+      if (Math.abs(transitRailProj.z) < 1 && Math.abs(transitRailProj.x) < 1) {
+        const tx = (1 + transitRailProj.x) * innerWidth / 2;
+        const ty = (1 - transitRailProj.y) * innerHeight / 2 - 10;
+        if (transitRailBadge.textContent !== railOv.text) transitRailBadge.textContent = railOv.text;
+        transitRailBadge.classList.remove('hidden');
+        transitRailBadge.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0) translate(-50%, -100%)`;
+      } else {
+        transitRailBadge.classList.add('hidden');
+      }
+    } else if (transitRailBadge) {
+      transitRailBadge.classList.add('hidden');
+    }
     if (diningFocus && diningLabels) diningLabels.update(camera, innerWidth, innerHeight, place, true);
     const routeFocus = Boolean(shuttle?.hasSelection());
     if (routeFocus && shuttle) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
@@ -1867,9 +2411,13 @@ async function startScene(terrainData, featuresData) {
       else if (followedBus) {
         mapCtrl.followVehicle(followedBus.worldPos, followedBus.forward, dt);
         ui.updateFollowHud(followedBus);
+        if (locate?.isActive() && locate.update(dt, camera, innerHeight)) sceneDirty = true;
       }
     } else {
       mapCtrl.update(now, dt);
+      if (locate?.isActive() && locate.update(dt, camera, innerHeight)) {
+        sceneDirty = true;
+      }
     }
 
     if (!driving) {
@@ -1919,6 +2467,14 @@ async function startScene(terrainData, featuresData) {
           perfMeasure('cuhk:totalToInteractive', 'cuhk:boot:start', 'cuhk:interactive');
           reportPerfSummary();
           startDeferredBatches();
+          if (DEBUG_MODE && (debugMockGps || debugMockErr)) {
+            setTimeout(() => {
+              ensureLocate().then((loc) => {
+                if (debugMockErr) loc.injectMockError(debugMockErr);
+                else if (debugMockGps) loc.start({ mockCoords: debugMockGps });
+              });
+            }, 350);
+          }
         }, 0);
       }
       world.copy(camera.matrixWorld);

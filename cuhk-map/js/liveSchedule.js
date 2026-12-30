@@ -86,10 +86,34 @@ export function shouldDemoTripServeConditional(routeCode, tripIndex) {
   return cfg.serveModulos.includes(mod);
 }
 
+let debugNowOverrideMs = null;
+
+/**
+ * Override virtual clock (HKT epoch ms) for ?debug=1&now=YYYY-MM-DDTHH:MM testing.
+ * Pass null to restore real wall-clock time.
+ */
+export function setDebugNowOverride(msOrNull) {
+  debugNowOverrideMs = Number.isFinite(msOrNull) ? msOrNull : null;
+}
+
+export function getNowMs() {
+  return debugNowOverrideMs !== null ? debugNowOverrideMs : Date.now();
+}
+
+/**
+ * Parse an HKT ISO-like string ("2027-01-12T10:00" or "2027-01-12 10:00") into UTC epoch ms.
+ */
+export function parseHKDateTimeMs(str) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(str || '').trim());
+  if (!m) return NaN;
+  const [, y, mo, d, hh, mm, ss] = m;
+  return Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(hh) - 8, Number(mm), Number(ss || 0));
+}
+
 /**
  * Return current Hong Kong time (UTC+8, no DST) components.
  */
-export function getHKTime(nowMs = Date.now()) {
+export function getHKTime(nowMs = getNowMs()) {
   const hk = new Date(nowMs + 8 * 3600 * 1000);
   const y = hk.getUTCFullYear();
   const m = String(hk.getUTCMonth() + 1).padStart(2, '0');
@@ -134,10 +158,38 @@ function genHourly(startMin, endMin, minutesList) {
 }
 
 /**
+ * Evaluate whether a Hong Kong calendar date is a CUHK teaching day using
+ * data/academicCalendar.json. Dates outside calendar coverage default to
+ * `isTeachingDay: true` with `uncertain: true` so meet-class routes remain
+ * eligible with a clear caveat label.
+ */
+export function evaluateTeachingDay(dateStr, dow, isHoliday, calendar = null) {
+  if (dow === 0 || isHoliday) {
+    return { isTeachingDay: false, inCoverage: true, uncertain: false };
+  }
+  if (!calendar || !calendar.coverageStart || !calendar.coverageEnd) {
+    return { isTeachingDay: true, inCoverage: false, uncertain: true };
+  }
+  if (dateStr < calendar.coverageStart || dateStr > calendar.coverageEnd) {
+    return { isTeachingDay: true, inCoverage: false, uncertain: true };
+  }
+  const inPeriod = (list) =>
+    Array.isArray(list) && list.some((p) => dateStr >= p.start && dateStr <= p.end);
+  const inTeaching = inPeriod(calendar.teachingPeriods);
+  const inBreak = inPeriod(calendar.nonTeachingPeriods);
+  return {
+    isTeachingDay: inTeaching && !inBreak,
+    inCoverage: true,
+    uncertain: false,
+  };
+}
+
+/**
  * Return scheduled origin departure list for a route on a given HK day.
  * Each item: { depSec, depMin, depLabel, skipStopIds: Set<string>, variantLabel: string | null }
+ * Pass `{ isTeachingDay: false }` to exclude Meet-Class routes (5, 6A, 6B, 7) on non-teaching days.
  */
-export function getRouteDepartures(routeCode, dow, isHoliday) {
+export function getRouteDepartures(routeCode, dow, isHoliday, { isTeachingDay = true } = {}) {
   const isSunOrHol = dow === 0 || isHoliday;
   const isWeekday = dow >= 1 && dow <= 5 && !isHoliday;
   const isSat = dow === 6 && !isHoliday;
@@ -170,19 +222,25 @@ export function getRouteDepartures(routeCode, dow, isHoliday) {
       if (isSunOrHol) depMins = genHourly(hm(8, 20), hm(23, 20), [0, 20, 40]);
       break;
     case '5':
-      if (isWeekday) depMins = genHourly(hm(9, 18), hm(17, 26), [18, 22, 26]);
-      else if (isSat) depMins = genHourly(hm(9, 18), hm(13, 26), [18, 22, 26]);
+      if (isTeachingDay) {
+        if (isWeekday) depMins = genHourly(hm(9, 18), hm(17, 26), [18, 22, 26]);
+        else if (isSat) depMins = genHourly(hm(9, 18), hm(13, 26), [18, 22, 26]);
+      }
       break;
     case '6A':
-      if (isWeekday) depMins = genHourly(hm(9, 10), hm(17, 10), [10]);
-      else if (isSat) depMins = genHourly(hm(9, 10), hm(13, 10), [10]);
+      if (isTeachingDay) {
+        if (isWeekday) depMins = genHourly(hm(9, 10), hm(17, 10), [10]);
+        else if (isSat) depMins = genHourly(hm(9, 10), hm(13, 10), [10]);
+      }
       break;
     case '6B':
-      if (isWeekday) depMins = genHourly(hm(12, 20), hm(17, 20), [20]);
+      if (isTeachingDay && isWeekday) depMins = genHourly(hm(12, 20), hm(17, 20), [20]);
       break;
     case '7':
-      if (isWeekday) depMins = genHourly(hm(8, 18), hm(17, 18), [0, 18]);
-      else if (isSat) depMins = genHourly(hm(8, 18), hm(13, 18), [0, 18]);
+      if (isTeachingDay) {
+        if (isWeekday) depMins = genHourly(hm(8, 18), hm(17, 18), [0, 18]);
+        else if (isSat) depMins = genHourly(hm(8, 18), hm(13, 18), [0, 18]);
+      }
       break;
     case '上行':
       depMins = genHourly(hm(8, 30), hm(23, 0), [0, 30]);
@@ -395,54 +453,109 @@ export function getActiveTripsForRoute(route, totalLen, hkTime, holidaySet, bypa
 }
 
 /**
+ * Single source of truth for per-stop estimated arrival & departure times
+ * along a scheduled trip. Handles skipStopIds, conditional stops, bypassVariant
+ * detours, duplicate stop visits (e.g. PGH1 uphill & downhill), and loop-route
+ * return arrivals back at the origin terminus.
+ *
+ * Returns Array<{ stopId, zh, en, seq, dist, arrSec, depSec, useBypass, isLoopReturn }>
+ */
+export function getTripStopTimes(route, totalLen, trip, bypassVariant = null) {
+  if (!route || totalLen < 5) return [];
+  const cond = CONDITIONAL_STOPS[route.code];
+  const useBypass = Boolean(
+    bypassVariant &&
+    cond &&
+    cond.hasDetour &&
+    cond.stopIds.some((id) => trip.skipStopIds.has(id))
+  );
+  const effLen = useBypass ? bypassVariant.totalLen : totalLen;
+  const rawStops = useBypass ? bypassVariant.stops : (route.stops || []);
+  const { cruiseSpeed, dwellSec } = getLiveParams(route);
+
+  const out = [];
+  let tCursor = 0;
+  let dCursor = 0;
+
+  for (let i = 0; i < rawStops.length; i++) {
+    const st = rawStops[i];
+    if (i > 0 && trip.skipStopIds.has(st.id)) continue;
+    const stopD = Math.max(0, Math.min(effLen, st.distOnLane !== undefined ? st.distOnLane : st.dist || 0));
+    tCursor += Math.max(0, stopD - dCursor) / cruiseSpeed;
+    dCursor = stopD;
+    const arrSec = trip.depSec + tCursor;
+    const dwell = i === 0 ? 8 : dwellSec;
+    const depSec = arrSec + dwell;
+    out.push({
+      stopId: st.id,
+      zh: st.zh,
+      en: st.en,
+      seq: out.length,
+      dist: stopD,
+      arrSec,
+      depSec,
+      useBypass,
+      isLoopReturn: false,
+    });
+    tCursor += dwell;
+  }
+
+  // Loop routes physically return from their last listed stop back to the origin terminus at effLen
+  if (route.isLoop && out.length >= 2) {
+    const origin = out[0];
+    const last = out[out.length - 1];
+    if (effLen - dCursor > 15 && last.stopId !== origin.stopId) {
+      tCursor += Math.max(0, effLen - dCursor) / cruiseSpeed;
+      const arrSec = trip.depSec + tCursor;
+      out.push({
+        stopId: origin.stopId,
+        zh: origin.zh,
+        en: origin.en,
+        seq: out.length,
+        dist: effLen,
+        arrSec,
+        depSec: arrSec,
+        useBypass,
+        isLoopReturn: true,
+      });
+    }
+  }
+
+  return out;
+}
+
+/**
  * Estimate the next upcoming arrival(s) at `stopId` on `route` at `hkTime`.
- * Uses `bypassVariant` travel times on non-detour trips for accurate ETAs.
+ * Shares the exact per-stop arrival estimation of `getTripStopTimes()`.
  * Returns { etaMin, waitSec, arrTimeLabel, depLabel, variantLabel, isConditional } or null.
  */
-export function getNextArrivalAtStop(route, totalLen, stopId, hkTime, holidaySet, bypassVariant = null) {
+export function getNextArrivalAtStop(route, totalLen, stopId, hkTime, holidaySet, bypassVariant = null, opts = {}) {
   const isHoliday = holidaySet.has(hkTime.dateStr);
-  const trips = getRouteDepartures(route.code, hkTime.dow, isHoliday);
-  const { cruiseSpeed, dwellSec } = getLiveParams(route);
-  const cond = CONDITIONAL_STOPS[route.code];
+  const trips = getRouteDepartures(route.code, hkTime.dow, isHoliday, opts);
 
   let bestSec = Infinity;
   let bestInfo = null;
 
   for (const trip of trips) {
-    const useBypass = Boolean(
-      bypassVariant &&
-      cond &&
-      cond.hasDetour &&
-      cond.stopIds.some((id) => trip.skipStopIds.has(id))
-    );
-    const effLen = useBypass ? bypassVariant.totalLen : totalLen;
-    const rawStops = useBypass ? bypassVariant.stops : (route.stops || []);
-
-    let tCursor = 0;
-    let dCursor = 0;
-    for (let i = 0; i < rawStops.length; i++) {
-      const st = rawStops[i];
-      if (i > 0 && trip.skipStopIds.has(st.id)) continue;
-      const stopD = Math.max(0, Math.min(effLen, st.distOnLane !== undefined ? st.distOnLane : st.dist || 0));
-      tCursor += Math.max(0, stopD - dCursor) / cruiseSpeed;
-      dCursor = stopD;
-      const arrSec = trip.depSec + tCursor;
-      if (st.id === stopId && arrSec >= hkTime.secsOfDay - 20) {
-        const waitSec = Math.max(0, arrSec - hkTime.secsOfDay);
+    const stopTimes = getTripStopTimes(route, totalLen, trip, bypassVariant);
+    for (let i = 0; i < stopTimes.length; i++) {
+      const st = stopTimes[i];
+      if (st.isLoopReturn) continue; // Return-to-terminus is alighting-only; next departure handles boarding
+      if (st.stopId === stopId && st.arrSec >= hkTime.secsOfDay - 20) {
+        const waitSec = Math.max(0, st.arrSec - hkTime.secsOfDay);
         if (waitSec < bestSec) {
           bestSec = waitSec;
           bestInfo = {
             etaMin: Math.round(waitSec / 60),
             waitSec,
-            arrTimeLabel: fmtHM(arrSec / 60),
+            arrTimeLabel: fmtHM(st.arrSec / 60),
             depLabel: trip.depLabel,
             variantLabel: trip.variantLabel,
             isConditional: isConditionalStop(route.code, stopId),
           };
         }
-        // Keep checking later occurrences on the same trip (e.g. PGH1 uphill vs downhill)
+        // Keep scanning later occurrences on the same trip (e.g. PGH1 uphill vs downhill)
       }
-      tCursor += i === 0 ? 8 : dwellSec;
     }
   }
 

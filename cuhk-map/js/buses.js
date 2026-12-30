@@ -1027,6 +1027,89 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     return obj ? obj.stop : null;
   }
 
+  function getNearestStop(x, z) {
+    let best = null;
+    let bestD = Infinity;
+    for (const st of stopsData) {
+      const d = Math.hypot(st.x - x, st.z - z);
+      if (d < bestD) { bestD = d; best = st; }
+    }
+    return best ? { stop: best, distM: bestD } : null;
+  }
+
+  /**
+   * Slice the exact left-lane offset polyline between two arc distances on a route
+   * (used by multimodal transit map rendering). Handles loop wrap-around and bypasses.
+   */
+  function slicePolylineByDist(pts, cd, d0, d1) {
+    if (!pts || pts.length < 2 || d1 <= d0 + 0.2) return [];
+    const total = cd[cd.length - 1] || 0;
+    const loD = Math.max(0, Math.min(total, d0));
+    const hiD = Math.max(0, Math.min(total, d1));
+    if (hiD <= loD + 0.2) return [];
+    const out = [];
+    const interp = (idx, d) => {
+      const span = Math.max(1e-5, cd[idx + 1] - cd[idx]);
+      const t = Math.max(0, Math.min(1, (d - cd[idx]) / span));
+      return [
+        pts[idx][0] + (pts[idx + 1][0] - pts[idx][0]) * t,
+        pts[idx][1] + (pts[idx + 1][1] - pts[idx][1]) * t,
+      ];
+    };
+    let started = false;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = cd[i], b = cd[i + 1];
+      if (b < loD) continue;
+      if (!started) {
+        out.push(interp(i, loD));
+        started = true;
+      }
+      if (b >= hiD) {
+        out.push(interp(i, hiD));
+        break;
+      }
+      out.push([pts[i + 1][0], pts[i + 1][1]]);
+    }
+    return out;
+  }
+
+  function getRouteLaneSegment(routeCode, boardDist, alightDist, { useBypass = false, loopWrap = false } = {}) {
+    const obj = routeObjects.get(routeCode);
+    if (!obj) return null;
+    const src = useBypass && obj.detourData ? obj.detourData.bypass : obj;
+    const pts = src.offsetPts;
+    const cd = src.cumDists;
+    const total = src.totalLen;
+    if (!pts || pts.length < 2) return null;
+    if (loopWrap && alightDist < boardDist) {
+      const tail = slicePolylineByDist(pts, cd, boardDist, total);
+      const head = slicePolylineByDist(pts, cd, 0, alightDist);
+      return tail.length && head.length ? [...tail, ...head.slice(1)] : (tail.length ? tail : head);
+    }
+    return slicePolylineByDist(pts, cd, boardDist, alightDist);
+  }
+
+  function getRouteScheduleInfo(routeCode) {
+    const obj = routeObjects.get(routeCode);
+    if (!obj) return null;
+    return {
+      route: obj.route,
+      totalLen: obj.totalLen,
+      bypassVariant: obj.detourData ? obj.detourData.bypass : null,
+    };
+  }
+
+  function findActiveBusByDeparture(routeCode, depLabel) {
+    const obj = routeObjects.get(routeCode);
+    if (!obj) return null;
+    if (liveMode) {
+      const exact = obj.buses.find((b) => b.liveActive && b.depLabel === depLabel);
+      if (exact) return exact;
+      return obj.buses.find((b) => b.liveActive) || null;
+    }
+    return obj.buses[0] || null;
+  }
+
   function getFirstBus(code) {
     const obj = routeObjects.get(code);
     if (!obj || !obj.buses.length) return null;
@@ -1085,6 +1168,10 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     isAnimating: () => visible && (liveMode || !paused),
     getRouteBounds,
     getStopById,
+    getNearestStop,
+    getRouteLaneSegment,
+    getRouteScheduleInfo,
+    findActiveBusByDeparture,
     getFirstBus,
   };
 }

@@ -147,22 +147,32 @@ export function initShuttlePanel({
   }
 
   let liveClockTimer = null;
-  if (busLiveBtn) {
-    busLiveBtn.addEventListener('click', () => {
-      isLiveMode = !isLiveMode;
+  function setLiveMode(enabled, { notify = true } = {}) {
+    const next = Boolean(enabled);
+    const changed = isLiveMode !== next;
+    isLiveMode = next;
+    if (busLiveBtn) {
       busLiveBtn.classList.toggle('active', isLiveMode);
       busLiveBtn.setAttribute('aria-pressed', String(isLiveMode));
-      if (playbackBarEl) playbackBarEl.classList.toggle('is-live', isLiveMode);
-      if (isLiveMode) {
-        renderLiveStatus();
-        if (!liveClockTimer) liveClockTimer = setInterval(renderLiveStatus, 1000);
-      } else {
-        clearInterval(liveClockTimer);
-        liveClockTimer = null;
-        liveSyncStatusEl?.classList.add('hidden');
-      }
-      if (callbacks.onLiveModeToggle) callbacks.onLiveModeToggle(isLiveMode);
-      refreshStopEtas();
+    }
+    if (playbackBarEl) playbackBarEl.classList.toggle('is-live', isLiveMode);
+    if (isLiveMode) {
+      renderLiveStatus();
+      if (!liveClockTimer) liveClockTimer = setInterval(renderLiveStatus, 1000);
+    } else {
+      clearInterval(liveClockTimer);
+      liveClockTimer = null;
+      liveSyncStatusEl?.classList.add('hidden');
+    }
+    if (notify && changed && callbacks.onLiveModeToggle) {
+      callbacks.onLiveModeToggle(isLiveMode);
+    }
+    refreshStopEtas();
+  }
+
+  if (busLiveBtn) {
+    busLiveBtn.addEventListener('click', () => {
+      setLiveMode(!isLiveMode, { notify: true });
     });
   }
 
@@ -454,5 +464,5 @@ export function initShuttlePanel({
     if (isLiveMode) renderLiveStatus();
   }
 
-  return { hydrateRoutes, setActiveRoute, updateFollowHud, updateLiveStatus, setDriverMode, updateDriverHud };
+  return { hydrateRoutes, setActiveRoute, setLiveMode, updateFollowHud, updateLiveStatus, setDriverMode, updateDriverHud };
 }

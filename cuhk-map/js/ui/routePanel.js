@@ -24,12 +24,17 @@ export function initRoutePanel({
   router,
   campusBuildings,
   zones,
+  debugMode = false,
   onRouteCalculated,
   onRouteCleared,
   onHoverProfile,
   onFocusSegment,
+  onRequestMyLocation,
+  onToggleMockWalk,
+  onEnsureTransit,
 }) {
   const win = doc.defaultView;
+  const topModeBtns = doc.querySelectorAll('.route-top-mode-btn');
   const fromInput = doc.getElementById('route-from-input');
   const toInput = doc.getElementById('route-to-input');
   const fromSuggest = doc.getElementById('route-from-suggest');
@@ -37,6 +42,12 @@ export function initRoutePanel({
   const swapBtn = doc.getElementById('route-swap-btn');
   const clearBtn = doc.getElementById('route-clear-btn');
   const shareBtn = doc.getElementById('route-share-btn');
+  const actionsRow = doc.getElementById('route-actions-row');
+  const mockWalkBtn = doc.getElementById('route-mock-walk-btn');
+  const rerouteBanner = doc.getElementById('route-reroute-banner');
+  const rerouteText = doc.getElementById('route-reroute-text');
+  const rerouteApplyBtn = doc.getElementById('route-reroute-apply');
+  const rerouteDismissBtn = doc.getElementById('route-reroute-dismiss');
   const modeBtns = doc.querySelectorAll('.route-mode-btn');
   const statusEl = doc.getElementById('route-status');
   const resultWrap = doc.getElementById('route-result');
@@ -88,8 +99,39 @@ export function initRoutePanel({
 
   let fromEndpoint = null;
   let toEndpoint = null;
+  let topMode = 'walk'; // 'walk' | 'transit'
   let activeMode = 'fastest';
   let lastRoute = null;
+  let transitApi = null;
+  let latestUserPos = null;
+  let dismissedReroutePos = null;
+
+  function makeMyLocationEndpoint(x, z) {
+    const hit = router.findNearestNode(x, z, { preferMain: true });
+    const nx = hit ? router.graph.nodes[hit.node][0] : x;
+    const nz = hit ? router.graph.nodes[hit.node][1] : z;
+    return {
+      kind: 'point',
+      isMyLocation: true,
+      rawX: x,
+      rawZ: z,
+      x: +(nx.toFixed(1)),
+      z: +(nz.toFixed(1)),
+      label: '📍 我的位置',
+      hashToken: 'me', // Never write real GPS coordinates into URL hash
+    };
+  }
+
+  function hideRerouteBanner() {
+    rerouteBanner?.classList.add('hidden');
+  }
+
+  function syncMockWalkBtn(active = false) {
+    if (!mockWalkBtn) return;
+    mockWalkBtn.classList.toggle('hidden', !debugMode || !lastRoute?.ok);
+    mockWalkBtn.classList.toggle('active', Boolean(active));
+    mockWalkBtn.textContent = active ? '停止模擬步行' : '沿當前路線模擬步行';
+  }
 
   function makeBuildingEndpoint(b) {
     const code = b.meta?.code || '';
@@ -120,9 +162,18 @@ export function initRoutePanel({
 
   function searchEndpoints(query) {
     const qNorm = normalizeSearchText(query);
-    if (!qNorm) return [];
     const results = [];
     const seen = new Set();
+
+    const myLocHaystack = '我的位置 現在位置 目前位置 定位 me my location';
+    if (onRequestMyLocation && (!qNorm || myLocHaystack.includes(qNorm) || qNorm.includes('我') || qNorm === 'me')) {
+      results.push({
+        isMyLocAction: true,
+        title: '📍 我的位置',
+        sub: '使用即時定位（座標僅在本機使用）',
+      });
+    }
+    if (!qNorm) return results;
 
     const parsed = parseCodeQuery(query, codeIndex);
     if (parsed?.kind === 'exact') {
@@ -156,7 +207,16 @@ export function initRoutePanel({
   function setRouteHash() {
     if (!fromEndpoint || !toEndpoint) return;
     try {
-      const h = `#route=from:${encodeURIComponent(fromEndpoint.hashToken)},to:${encodeURIComponent(toEndpoint.hashToken)},mode:${activeMode}`;
+      const f = encodeURIComponent(fromEndpoint.hashToken);
+      const t = encodeURIComponent(toEndpoint.hashToken);
+      let h = `#route=from:${f},to:${t},mode:${topMode === 'transit' ? 'transit' : activeMode}`;
+      if (topMode === 'transit' && transitApi) {
+        const hp = transitApi.getHashParams();
+        h += `,t:${encodeURIComponent(hp.t || 'now')}`;
+        if (hp.who && hp.who !== 'cuhk') h += `,who:${hp.who}`;
+        if (hp.railEndDir && hp.railEndDir !== 'none') h += `,rail:${hp.railEndDir}`;
+        if (activeMode !== 'fastest') h += `,walk:${activeMode}`;
+      }
       win.history.replaceState(null, '', h);
     } catch { /* ignore */ }
   }
@@ -297,16 +357,55 @@ export function initRoutePanel({
   function computeAndRender({ updateHash = true, frame = true } = {}) {
     if (!fromEndpoint || !toEndpoint) {
       resultWrap.classList.add('hidden');
+      actionsRow?.classList.add('hidden');
+      hideRerouteBanner();
+      syncMockWalkBtn(false);
+      transitApi?.compute(fromEndpoint, toEndpoint, { walkMode: activeMode, frame: false });
       statusEl.textContent = !fromEndpoint ? '請選擇起點，或在右側樓宇卡片點擊「從這裡出發」' : '請選擇終點，或長按／右鍵地圖選點';
       statusEl.classList.remove('hidden', 'is-error');
       return null;
     }
 
+    if (topMode === 'transit') {
+      resultWrap.classList.add('hidden');
+      syncMockWalkBtn(false);
+      hideRerouteBanner();
+      dismissedReroutePos = null;
+      const runTransit = (tp) => {
+        if (!tp || topMode !== 'transit') return null;
+        transitApi = tp;
+        tp.setActive(true);
+        const tRes = tp.compute(fromEndpoint, toEndpoint, { walkMode: activeMode, frame });
+        if (!tRes?.ok) {
+          actionsRow?.classList.add('hidden');
+          statusEl.textContent = tRes?.reason || '找不到可用綜合或步行路線';
+          statusEl.classList.remove('hidden');
+          statusEl.classList.add('is-error');
+          onRouteCleared?.();
+        } else {
+          statusEl.classList.add('hidden');
+          statusEl.classList.remove('is-error');
+          actionsRow?.classList.remove('hidden');
+          if (updateHash) setRouteHash();
+        }
+        return tRes;
+      };
+      if (transitApi) return runTransit(transitApi);
+      statusEl.textContent = '正在載入綜合校巴／東鐵規劃模組…';
+      statusEl.classList.remove('hidden', 'is-error');
+      onEnsureTransit?.({ onHashDirty: setRouteHash }).then((tp) => runTransit(tp));
+      return null;
+    }
+
+    transitApi?.setActive(false);
     const res = router.findRoute(fromEndpoint, toEndpoint, { mode: activeMode });
     lastRoute = res;
 
     if (!res.ok) {
       resultWrap.classList.add('hidden');
+      actionsRow?.classList.add('hidden');
+      hideRerouteBanner();
+      syncMockWalkBtn(false);
       statusEl.textContent = res.reason || '找不到可用步行路線';
       statusEl.classList.remove('hidden');
       statusEl.classList.add('is-error');
@@ -317,6 +416,10 @@ export function initRoutePanel({
     statusEl.classList.add('hidden');
     statusEl.classList.remove('is-error');
     resultWrap.classList.remove('hidden');
+    actionsRow?.classList.remove('hidden');
+    hideRerouteBanner();
+    dismissedReroutePos = null;
+    syncMockWalkBtn(false);
 
     sumDistEl.textContent = formatDist(res.totalDist);
     sumTimeEl.textContent = formatDuration(res.totalTimeSec);
@@ -340,6 +443,25 @@ export function initRoutePanel({
     return res;
   }
 
+  async function pickMyLocation(isFrom, opts = {}) {
+    if (!onRequestMyLocation) return null;
+    const inp = isFrom ? fromInput : toInput;
+    inp.value = '📍 我的位置（定位中…）';
+    statusEl.textContent = '正在取得你的位置…';
+    statusEl.classList.remove('hidden', 'is-error');
+    const fix = await onRequestMyLocation();
+    if (!fix || !fix.ok) {
+      inp.value = isFrom ? (fromEndpoint?.label || '') : (toEndpoint?.label || '');
+      statusEl.textContent = fix?.reason || '未能取得位置，請檢查定位權限';
+      statusEl.classList.remove('hidden');
+      statusEl.classList.add('is-error');
+      return null;
+    }
+    latestUserPos = { x: fix.x, z: fix.z };
+    const ep = makeMyLocationEndpoint(fix.x, fix.z);
+    return isFrom ? setFrom(ep, opts) : setTo(ep, opts);
+  }
+
   function bindEndpointInput(inputEl, suggestEl, isFrom) {
     function showSuggestions(q) {
       const list = searchEndpoints(q);
@@ -352,11 +474,12 @@ export function initRoutePanel({
       for (const item of list) {
         const row = doc.createElement('button');
         row.type = 'button';
-        row.className = 'route-suggest-item';
+        row.className = `route-suggest-item ${item.isMyLocAction ? 'is-my-loc' : ''}`;
         row.innerHTML = `<strong>${escapeHtml(item.title)}</strong>${item.sub ? `<small>${escapeHtml(item.sub)}</small>` : ''}`;
         row.addEventListener('click', () => {
           suggestEl.classList.add('hidden');
-          if (isFrom) setFrom(item.endpoint);
+          if (item.isMyLocAction) pickMyLocation(isFrom);
+          else if (isFrom) setFrom(item.endpoint);
           else setTo(item.endpoint);
         });
         suggestEl.appendChild(row);
@@ -365,14 +488,15 @@ export function initRoutePanel({
     }
 
     inputEl.addEventListener('input', () => showSuggestions(inputEl.value));
-    inputEl.addEventListener('focus', () => { if (inputEl.value.trim()) showSuggestions(inputEl.value); });
+    inputEl.addEventListener('focus', () => showSuggestions(inputEl.value));
     inputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.isComposing) {
         const list = searchEndpoints(inputEl.value);
         if (list.length) {
           e.preventDefault();
           suggestEl.classList.add('hidden');
-          if (isFrom) setFrom(list[0].endpoint);
+          if (list[0].isMyLocAction) pickMyLocation(isFrom);
+          else if (isFrom) setFrom(list[0].endpoint);
           else setTo(list[0].endpoint);
         }
       }
@@ -401,6 +525,39 @@ export function initRoutePanel({
     toSuggest.classList.add('hidden');
     return computeAndRender(opts);
   }
+
+  function setTopMode(next, opts = {}) {
+    if (next !== 'walk' && next !== 'transit') return;
+    topMode = next;
+    topModeBtns.forEach((btn) => {
+      const on = btn.dataset.topmode === topMode;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    if (topMode === 'transit') {
+      resultWrap.classList.add('hidden');
+      if (transitApi) {
+        transitApi.setActive(true);
+        if (fromEndpoint && toEndpoint) computeAndRender({ frame: true, ...opts });
+      } else {
+        onEnsureTransit?.({ onHashDirty: setRouteHash }).then((tp) => {
+          if (!tp) return;
+          transitApi = tp;
+          if (topMode === 'transit') {
+            tp.setActive(true);
+            if (fromEndpoint && toEndpoint) computeAndRender({ frame: true, ...opts });
+          }
+        });
+      }
+    } else {
+      transitApi?.setActive(false);
+      if (fromEndpoint && toEndpoint) computeAndRender({ frame: true, ...opts });
+    }
+  }
+
+  topModeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => setTopMode(btn.dataset.topmode));
+  });
 
   function setMode(mode, opts = {}) {
     if (!['fastest', 'least_climb', 'accessible'].includes(mode)) return;
@@ -434,11 +591,48 @@ export function initRoutePanel({
     fromInput.value = '';
     toInput.value = '';
     resultWrap.classList.add('hidden');
+    actionsRow?.classList.add('hidden');
+    transitApi?.clear();
+    hideRerouteBanner();
+    syncMockWalkBtn(false);
     statusEl.textContent = '請選擇起點和終點（支援樓宇代碼如 YIA、LSB，或長按／右鍵地圖選點）';
     statusEl.classList.remove('hidden', 'is-error');
     clearRouteHash();
     onRouteCleared?.();
   });
+
+  rerouteApplyBtn?.addEventListener('click', () => {
+    if (!latestUserPos) return;
+    if (fromEndpoint?.isMyLocation) fromEndpoint = makeMyLocationEndpoint(latestUserPos.x, latestUserPos.z);
+    if (toEndpoint?.isMyLocation) toEndpoint = makeMyLocationEndpoint(latestUserPos.x, latestUserPos.z);
+    hideRerouteBanner();
+    computeAndRender({ frame: false });
+  });
+
+  rerouteDismissBtn?.addEventListener('click', () => {
+    if (latestUserPos) dismissedReroutePos = { ...latestUserPos };
+    hideRerouteBanner();
+  });
+
+  mockWalkBtn?.addEventListener('click', () => {
+    if (!debugMode || !lastRoute?.ok) return;
+    onToggleMockWalk?.(lastRoute);
+  });
+
+  function onUserLocationMoved(x, z) {
+    latestUserPos = { x, z };
+    const hasActive = topMode === 'transit' ? Boolean(transitApi?.hasPlan()) : Boolean(lastRoute?.ok);
+    if (!hasActive) return;
+    const ep = fromEndpoint?.isMyLocation ? fromEndpoint : toEndpoint?.isMyLocation ? toEndpoint : null;
+    if (!ep) return;
+    const refX = dismissedReroutePos ? dismissedReroutePos.x : (ep.rawX ?? ep.x);
+    const refZ = dismissedReroutePos ? dismissedReroutePos.z : (ep.rawZ ?? ep.z);
+    const movedM = Math.hypot(x - refX, z - refZ);
+    if (movedM > 25) {
+      if (rerouteText) rerouteText.textContent = `位置已變更（約 ${Math.round(movedM)} m），重新規劃？`;
+      rerouteBanner?.classList.remove('hidden');
+    }
+  }
 
   shareBtn?.addEventListener('click', () => {
     setRouteHash();
@@ -469,23 +663,25 @@ export function initRoutePanel({
   function applyRouteHash(hashStr = win.location.hash) {
     const m = String(hashStr || '').match(/^#route=(.+)$/);
     if (!m) return false;
+    const body = m[1];
     const parts = {};
-    for (const seg of m[1].split(',')) {
+    for (const seg of body.split(',')) {
       const idx = seg.indexOf(':');
-      if (idx > 0) parts[seg.slice(0, idx).trim().toLowerCase()] = seg.slice(idx + 1).trim();
+      if (idx > 0) parts[seg.slice(0, idx).trim().toLowerCase()] = decodeURIComponent(seg.slice(idx + 1).trim());
     }
-    // Support pt:x,z containing a comma by parsing from:/to:/mode: regex
-    const fromM = m[1].match(/(?:^|,)from:([^,]+(?:,-?\d+(?:\.\d+)?)?)(?=,to:|,mode:|$)/i);
-    const toM = m[1].match(/(?:^|,)to:([^,]+(?:,-?\d+(?:\.\d+)?)?)(?=,from:|,mode:|$)/i);
-    const modeM = m[1].match(/(?:^|,)mode:([a-z_]+)/i);
+    const fromM = body.match(/(?:^|,)from:([^,]+(?:,-?\d+(?:\.\d+)?)?)(?=,[a-z]+:|$)/i);
+    const toM = body.match(/(?:^|,)to:([^,]+(?:,-?\d+(?:\.\d+)?)?)(?=,[a-z]+:|$)/i);
     const fTok = fromM ? fromM[1] : parts.from;
     const tTok = toM ? toM[1] : parts.to;
-    const mode = modeM ? modeM[1].toLowerCase() : 'fastest';
+    const mode = (parts.mode || 'fastest').toLowerCase();
+    const walkPref = (parts.walk || (mode === 'transit' ? 'fastest' : mode)).toLowerCase();
 
-    const fEp = resolveHashToken(fTok);
-    const tEp = resolveHashToken(tTok);
-    if (['fastest', 'least_climb', 'accessible'].includes(mode)) {
-      activeMode = mode;
+    const fromIsMe = String(fTok || '').trim().toLowerCase() === 'me';
+    const toIsMe = String(tTok || '').trim().toLowerCase() === 'me';
+    const fEp = fromIsMe ? null : resolveHashToken(fTok);
+    const tEp = toIsMe ? null : resolveHashToken(tTok);
+    if (['fastest', 'least_climb', 'accessible'].includes(walkPref)) {
+      activeMode = walkPref;
       modeBtns.forEach((btn) => {
         const on = btn.dataset.mode === activeMode;
         btn.classList.toggle('active', on);
@@ -494,6 +690,37 @@ export function initRoutePanel({
     }
     if (fEp) { fromEndpoint = fEp; fromInput.value = fEp.label; }
     if (tEp) { toEndpoint = tEp; toInput.value = tEp.label; }
+
+    if (mode === 'transit') {
+      topMode = 'transit';
+      topModeBtns.forEach((btn) => {
+        const on = btn.dataset.topmode === 'transit';
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
+      });
+      onEnsureTransit?.({ onHashDirty: setRouteHash }).then((tp) => {
+        if (!tp) return;
+        transitApi = tp;
+        tp.setActive(true);
+        tp.applyHashParams({ t: parts.t || 'now', who: parts.who, railDir: parts.rail });
+        if (fromIsMe || toIsMe) pickMyLocation(fromIsMe, { updateHash: false, frame: true });
+        else if (fromEndpoint && toEndpoint) computeAndRender({ updateHash: false, frame: true });
+      });
+      return true;
+    }
+
+    topMode = 'walk';
+    topModeBtns.forEach((btn) => {
+      const on = btn.dataset.topmode === 'walk';
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    transitApi?.setActive(false);
+
+    if (fromIsMe || toIsMe) {
+      pickMyLocation(fromIsMe, { updateHash: false, frame: true });
+      return true;
+    }
     if (fromEndpoint && toEndpoint) {
       computeAndRender({ updateHash: false, frame: true });
       return true;
@@ -506,8 +733,16 @@ export function initRoutePanel({
     setToBuilding: (b) => setTo(makeBuildingEndpoint(b)),
     setFromPoint: (x, z, label) => setFrom(makePointEndpoint(x, z, label)),
     setToPoint: (x, z, label) => setTo(makePointEndpoint(x, z, label)),
+    setFromMyLocation: (x, z) => {
+      latestUserPos = { x, z };
+      return setFrom(makeMyLocationEndpoint(x, z));
+    },
+    onUserLocationMoved,
+    setMockWalkActive: syncMockWalkBtn,
+    setTopMode,
     setMode,
     applyRouteHash,
     getLastRoute: () => lastRoute,
+    getTopMode: () => topMode,
   };
 }

@@ -337,6 +337,66 @@ export class AppleMapController {
   }
 
   /**
+   * Smoothly follow a ground point (e.g., user location blue dot) by translating
+   * the camera focus (and optionally rotating azimuth for heading-up mode) without
+   * overriding the user's zoom distance or 2D/3D pitch.
+   * Returns true only when the camera actually moved so idle frames can be skipped.
+   */
+  followPoint(x, y, z, dt, azimuth = null) {
+    this._releaseAnchor();
+    if (this._anim) return false;
+    const safeDt = Math.min(dt, 0.05);
+    const alpha = 1 - Math.exp(-5.2 * safeDt);
+    const cx = Math.max(-BOUND_X, Math.min(BOUND_X, x));
+    const cz = Math.max(-BOUND_Z, Math.min(BOUND_Z, z));
+    const cy = Number.isFinite(y)
+      ? y
+      : this.sampler
+        ? this.sampler.sample(cx, cz, this.exaggeration)
+        : this.current.y;
+
+    this.target.x = cx;
+    this.target.y = cy;
+    this.target.z = cz;
+
+    let moved = false;
+    const dx = this.target.x - this.current.x;
+    const dy = this.target.y - this.current.y;
+    const dz = this.target.z - this.current.z;
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.008) {
+      this.current.x += dx * alpha;
+      this.current.y += dy * alpha;
+      this.current.z += dz * alpha;
+      moved = true;
+    }
+
+    if (azimuth !== null && Number.isFinite(azimuth)) {
+      const targetAz = this._shortestAngleTarget(this.current.azimuth, azimuth);
+      this.target.azimuth = targetAz;
+      const da = targetAz - this.current.azimuth;
+      if (Math.abs(da) > 0.0008) {
+        this.current.azimuth += da * alpha;
+        moved = true;
+      }
+    }
+
+    // Preserve smooth damping if user adjusted zoom/pitch slightly
+    const dd = Math.abs(this.target.distance - this.current.distance);
+    const dp = Math.abs(this.target.pitch - this.current.pitch);
+    if (dd > 0.02 || dp > 0.0005) {
+      this.current.distance *= Math.pow(this.target.distance / this.current.distance, alpha);
+      this.current.pitch += (this.target.pitch - this.current.pitch) * alpha;
+      moved = true;
+    }
+
+    if (moved) {
+      this._applyCamera();
+      this._emitChange();
+    }
+    return moved;
+  }
+
+  /**
    * Pan the ground focus point by screen pixels (dxPx, dyPx).
    * Matches Apple Maps ground-glued panning in both 2D and 3D modes.
    */

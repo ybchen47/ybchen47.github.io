@@ -144,6 +144,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     hideTooltip: inspector.hideTooltip,
     setActiveZone: controls.setActiveZone,
     setActiveRoute: shuttle.setActiveRoute,
+    setLiveMode: shuttle.setLiveMode,
     setDrawerTab,
     updateFollowHud: shuttle.updateFollowHud,
     updateLiveStatus: shuttle.updateLiveStatus,
