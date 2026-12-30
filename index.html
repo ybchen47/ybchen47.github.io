@@ -21,7 +21,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="assets/css/homepage.css?v=11" />
+  <link rel="stylesheet" href="assets/css/homepage.css?v=12" />
 
   <link rel="stylesheet" href="katex/katex.min.css">
   <script defer src="katex/katex.min.js"></script>
@@ -272,22 +272,36 @@
           <h3>CUHK Map</h3>
           <p>Explore CUHK in 3D, find shuttle bus and paid minibus routes, and check dining hours.</p>
         </a>
-        <a class="resource-card" href="PhDQE.html">
-          <span class="resource-label">Qualifying Exam
+        <a class="resource-card handbook" href="PhDQE.html">
+          <span class="resource-label">Exam handbook
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
           </span>
           <svg class="resource-art" viewBox="0 0 280 130" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <path d="M36 96H244" opacity=".4"/>
-              <path d="M140 16V116" opacity=".4" stroke-dasharray="2 5"/>
-              <path d="M74 96A66 66 0 0 1 206 96" stroke-width="1.75"/>
-              <path d="M74 96H126A14 14 0 0 1 154 96H206" stroke-width="1.75"/>
-              <path d="M188 50l-6 -10m6 10l-11 2" stroke-width="1.6"/>
-              <path d="M104 96l-8 -5m8 5l-8 5" stroke-width="1.4" opacity=".7"/>
-              <path d="M137 93l6 6m0 -6l-6 6" stroke-width="1.6"/>
-              <path d="M166 56l6 6m0 -6l-6 6" stroke-width="1.6"/>
-              <circle cx="140" cy="96" r="14" stroke-dasharray="2 4" opacity=".38"/>
-              <path d="M52 24c10 0 12 4 12 10s2 10 8 10-8 4-8 10-2 10-12 10" opacity=".28"/>
-              <path d="M228 24c-10 0-12 4-12 10s-2 10-8 10 8 4 8 10 2 10 12 10" opacity=".28"/>
+            <g stroke-linejoin="round">
+              <!-- Binding, page edges and ribbon -->
+              <path d="M140 118Q92 98 26 112V25L36 23M140 118Q188 98 254 112V25L244 23" fill="currentColor" fill-opacity=".08"/>
+              <path d="M31 20V106Q91 93 140 115Q189 93 249 106V20" opacity=".6"/>
+              <path d="M140 111Q94 88 36 100V15Q94 3 140 26Q186 3 244 15V100Q186 88 140 111ZM140 26V111" fill="var(--paper)" stroke-width="1.8"/>
+              <path d="M222 13V37L228 32L234 37V14Z" fill="currentColor" stroke="none"/>
+              <!-- Indented integration contour -->
+              <g transform="translate(86 59) skewY(5)">
+                <path d="M-41 14H41M0 -29V26" stroke-dasharray="2 4" opacity=".6"/>
+                <path d="M-32 14a32 32 0 0 1 64 0H7a7 7 0 0 0-14 0Z" stroke-width="1.8"/>
+                <path d="M-21 10l6 4-6 4M15 -21l-7 4 4 6"/>
+                <circle cy="14" r="1.4" fill="currentColor"/>
+              </g>
+              <!-- Sixth roots of unity -->
+              <g transform="translate(191 57) skewY(-5)">
+                <circle r="27" stroke-dasharray="2 4" opacity=".65"/>
+                <path d="M27 0L13.5 23.38H-13.5L-27 0L-13.5-23.38H13.5Z"/>
+                <path d="M27 0L-13.5 23.38V-23.38ZM-27 0L13.5 23.38V-23.38Z" opacity=".55"/>
+                <g fill="currentColor">
+                  <circle cx="27" r="2"/><circle cx="-27" r="2"/>
+                  <circle cx="13.5" cy="23.38" r="2"/><circle cx="-13.5" cy="23.38" r="2"/>
+                  <circle cx="13.5" cy="-23.38" r="2"/><circle cx="-13.5" cy="-23.38" r="2"/>
+                </g>
+              </g>
+            </g>
           </svg>
           <h3>Ph.D. Qualifying Exam</h3>
           <p>Bilingual offline handbook for Complex Analysis and Abstract Algebra, with 125 past exam problems and solutions (2019–2026).</p>
