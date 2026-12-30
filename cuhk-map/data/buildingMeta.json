@@ -1891,5 +1891,26 @@
         "verified": false
       }
     ]
+  },
+  "w696387728": {
+    "code": "SP",
+    "aliases": [
+      "泳池",
+      "游泳池",
+      "范克廉泳池",
+      "Swimming Pool",
+      "University Swimming Pool"
+    ],
+    "specialRooms": {},
+    "source": "CUHK Physical Education Unit (peu.cuhk.edu.hk)",
+    "verified": true,
+    "entrances": [
+      {
+        "x": -125.3,
+        "z": 183.7,
+        "floor": "G",
+        "verified": false
+      }
+    ]
   }
 }

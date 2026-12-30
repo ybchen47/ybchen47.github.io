@@ -1,5 +1,5 @@
 import { escapeHtml, scheduleRowsHtml } from './dom.js';
-import { restaurantStatus } from './openHours.js';
+import { restaurantStatus, sportStatus } from './openHours.js';
 
 const CATEGORY_LABELS = {
   academic: '教學 / 行政建築',
@@ -35,6 +35,9 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
   const inspDining = doc.getElementById('insp-dining');
   const inspDiningTitle = doc.getElementById('insp-dining-title');
   const inspDiningList = doc.getElementById('insp-dining-list');
+  const inspSports = doc.getElementById('insp-sports');
+  const inspSportsTitle = doc.getElementById('insp-sports-title');
+  const inspSportsList = doc.getElementById('insp-sports-list');
   const inspClose = doc.getElementById('insp-close');
   const inspFocus = doc.getElementById('insp-focus');
   const inspZoneFilter = doc.getElementById('insp-zone-filter');
@@ -107,7 +110,8 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
 
     // Render embedded ueatwhat.com restaurants & opening hours if present in this building
     const rests = b.restaurants || [];
-    inspectorEl.classList.toggle('has-dining', rests.length > 0);
+    const sports = b.sportsFacilities || [];
+    inspectorEl.classList.toggle('has-dining', rests.length > 0 || sports.length > 0);
     if (rests.length > 0) {
       const openCnt = rests.filter((r) => checkOpen(r)).length;
       inspDiningTitle.textContent = `樓內餐廳（${rests.length} 間 · 營業中 ${openCnt}）`;
@@ -144,6 +148,35 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
       inspDiningList.innerHTML = '';
     }
 
+    if (inspSports && inspSportsList) {
+      if (sports.length > 0) {
+        const openS = sports.filter((f) => sportStatus(checkOpen, f).open).length;
+        inspSportsTitle.textContent = `館內體育設施（${sports.length} 項 · 開放中 ${openS}）`;
+        inspSportsList.innerHTML = sports
+          .map((f) => {
+            const st = sportStatus(checkOpen, f);
+            const rows = f.scheduleType === 'winter_summer'
+              ? (f.scheduleRows?.[st.seasonKey] || [])
+              : (f.scheduleRows?.yearRound || []);
+            return `
+              <div class="rest-card is-sport-card">
+                <div class="rest-top">
+                  <div class="rest-name">${escapeHtml(f.name)}<span class="rest-alias">（${escapeHtml(f.code)}）</span></div>
+                  <span class="rest-status ${escapeHtml(st.state)}">${escapeHtml(st.label)}</span>
+                </div>
+                ${f.sports?.length ? `<div class="rest-meta">${escapeHtml(f.sports.join(' · '))}${st.seasonLabel ? ` · ${escapeHtml(st.seasonLabel)}` : ''}</div>` : ''}
+                <div class="rest-hours">${scheduleRowsHtml(rows)}</div>
+              </div>
+            `;
+          })
+          .join('');
+        inspSports.classList.remove('hidden');
+      } else {
+        inspSports.classList.add('hidden');
+        inspSportsList.innerHTML = '';
+      }
+    }
+
     inspectorEl.classList.remove('hidden');
   }
 
@@ -169,9 +202,13 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
     ttEn.textContent = b.zh && b.en ? b.en : '';
     ttEn.style.display = b.zh && b.en ? 'block' : 'none';
     const rests = b.restaurants || [];
+    const sports = b.sportsFacilities || [];
     if (rests.length > 0) {
       const openCnt = rests.filter((r) => checkOpen(r)).length;
       ttMeta.textContent = `${zInfo.zh} · 內設 ${rests.length} 間餐廳（營業中 ${openCnt}）· 點擊查營業時間`;
+    } else if (sports.length > 0) {
+      const openS = sports.filter((f) => sportStatus(checkOpen, f).open).length;
+      ttMeta.textContent = `${zInfo.zh} · 內設 ${sports.length} 項體育設施（開放中 ${openS}）· 點擊查開放時間`;
     } else {
       ttMeta.textContent = `${zInfo.zh} · 海拔 ${b.gElev.toFixed(0)}m · 點擊查看詳情`;
     }

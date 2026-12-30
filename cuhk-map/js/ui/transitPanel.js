@@ -62,7 +62,7 @@ export function initTransitPanel({
   let selectedStartTrainIdx = -1; // -1 = just arrived
   let startTrainChoices = [];
 
-  let active = false;
+  let active = true;
   let lastFrom = null;
   let lastTo = null;
   let lastWalkMode = 'fastest';
@@ -151,6 +151,22 @@ export function initTransitPanel({
 
   function buildSegmentBarHtml(plan) {
     const segs = [];
+    if (plan.kind === 'walk_only') {
+      if (plan.railStartInfo?.trainLabel) {
+        segs.push({ kind: 'rail', flex: Math.max(120, 180), bg: '#53b7e8', dark: false, label: '東鐵' });
+      }
+      segs.push({ kind: 'walk', flex: Math.max(60, plan.walkTimeSec || 60), bg: '#94a3b8', dark: false, label: '' });
+      if (plan.railEnd) {
+        segs.push({ kind: 'rail', flex: Math.max(120, plan.railEnd.waitSec || 120), bg: '#53b7e8', dark: false, label: '東鐵' });
+      }
+      if (segs.length === 1) segs[0].label = '步行';
+      return `<div class="tp-seg-bar">${segs
+        .map(
+          (s) =>
+            `<span class="tp-seg ${s.dark ? 'is-dark' : ''}" style="flex:${s.flex};background:${escapeHtml(s.bg)}">${escapeHtml(s.label)}</span>`
+        )
+        .join('')}</div>`;
+    }
     for (const st of plan.steps || []) {
       if (st.kind === 'alight') continue;
       if (st.kind === 'rail' && !st.durationSec && !st.live && st.title === '於東鐵大學站出發') continue;
@@ -163,7 +179,8 @@ export function initTransitPanel({
           segs.push({ kind: 'walk', flex: dur, bg: '#94a3b8', dark: false, label: '' });
         }
       } else if (st.kind === 'bus') {
-        segs.push({ kind: 'bus', flex: Math.max(120, dur), bg: st.color || '#6b3fa0', dark: Boolean(st.textDark), label: st.routeCode || '巴' });
+        const lbl = st.isPaidMinibus ? `收費${st.routeCode || ''}` : (st.routeCode || '巴');
+        segs.push({ kind: 'bus', flex: Math.max(120, dur), bg: st.color || '#6b3fa0', dark: Boolean(st.textDark), label: lbl });
       } else if (st.kind === 'rail') {
         segs.push({ kind: 'rail', flex: Math.max(120, dur), bg: '#53b7e8', dark: false, label: '東鐵' });
       }
@@ -181,8 +198,9 @@ export function initTransitPanel({
   function renderMissedBusHtml(plan) {
     const mb = plan.missedBus;
     if (!mb) return '';
+    const rName = mb.routeName || `${mb.routeCode} 號線`;
     const nextLine = mb.hasNext
-      ? `同站下一班 <strong>${escapeHtml(mb.routeCode)} 號線</strong>：預計 <strong>${escapeHtml(mb.nextBoardLabel)}</strong> 到站（多等約 ${mb.extraWaitMin} 分鐘，預計 ${escapeHtml(mb.nextArrivalLabel)} 到達）`
+      ? `同站下一班 <strong>${escapeHtml(rName)}</strong>：預計 <strong>${escapeHtml(mb.nextBoardLabel)}</strong> 到站（多等約 ${mb.extraWaitMin} 分鐘，預計 ${escapeHtml(mb.nextArrivalLabel)} 到達）`
       : escapeHtml(mb.note || '今日此線暫無下一班車');
     const walkLine = mb.walkOnlyArrLabel
       ? `改用純步行：約 ${mb.walkOnlyMin} 分鐘，預計 <strong>${escapeHtml(mb.walkOnlyArrLabel)}</strong> 到達`
@@ -197,6 +215,13 @@ export function initTransitPanel({
 
   function renderPlans({ frame = true } = {}) {
     if (!plansListEl) return;
+    // Before wiping plansListEl, detach reusable walk-extras node so it is not destroyed
+    const walkExtrasEl = doc.getElementById('route-walk-extras');
+    const tabRouteEl = doc.getElementById('tab-route');
+    if (walkExtrasEl && walkExtrasEl.parentElement && walkExtrasEl.parentElement !== tabRouteEl && tabRouteEl) {
+      walkExtrasEl.classList.add('hidden');
+      tabRouteEl.appendChild(walkExtrasEl);
+    }
     plansListEl.innerHTML = '';
     missedAlertEl?.classList.add('hidden');
 
@@ -223,7 +248,7 @@ export function initTransitPanel({
 
       const transferText =
         plan.kind === 'walk_only'
-          ? '全程步行'
+          ? (plan.hasSteps ? `約 ${plan.approxStepsCount} 級樓梯` : '全程無樓梯')
           : plan.transfers === 0
             ? '直達'
             : `轉乘 ${plan.transfers} 次`;
@@ -231,6 +256,7 @@ export function initTransitPanel({
       const tagsHtml = (plan.tags || [])
         .map((t) => {
           const cls =
+            t === '收費' ? 'is-paid' :
             t === '實時' ? 'is-live' :
             t.includes('教學日') ? 'is-teach' :
             t === '步行差不多' ? 'is-hint' : '';
@@ -269,44 +295,51 @@ export function initTransitPanel({
         const detail = doc.createElement('div');
         detail.className = 'tp-detail';
 
-        const stepsWrap = doc.createElement('div');
-        stepsWrap.className = 'tp-steps';
-        for (const st of plan.steps || []) {
-          const row = doc.createElement('div');
-          row.className = `tp-step is-${st.kind}`;
-          const btn = doc.createElement('button');
-          btn.type = 'button';
-          btn.className = 'tp-step-btn';
-          const dotLabel =
-            st.kind === 'bus' ? st.routeCode :
-            st.kind === 'rail' ? '鐵' :
-            st.kind === 'alight' ? '下' : '步';
-          btn.innerHTML = `
-            <span class="tp-step-dot ${st.textDark ? 'is-dark' : ''}" style="background:${escapeHtml(st.color || '#64748b')}">${escapeHtml(dotLabel)}</span>
-            <span class="tp-step-body">
-              <strong>${escapeHtml(st.title)}</strong>
-              ${st.sub ? `<small>${escapeHtml(st.sub)}</small>` : ''}
-            </span>
-          `;
-          btn.addEventListener('click', () => {
-            if (st.focusPos) onFocusPos?.(st.focusPos);
-          });
-          row.appendChild(btn);
-
-          if (st.kind === 'bus' && st.routeCode && st.depLabel && canFollowBusTrip?.(st.routeCode, st.depLabel)) {
-            const followBtn = doc.createElement('button');
-            followBtn.type = 'button';
-            followBtn.className = 'tp-follow-bus-btn';
-            followBtn.textContent = '查看這班車';
-            followBtn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              onFollowBusTrip?.(st.routeCode, st.depLabel);
-            });
-            row.appendChild(followBtn);
-          }
-          stepsWrap.appendChild(row);
+        const walkExtrasEl = doc.getElementById('route-walk-extras');
+        if (plan.kind === 'walk_only' && walkExtrasEl) {
+          detail.appendChild(walkExtrasEl);
         }
-        detail.appendChild(stepsWrap);
+
+        if ((plan.steps || []).length > 0) {
+          const stepsWrap = doc.createElement('div');
+          stepsWrap.className = 'tp-steps';
+          for (const st of plan.steps) {
+            const row = doc.createElement('div');
+            row.className = `tp-step is-${st.kind}`;
+            const btn = doc.createElement('button');
+            btn.type = 'button';
+            btn.className = 'tp-step-btn';
+            const dotLabel =
+              st.kind === 'bus' ? st.routeCode :
+              st.kind === 'rail' ? '鐵' :
+              st.kind === 'alight' ? '下' : '步';
+            btn.innerHTML = `
+              <span class="tp-step-dot ${st.textDark ? 'is-dark' : ''}" style="background:${escapeHtml(st.color || '#64748b')}">${escapeHtml(dotLabel)}</span>
+              <span class="tp-step-body">
+                <strong>${escapeHtml(st.title)}</strong>
+                ${st.sub ? `<small>${escapeHtml(st.sub)}</small>` : ''}
+              </span>
+            `;
+            btn.addEventListener('click', () => {
+              if (st.focusPos) onFocusPos?.(st.focusPos);
+            });
+            row.appendChild(btn);
+
+            if (st.kind === 'bus' && st.routeCode && st.depLabel && canFollowBusTrip?.(st.routeCode, st.depLabel)) {
+              const followBtn = doc.createElement('button');
+              followBtn.type = 'button';
+              followBtn.className = 'tp-follow-bus-btn';
+              followBtn.textContent = '查看這班車';
+              followBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                onFollowBusTrip?.(st.routeCode, st.depLabel);
+              });
+              row.appendChild(followBtn);
+            }
+            stepsWrap.appendChild(row);
+          }
+          detail.appendChild(stepsWrap);
+        }
 
         if (plan.missedBus) {
           const tools = doc.createElement('div');
@@ -349,7 +382,8 @@ export function initTransitPanel({
     const earliestReachStopSec = hk.secsOfDay + (plan.firstWalkSec || 0) + BOARD_BUFFER_SEC;
     if (earliestReachStopSec > firstLeg.boardArrSec + 15) {
       if (missedTextEl) {
-        missedTextEl.textContent = `已趕不上 ${firstLeg.boardTimeLabel} 的 ${firstLeg.routeCode} 號線`;
+        const rName = firstLeg.route?.category === 'paid_minibus' ? `收費小巴 ${firstLeg.routeCode}` : `${firstLeg.routeCode} 號線`;
+        missedTextEl.textContent = `已趕不上 ${firstLeg.boardTimeLabel} 的 ${rName}`;
       }
       missedAlertEl?.classList.remove('hidden');
     } else {
@@ -532,6 +566,7 @@ export function initTransitPanel({
   }
 
   syncControlUI();
+  startLiveTimer();
 
   return {
     setActive,

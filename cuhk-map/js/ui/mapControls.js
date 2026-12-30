@@ -43,6 +43,9 @@ export function initMapControls({ doc, callbacks, zones, campusBuildings, compac
   doc.getElementById('toggle-dining').addEventListener('change', (e) => {
     callbacks.onDiningLabelsToggle(e.target.checked);
   });
+  doc.getElementById('toggle-sports')?.addEventListener('change', (e) => {
+    callbacks.onSportsLabelsToggle?.(e.target.checked);
+  });
   doc.getElementById('toggle-footpaths').addEventListener('change', (e) => {
     callbacks.onFootpathsToggle(e.target.checked);
   });

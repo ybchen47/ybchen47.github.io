@@ -24,6 +24,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const drawerTabs = doc.querySelectorAll('.drawer-tab');
   const tabShuttle = doc.getElementById('tab-shuttle');
   const tabDining = doc.getElementById('tab-dining');
+  const tabSports = doc.getElementById('tab-sports');
   const tabCampus = doc.getElementById('tab-campus');
   const tabRoute = doc.getElementById('tab-route');
 
@@ -48,11 +49,13 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     });
     tabShuttle.classList.toggle('hidden', tabName !== 'shuttle');
     tabDining.classList.toggle('hidden', tabName !== 'dining');
+    tabSports?.classList.toggle('hidden', tabName !== 'sports');
     tabCampus.classList.toggle('hidden', tabName !== 'campus');
     tabRoute?.classList.toggle('hidden', tabName !== 'route');
     collapseDrawer(false);
     if (tabName === 'dining') dining.ensureRendered();
     if (tabName === 'shuttle') callbacks.onEnsureShuttle?.();
+    if (tabName === 'sports') callbacks.onEnsureSports?.();
     if (tabName === 'route') callbacks.onEnsureRouting?.();
     if (sidebarScroll) sidebarScroll.scrollTop = 0;
   }
@@ -102,6 +105,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
   const LAYER_TOGGLE_IDS = {
     context: ['toggle-context'],
     dining: ['toggle-dining'],
+    sports: ['toggle-sports'],
     shuttle: ['toggle-shuttle', 'toggle-stops', 'toggle-bus-stops', 'toggle-minibus-stops'],
   };
   function setLayerLoading(layerKey, isLoading) {
@@ -136,6 +140,19 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     setTargetFloor: inspector.setTargetFloor,
     applyHashQuery: search.applyHashQuery,
     hydrateShuttle: shuttle.hydrateRoutes,
+    hydrateSports(sportsData) {
+      const facilities = sportsData?.facilities || [];
+      const byBldg = new Map();
+      for (const f of facilities) {
+        if (!f.buildingId) continue;
+        if (!byBldg.has(f.buildingId)) byBldg.set(f.buildingId, []);
+        byBldg.get(f.buildingId).push(f);
+      }
+      for (const b of campusBuildings) {
+        b.sportsFacilities = byBldg.get(b.id) || [];
+      }
+      search.setSportsFacilities(facilities);
+    },
     ensureDiningGrid: dining.ensureRendered,
     setLayerLoading,
     showTooltip: inspector.showTooltip,

@@ -237,11 +237,14 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
   // State management
   let activeZone = null;
   let diningOnly = false;
+  let sportsOnly = false;
+  let sportsBuildingIds = new Set();
   let hoveredMesh = null;
   let selectedMesh = null;
   let selectionHalo = null;
 
   const DINING_HIGHLIGHT = new THREE.Color('#f59e0b');
+  const SPORTS_HIGHLIGHT = new THREE.Color('#0d9488');
 
   function applyVisualState(mesh) {
     const { building, collegeColor } = mesh.userData;
@@ -265,11 +268,13 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
       return;
     }
 
-    if (diningOnly) {
-      const hasDining = Boolean(building.restaurants && building.restaurants.length);
-      if (hasDining) {
-        mat.color.copy(DINING_HIGHLIGHT);
-        mat.emissive.set('#b45309');
+    if (diningOnly || sportsOnly) {
+      const matched = diningOnly
+        ? Boolean(building.restaurants && building.restaurants.length)
+        : Boolean(building.cat === 'sports' || sportsBuildingIds.has(building.id));
+      if (matched) {
+        mat.color.copy(diningOnly ? DINING_HIGHLIGHT : SPORTS_HIGHLIGHT);
+        mat.emissive.set(diningOnly ? '#b45309' : '#0f766e');
         mat.emissiveIntensity = 0.22;
         mat.transparent = false;
         mat.opacity = 1.0;
@@ -310,13 +315,29 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
 
   function setZoneFilter(zoneKey) {
     activeZone = zoneKey || null;
-    if (activeZone) diningOnly = false;
+    if (activeZone) {
+      diningOnly = false;
+      sportsOnly = false;
+    }
     refreshAll();
   }
 
   function setDiningOnly(v) {
     diningOnly = Boolean(v);
-    if (diningOnly) activeZone = null;
+    if (diningOnly) {
+      activeZone = null;
+      sportsOnly = false;
+    }
+    refreshAll();
+  }
+
+  function setSportsOnly(v, idsSet = null) {
+    sportsOnly = Boolean(v);
+    if (idsSet) sportsBuildingIds = idsSet;
+    if (sportsOnly) {
+      activeZone = null;
+      diningOnly = false;
+    }
     refreshAll();
   }
 
@@ -417,6 +438,7 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
     campusById,
     setZoneFilter,
     setDiningOnly,
+    setSportsOnly,
     setHovered,
     setSelected,
     setContextVisible,

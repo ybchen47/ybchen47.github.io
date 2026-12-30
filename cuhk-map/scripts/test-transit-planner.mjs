@@ -367,6 +367,9 @@ for (const od of odPairs.slice(0, 5)) {
     }
     if (p.kind === 'transit') {
       assert(Boolean(p.fare), `Visitor minibus plan missing fare text for ${p.routeSignature}`);
+      assert(p.isPaidMinibus === true && p.tags.includes('收費'), `Paid minibus plan missing 收費 tag for ${p.routeSignature}`);
+    } else if (p.kind === 'walk_only') {
+      assert(p.steps.every((s) => s.kind !== 'walk'), 'walk_only plan should omit turn-by-turn walk segment steps');
     }
   }
   const codes = resV.plans.filter((p) => p.kind === 'transit').map((p) => `${p.transitLegs.map((l) => l.routeCode).join('+')} (${p.fare})`);

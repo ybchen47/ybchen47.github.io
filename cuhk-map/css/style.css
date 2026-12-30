@@ -143,7 +143,7 @@ button { -webkit-tap-highlight-color: transparent; }
 /* Move projected labels immediately. Animate only the local hover offset/scale. */
 @property --badge-anchor { syntax: "<percentage>"; inherits: false; initial-value: -100%; }
 @property --badge-scale { syntax: "<number>"; inherits: false; initial-value: 1; }
-#rail-marker, .stop-map-label, .zone-label, .dining-map-pill {
+#rail-marker, .stop-map-label, .zone-label, .dining-map-pill, .sports-map-pill {
   left: 0;
   top: 0;
 }
@@ -885,10 +885,10 @@ button { -webkit-tap-highlight-color: transparent; }
   }
 }
 
-.drawer-tabs-bar { padding: 5px 17px 14px; flex: none; }
+.drawer-tabs-bar { padding: 5px 14px 12px; flex: none; }
 .drawer-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-bottom: 1px solid #34223617;
 }
 .drawer-tab {
@@ -896,16 +896,20 @@ button { -webkit-tap-highlight-color: transparent; }
   position: relative;
   justify-content: center;
   align-items: center;
-  gap: 5px;
-  padding: 11px 2px;
+  gap: 3.5px;
+  padding: 10px 1px;
   border: 0;
   background: transparent;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
+  white-space: nowrap;
 }
 .drawer-tab svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
@@ -2194,7 +2198,7 @@ button { -webkit-tap-highlight-color: transparent; }
 
 .marker-layers {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
 .marker-layer {
@@ -2214,6 +2218,7 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .marker-layer.mini { --marker: #237658; }
 .marker-layer.dining { --marker: #995719; }
+.marker-layer.sport { --marker: #0d9488; }
 .marker-layer:has(input:checked) {
   color: var(--marker);
   background: color-mix(in srgb, var(--marker) 10%, white);
@@ -4744,6 +4749,11 @@ html[data-theme="night"] .route-reroute-banner {
   color: var(--text-sub);
 }
 
+.tp-tag.is-paid {
+  background: rgba(220, 38, 38, 0.13);
+  color: #b91c1c;
+}
+
 .tp-tag.is-live {
   background: rgba(2, 132, 199, 0.14);
   color: #0369a1;
@@ -4955,6 +4965,11 @@ html[data-theme="night"] .tp-tag {
   color: #cbd5e1;
 }
 
+html[data-theme="night"] .tp-tag.is-paid {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+
 html[data-theme="night"] .tp-tag.is-live {
   background: rgba(56, 189, 248, 0.22);
   color: #7dd3fc;
@@ -4978,4 +4993,340 @@ html[data-theme="night"] .route-reroute-banner.is-missed {
   background: rgba(234, 88, 12, 0.24);
   border-color: rgba(251, 146, 60, 0.5);
   color: #fdba74;
+}
+
+
+/* === CUHK PEU Sports Facilities Tab, Map Pills & Inspector === */
+#sports-labels-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sports-map-pill {
+  position: absolute;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  background: rgba(240, 253, 250, 0.94);
+  border: 1px solid rgba(13, 148, 136, 0.45);
+  box-shadow: 0 2px 7px rgba(15, 118, 110, 0.16);
+  color: #115e59;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: --badge-anchor 0.12s ease, --badge-scale 0.12s ease, background 0.12s ease;
+}
+
+.sports-map-pill:hover {
+  --badge-anchor: -112%;
+  --badge-scale: 1.05;
+  background: #0f766e;
+  color: #ffffff;
+  border-color: #ffffff;
+  z-index: 7;
+}
+
+.sports-map-pill .smp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d97706;
+  flex-shrink: 0;
+}
+
+.sports-map-pill.has-open .smp-dot {
+  background: #10b981;
+}
+
+.live-summary-pill.is-sport {
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+}
+
+.sport-head-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.sport-src-link {
+  font-size: 10px;
+  font-weight: 600;
+  color: #0f766e;
+  text-decoration: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(13, 148, 136, 0.12);
+  transition: background 0.14s ease;
+  white-space: nowrap;
+}
+
+.sport-src-link.is-booking {
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.sport-src-link.is-booking:hover {
+  background: #115e59;
+  color: #ffffff;
+}
+
+.sport-src-link:hover {
+  background: rgba(13, 148, 136, 0.22);
+  text-decoration: underline;
+}
+
+.sport-filter-btn {
+  background: rgba(13, 148, 136, 0.12);
+  border-color: rgba(13, 148, 136, 0.35);
+  color: #0f766e;
+}
+
+.sport-filter-btn:hover {
+  background: rgba(13, 148, 136, 0.2);
+}
+
+.sport-filter-btn.active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.sport-tile-icon-wrap {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(13, 148, 136, 0.18);
+  background: linear-gradient(145deg, #f0fdfa, #ccfbf1);
+  color: #0f766e;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.icon-tile:hover .sport-tile-icon-wrap {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(15, 118, 110, 0.16);
+}
+
+.sport-tile-icon-wrap svg {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 7px;
+}
+
+.sport-tile-icon-wrap .tile-status-dot {
+  top: 5px;
+  right: 5px;
+  bottom: auto;
+}
+
+.sport-tile-icon-wrap.is-fitness,
+.sd-icon-box.is-fitness {
+  background: linear-gradient(145deg, #eef2ff, #e0e7ff);
+  color: #4338ca;
+  border-color: rgba(67, 56, 202, 0.18);
+}
+
+.sport-tile-icon-wrap.is-indoor,
+.sd-icon-box.is-indoor {
+  background: linear-gradient(145deg, #f0fdfa, #ccfbf1);
+  color: #0f766e;
+  border-color: rgba(15, 118, 110, 0.18);
+}
+
+.sport-tile-icon-wrap.is-squash,
+.sd-icon-box.is-squash {
+  background: linear-gradient(145deg, #fdf4ff, #f5d0fe);
+  color: #86198f;
+  border-color: rgba(134, 25, 143, 0.18);
+}
+
+.sport-tile-icon-wrap.is-outdoor,
+.sd-icon-box.is-outdoor {
+  background: linear-gradient(145deg, #ecfdf5, #d1fae5);
+  color: #047857;
+  border-color: rgba(4, 120, 87, 0.18);
+}
+
+.sport-tile-icon-wrap.is-tennis,
+.sd-icon-box.is-tennis {
+  background: linear-gradient(145deg, #f7fee7, #ecfccb);
+  color: #4d7c0f;
+  border-color: rgba(77, 124, 15, 0.22);
+}
+
+.sport-tile-icon-wrap.is-aquatic,
+.sd-icon-box.is-aquatic {
+  background: linear-gradient(145deg, #f0f9ff, #e0f2fe);
+  color: #0369a1;
+  border-color: rgba(3, 105, 161, 0.2);
+}
+
+.sport-code-tag {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  opacity: 0.86;
+}
+
+.sd-icon-box {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  border: 1px solid rgba(13, 148, 136, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sd-icon-box svg {
+  width: 28px;
+  height: 28px;
+}
+
+.dd-zone-pill.is-sport {
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+}
+
+.sd-sports-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.sd-sport-chip {
+  font-size: 9.5px;
+  font-weight: 650;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+}
+
+.sd-hours {
+  gap: 6px;
+}
+
+.sd-season-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid transparent;
+}
+
+.sd-season-group.is-current {
+  border-color: rgba(13, 148, 136, 0.35);
+  background: rgba(240, 253, 250, 0.72);
+}
+
+.sd-season-title {
+  font-size: 10px;
+  font-weight: 750;
+  color: var(--text-sub);
+  margin-bottom: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sd-season-title em {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 750;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #0d9488;
+  color: #ffffff;
+}
+
+.sd-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sd-book-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.si-zone.sport {
+  background: rgba(13, 148, 136, 0.14);
+  color: #0f766e;
+}
+
+.insp-dining-head.is-sport {
+  color: #0f766e;
+}
+
+.rest-card.is-sport-card {
+  border-color: rgba(13, 148, 136, 0.22);
+}
+
+/* Night theme overrides for PEU Sports UI */
+html[data-theme="night"] .sports-map-pill {
+  background: rgba(13, 42, 46, 0.92);
+  border-color: rgba(45, 212, 191, 0.45);
+  color: #99f6e4;
+}
+
+html[data-theme="night"] .live-summary-pill.is-sport,
+html[data-theme="night"] .sport-src-link,
+html[data-theme="night"] .dd-zone-pill.is-sport,
+html[data-theme="night"] .sd-sport-chip,
+html[data-theme="night"] .si-zone.sport {
+  background: rgba(45, 212, 191, 0.16);
+  color: #5eead4;
+}
+
+html[data-theme="night"] .insp-dining-head.is-sport {
+  color: #5eead4;
+}
+
+html[data-theme="night"] .sport-tile-icon-wrap,
+html[data-theme="night"] .sd-icon-box {
+  background: rgba(255, 255, 255, 0.08);
+  color: #5eead4;
+  border-color: rgba(94, 234, 212, 0.24);
+}
+
+html[data-theme="night"] .sd-season-group {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+html[data-theme="night"] .sd-season-group.is-current {
+  background: rgba(13, 148, 136, 0.16);
+  border-color: rgba(45, 212, 191, 0.4);
+}
+
+@media (max-width: 400px) {
+  .drawer-tabs-bar { padding: 4px 10px 10px; }
+  .drawer-tab { font-size: 11px; gap: 2.5px; }
+  .drawer-tab svg { width: 13.5px; height: 13.5px; }
 }

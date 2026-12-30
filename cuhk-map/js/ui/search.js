@@ -87,7 +87,23 @@ export function initSearch({
       '大學站 大学站 港鐵 港铁 東鐵綫 東鐵線 东铁线 east rail line mtr university station uni'
     ),
   };
-  const searchable = [railStation, ...searchableRestaurants, ...searchableBuildings];
+  let searchableSports = [];
+  let searchable = [railStation, ...searchableRestaurants, ...searchableBuildings];
+
+  function setSportsFacilities(facilities) {
+    searchableSports = (facilities || []).map((f) => ({
+      kind: 'sport',
+      f,
+      title: f.code ? `${f.code} · ${f.name}` : f.name,
+      normTitle: normalizeSearchText(f.name),
+      normAliases: (f.aliases || []).map((a) => normalizeSearchText(a)),
+      sub: `${(f.sports || []).slice(0, 4).join(' · ')}${f.location ? ` · ${f.location.split('（')[0]}` : ''}`,
+      haystack: normalizeSearchText(
+        `${f.code || ''} ${f.name || ''} ${f.en || ''} ${(f.aliases || []).join(' ')} ${(f.sports || []).join(' ')} ${f.location || ''} 體育 体育 運動 运动`
+      ),
+    }));
+    searchable = [railStation, ...searchableRestaurants, ...searchableSports, ...searchableBuildings];
+  }
 
   function buildMatches(query) {
     const qNorm = normalizeSearchText(query);
@@ -150,8 +166,8 @@ export function initSearch({
           (b.normAliases && b.normAliases.some((al) => al.startsWith(qNorm)))
             ? 0
             : 1;
-        const aKind = a.kind === 'restaurant' ? 0 : 1;
-        const bKind = b.kind === 'restaurant' ? 0 : 1;
+        const aKind = a.kind === 'restaurant' || a.kind === 'sport' ? 0 : 1;
+        const bKind = b.kind === 'restaurant' || b.kind === 'sport' ? 0 : 1;
         return aStarts - bStarts || aKind - bKind || (b.b?.area || 0) - (a.b?.area || 0);
       });
 
@@ -175,6 +191,9 @@ export function initSearch({
       if (updateHash) setShareHash(item.title);
       setDrawerTab('dining');
       openDiningDetail({ r: item.r, b: item.b }, true);
+    } else if (item.kind === 'sport') {
+      if (updateHash) setShareHash(item.f.code || item.f.name);
+      callbacks.onSelectSportFacility?.(item.f);
     } else {
       if (updateHash) setShareHash(item.queryHash || item.code || item.baseTitle || item.title);
       callbacks.onSearchSelectBuilding(item.b, {
@@ -196,7 +215,7 @@ export function initSearch({
 
     const matches = buildMatches(q);
     if (!matches.length) {
-      searchResults.innerHTML = `<div class="search-item"><span class="si-en">未找到符合「${escapeHtml(query)}」的樓宇或餐廳</span></div>`;
+      searchResults.innerHTML = `<div class="search-item"><span class="si-en">未找到符合「${escapeHtml(query)}」的樓宇、餐廳或體育設施</span></div>`;
       searchResults.classList.remove('hidden');
       return;
     }
@@ -206,13 +225,20 @@ export function initSearch({
       const row = doc.createElement('div');
       row.className = 'search-item';
       const isRest = item.kind === 'restaurant';
+      const isSport = item.kind === 'sport';
       const restSt = isRest && checkOpen.getStatus ? checkOpen.getStatus(item.r) : null;
+      const sportSt = isSport && checkOpen.getSportStatus ? checkOpen.getSportStatus(item.f) : null;
       let statusBadge;
       if (isRest) {
         statusBadge =
           restSt && restSt.state === 'green'
             ? `<span class="si-zone dining">餐廳 · ${escapeHtml(restSt.label)}</span>`
             : `<span class="si-zone">餐廳 · ${escapeHtml(restSt ? restSt.label : '今日關閉')}</span>`;
+      } else if (isSport) {
+        statusBadge =
+          sportSt && sportSt.state === 'green'
+            ? `<span class="si-zone sport">體育 · ${escapeHtml(sportSt.label)}</span>`
+            : `<span class="si-zone">體育 · ${escapeHtml(sportSt ? sportSt.label : '今日關閉')}</span>`;
       } else if (item.badgeKind === 'floor') {
         statusBadge = `<span class="si-zone floor">${escapeHtml(item.badge)}</span>`;
       } else if (item.badgeKind === 'unknown') {
@@ -284,5 +310,5 @@ export function initSearch({
   });
   win.addEventListener('hashchange', () => applyHashQuery());
 
-  return { applyHashQuery, clearShareHash: () => setShareHash('') };
+  return { applyHashQuery, clearShareHash: () => setShareHash(''), setSportsFacilities };
 }

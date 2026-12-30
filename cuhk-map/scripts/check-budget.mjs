@@ -197,6 +197,7 @@ function main() {
     // Future optional feature packs (checked automatically once added)
     { name: 'routing', entries: ['data/walkGraph.json', 'js/routing.js', 'js/routeRenderer.js', 'js/ui/routePanel.js'], required: false },
     { name: 'transit', entries: ['js/transitPlanner.js', 'js/ui/transitPanel.js', 'data/academicCalendar.json'], required: false },
+    { name: 'sports', entries: ['data/sports.json', 'js/ui/sportsPanel.js'], required: false },
     { name: 'locate', entries: ['js/locate.js', 'js/geo.js'], required: false },
     { name: 'floors', entries: ['js/floors.js'], required: false },
     { name: 'connector-tool', entries: ['js/connectorTool.js'], required: false },
@@ -226,7 +227,7 @@ function main() {
   );
 
   // Verify deferred/on-demand modules did NOT leak into initial static graph
-  const forbiddenInitial = ['js/driverView.js', 'js/eastRail.js', 'js/arrivals.js', 'js/buses.js', 'js/routeSurface.js', 'js/ui/routeDiagram.js', 'js/locate.js', 'js/geo.js', 'js/transitPlanner.js', 'js/ui/transitPanel.js', 'js/liveSchedule.js'];
+  const forbiddenInitial = ['js/driverView.js', 'js/eastRail.js', 'js/arrivals.js', 'js/buses.js', 'js/routeSurface.js', 'js/ui/routeDiagram.js', 'js/locate.js', 'js/geo.js', 'js/transitPlanner.js', 'js/ui/transitPanel.js', 'js/ui/sportsPanel.js', 'js/liveSchedule.js'];
   const leaked = forbiddenInitial.filter((f) => initialSet.has(f));
   if (leaked.length) {
     failed = true;

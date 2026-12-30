@@ -6,47 +6,48 @@
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
   <link id="map-icon" rel="icon" type="image/png" href="./assets/map-icon.png?v=fold-g1" />
   <link rel="apple-touch-icon" href="./assets/map-icon.png?v=fold-g1" />
-  <link rel="stylesheet" href="./css/style.css?v=atlas-15" />
+  <link rel="stylesheet" href="./css/style.css?v=atlas-19" />
   <link rel="modulepreload" href="./vendor/three/three.module.min.js" />
   <link rel="preload" href="./data/terrain.json" as="fetch" crossorigin="anonymous" />
-  <link rel="preload" href="./data/features.json?v=atlas-15" as="fetch" crossorigin="anonymous" />
-  <link rel="preload" href="./data/buildingMeta.json?v=atlas-15" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="./data/features.json?v=atlas-19" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="./data/buildingMeta.json?v=atlas-19" as="fetch" crossorigin="anonymous" />
   <script type="importmap">
     {
       "imports": {
-        "./js/geo.js": "./js/geo.js?v=atlas-15",
-        "./js/locate.js": "./js/locate.js?v=atlas-15",
-        "./js/lighting.js": "./js/lighting.js?v=atlas-15",
-        "./js/eastRail.js": "./js/eastRail.js?v=atlas-15",
-        "./js/arrivals.js": "./js/arrivals.js?v=atlas-15",
-        "./js/terrain.js": "./js/terrain.js?v=atlas-15",
-        "./js/buildings.js": "./js/buildings.js?v=atlas-15",
-        "./js/roads.js": "./js/roads.js?v=atlas-15",
-        "./js/landmarks.js": "./js/landmarks.js?v=atlas-15",
-        "./js/stopSign.js": "./js/stopSign.js?v=atlas-15",
-        "./js/transitModels.js": "./js/transitModels.js?v=atlas-15",
-        "./js/buses.js": "./js/buses.js?v=atlas-15",
-        "./js/liveSchedule.js": "./js/liveSchedule.js?v=atlas-15",
-        "./js/driverView.js": "./js/driverView.js?v=atlas-15",
-        "./js/cameraController.js": "./js/cameraController.js?v=atlas-15",
-        "./js/routing.js": "./js/routing.js?v=atlas-15",
-        "./js/routeRenderer.js": "./js/routeRenderer.js?v=atlas-15",
-        "./js/transitPlanner.js": "./js/transitPlanner.js?v=atlas-15",
-        "./js/ui/codeQuery.js": "./js/ui/codeQuery.js?v=atlas-15",
-        "./js/ui/diningPanel.js": "./js/ui/diningPanel.js?v=atlas-15",
-        "./js/ui/dom.js": "./js/ui/dom.js?v=atlas-15",
-        "./js/ui/index.js": "./js/ui/index.js?v=atlas-15",
-        "./js/ui/inspector.js": "./js/ui/inspector.js?v=atlas-15",
-        "./js/ui/mapControls.js": "./js/ui/mapControls.js?v=atlas-15",
-        "./js/ui/openHours.js": "./js/ui/openHours.js?v=atlas-15",
-        "./js/ui/routeDiagram.js": "./js/ui/routeDiagram.js?v=atlas-15",
-        "./js/ui/routePanel.js": "./js/ui/routePanel.js?v=atlas-15",
-        "./js/ui/transitPanel.js": "./js/ui/transitPanel.js?v=atlas-15",
-        "./js/ui/search.js": "./js/ui/search.js?v=atlas-15",
-        "./js/ui/shuttlePanel.js": "./js/ui/shuttlePanel.js?v=atlas-15",
-        "./js/ui/stopPanel.js": "./js/ui/stopPanel.js?v=atlas-15",
-        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-15",
-        "./js/surface.js": "./js/surface.js?v=atlas-15",
+        "./js/geo.js": "./js/geo.js?v=atlas-19",
+        "./js/locate.js": "./js/locate.js?v=atlas-19",
+        "./js/lighting.js": "./js/lighting.js?v=atlas-19",
+        "./js/eastRail.js": "./js/eastRail.js?v=atlas-19",
+        "./js/arrivals.js": "./js/arrivals.js?v=atlas-19",
+        "./js/terrain.js": "./js/terrain.js?v=atlas-19",
+        "./js/buildings.js": "./js/buildings.js?v=atlas-19",
+        "./js/roads.js": "./js/roads.js?v=atlas-19",
+        "./js/landmarks.js": "./js/landmarks.js?v=atlas-19",
+        "./js/stopSign.js": "./js/stopSign.js?v=atlas-19",
+        "./js/transitModels.js": "./js/transitModels.js?v=atlas-19",
+        "./js/buses.js": "./js/buses.js?v=atlas-19",
+        "./js/liveSchedule.js": "./js/liveSchedule.js?v=atlas-19",
+        "./js/driverView.js": "./js/driverView.js?v=atlas-19",
+        "./js/cameraController.js": "./js/cameraController.js?v=atlas-19",
+        "./js/routing.js": "./js/routing.js?v=atlas-19",
+        "./js/routeRenderer.js": "./js/routeRenderer.js?v=atlas-19",
+        "./js/transitPlanner.js": "./js/transitPlanner.js?v=atlas-19",
+        "./js/ui/codeQuery.js": "./js/ui/codeQuery.js?v=atlas-19",
+        "./js/ui/diningPanel.js": "./js/ui/diningPanel.js?v=atlas-19",
+        "./js/ui/sportsPanel.js": "./js/ui/sportsPanel.js?v=atlas-19",
+        "./js/ui/dom.js": "./js/ui/dom.js?v=atlas-19",
+        "./js/ui/index.js": "./js/ui/index.js?v=atlas-19",
+        "./js/ui/inspector.js": "./js/ui/inspector.js?v=atlas-19",
+        "./js/ui/mapControls.js": "./js/ui/mapControls.js?v=atlas-19",
+        "./js/ui/openHours.js": "./js/ui/openHours.js?v=atlas-19",
+        "./js/ui/routeDiagram.js": "./js/ui/routeDiagram.js?v=atlas-19",
+        "./js/ui/routePanel.js": "./js/ui/routePanel.js?v=atlas-19",
+        "./js/ui/transitPanel.js": "./js/ui/transitPanel.js?v=atlas-19",
+        "./js/ui/search.js": "./js/ui/search.js?v=atlas-19",
+        "./js/ui/shuttlePanel.js": "./js/ui/shuttlePanel.js?v=atlas-19",
+        "./js/ui/stopPanel.js": "./js/ui/stopPanel.js?v=atlas-19",
+        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-19",
+        "./js/surface.js": "./js/surface.js?v=atlas-19",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -65,6 +66,7 @@
     <div id="transit-rail-badge" class="transit-rail-badge hidden" aria-hidden="true"></div>
     <div id="stop-labels-layer"></div>
     <div id="dining-labels-layer"></div>
+    <div id="sports-labels-layer"></div>
     <div id="labels-layer"></div>
   </main>
 
@@ -110,9 +112,9 @@
             <path d="M13.5 13.5L17.5 17.5" stroke-linecap="round"></path>
           </svg>
           <input
-            id="search-input" aria-label="搜尋樓宇、代碼、教室、車站或餐廳"
+            id="search-input" aria-label="搜尋樓宇、代碼、教室、車站、餐廳或體育場地"
             type="text"
-            placeholder="搜尋樓宇、代碼（如 YIA 404）或餐廳…"
+            placeholder="搜尋樓宇、代碼（YIA 404）、餐廳或體育場…"
             autocomplete="off"
           />
           <button id="search-clear" class="icon-btn hidden" title="清除">×</button>
@@ -132,6 +134,9 @@
             <button class="drawer-tab" data-tab="dining" aria-pressed="false">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v6a3.5 3.5 0 0 0 7 0V3M7.5 3v18M19 3c-3 1-4 5-4 10h4m0-10v18"/></svg>餐廳
             </button>
+            <button class="drawer-tab" data-tab="sports" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5a12 12 0 0 1 0 17M12 3.5a12 12 0 0 0 0 17"/></svg>體育
+            </button>
             <button class="drawer-tab" data-tab="route" aria-pressed="false">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>路線
             </button>
@@ -139,23 +144,18 @@
         </div>
 
         <div class="sidebar-scroll" id="sidebar-scroll">
-          <!-- Tab 4: Pedestrian & Multimodal (Walk + Shuttle/Minibus + East Rail) Routing -->
+          <!-- Tab 4: Unified Multimodal & Walking Routing (Sorted by Duration, Default: My Location) -->
           <div class="tab-panel hidden" id="tab-route">
-            <div class="route-top-switch" role="group" aria-label="出行規劃類型">
-              <button type="button" class="route-top-mode-btn active" data-topmode="walk" aria-pressed="true">步行</button>
-              <button type="button" class="route-top-mode-btn" data-topmode="transit" aria-pressed="false">綜合（步行＋校巴＋東鐵）</button>
-            </div>
-
             <div class="route-inputs-card">
               <div class="route-inputs-col">
                 <div class="route-field">
                   <span class="rf-dot is-start"></span>
-                  <input id="route-from-input" type="text" placeholder="起點（如 大學站、LSB、YIA…）" autocomplete="off" />
+                  <input id="route-from-input" type="text" value="📍 我的位置" placeholder="起點（預設我的位置，可輸入樓宇或代碼）" autocomplete="off" />
                   <div id="route-from-suggest" class="route-suggest hidden"></div>
                 </div>
                 <div class="route-field">
                   <span class="rf-dot is-end"></span>
-                  <input id="route-to-input" type="text" placeholder="終點（支援樓宇代碼或長按地圖）" autocomplete="off" />
+                  <input id="route-to-input" type="text" placeholder="終點（支援樓宇代碼、場館或長按地圖）" autocomplete="off" />
                   <div id="route-to-suggest" class="route-suggest hidden"></div>
                 </div>
               </div>
@@ -168,7 +168,7 @@
               <button type="button" class="route-mode-btn" data-mode="accessible" aria-pressed="false">無障礙</button>
             </div>
 
-            <div id="transit-controls" class="transit-controls hidden">
+            <div id="transit-controls" class="transit-controls">
               <div class="tp-ctrl-row">
                 <span class="tp-ctrl-lbl">身份</span>
                 <div class="tp-seg-btns" role="group" aria-label="乘車身份">
@@ -217,14 +217,14 @@
               </div>
             </div>
 
-            <div id="route-status" class="route-status">請選擇起點和終點（支援樓宇代碼如 YIA、LSB，或長按／右鍵地圖選點）</div>
+            <div id="route-status" class="route-status">預設由「📍 我的位置」出發，請選擇終點（支援樓宇代碼如 YIA、LSB，或長按地圖）</div>
 
             <div id="route-actions-row" class="route-actions-row hidden">
               <button id="route-share-btn" class="secondary-btn" type="button">複製路線連結</button>
               <button id="route-clear-btn" class="secondary-btn" type="button">清除路線</button>
             </div>
 
-            <div id="transit-wrap" class="transit-wrap hidden">
+            <div id="transit-wrap" class="transit-wrap">
               <div id="transit-missed-alert" class="route-reroute-banner is-missed hidden" role="alert">
                 <span id="transit-missed-text">已趕不上此班校巴</span>
                 <button id="transit-missed-replan" class="primary-btn" type="button">重新規劃</button>
@@ -233,13 +233,7 @@
               <div id="transit-plans-list" class="transit-plans-list"></div>
             </div>
 
-            <div id="route-result" class="route-result hidden">
-              <div class="route-summary-grid">
-                <div class="rs-box"><small>總距離</small><strong id="route-sum-dist">—</strong></div>
-                <div class="rs-box"><small>預計步行</small><strong id="route-sum-time">—</strong></div>
-                <div class="rs-box"><small>累計升降</small><strong id="route-sum-climb">—</strong></div>
-                <div class="rs-box"><small>樓梯</small><strong id="route-sum-steps">—</strong></div>
-              </div>
+            <div id="route-walk-extras" class="route-walk-extras hidden">
               <div id="route-notice" class="route-notice hidden" role="status"></div>
               <div class="route-elev-card">
                 <div class="route-elev-head">
@@ -253,8 +247,6 @@
                 </div>
               </div>
               <button id="route-mock-walk-btn" class="secondary-btn route-mock-walk-btn hidden" type="button">沿當前路線模擬步行</button>
-              <div class="route-steps-head">分段步行指引（點擊定位路段）</div>
-              <div id="route-steps-list" class="route-steps-list"></div>
             </div>
           </div>
           <!-- Tab 1: CUHK Official Shuttle Bus & Paid Minibus (Sectioned 3-Col Icon Grid) -->
@@ -366,6 +358,62 @@
             </div>
           </div>
 
+          <!-- Tab 5: CUHK PEU Sports Facilities (Sectioned 3-Col Icon Grid) -->
+          <div class="tab-panel hidden" id="tab-sports">
+            <div id="sports-grid-view" class="sub-view">
+              <div class="shuttle-meta-bar">
+                <span class="live-summary-pill is-sport" id="sports-open-summary">開放中 — / 14</span>
+                <span class="sport-head-links">
+                  <a href="https://booking.peu.cuhk.edu.hk/peu_booking/" target="_blank" rel="noopener noreferrer" class="sport-src-link is-booking">訂場系統 ↗</a>
+                  <a href="https://www.peu.cuhk.edu.hk/en/sport-facilites/" target="_blank" rel="noopener noreferrer" class="sport-src-link">體育部官網</a>
+                </span>
+              </div>
+
+              <div class="dining-tools-row">
+                <label class="toggle-item"><input type="checkbox" id="toggle-sports-open-only" /><span>僅看開放中</span></label>
+                <button id="sports-only-btn" aria-pressed="false" class="dining-filter-btn sport-filter-btn" type="button">顯示體育場館</button>
+              </div>
+
+              <div class="status-legend-bar" aria-label="體育設施開放狀態圖例">
+                <div class="status-legend-item"><span>開放中</span><i class="sl-bar is-green"></i></div>
+                <div class="status-legend-item"><span>稍後開放</span><i class="sl-bar is-yellow"></i></div>
+                <div class="status-legend-item"><span>休息／休池</span><i class="sl-bar is-red"></i></div>
+              </div>
+
+              <div id="sports-sections" class="icon-sections"></div>
+            </div>
+
+            <div id="sports-detail" class="detail-subview hidden">
+              <div class="detail-back-bar">
+                <button id="sports-back-btn" class="back-btn" type="button">← 返回體育設施</button>
+                <span class="rest-status" id="sd-status"></span>
+              </div>
+              <div class="dd-hero">
+                <div id="sd-icon-box" class="sd-icon-box"></div>
+                <div class="dd-hero-text">
+                  <strong id="sd-name"></strong>
+                  <div class="dd-alias" id="sd-en"></div>
+                  <div class="dd-zone-pill is-sport" id="sd-season"></div>
+                </div>
+              </div>
+              <div class="rd-schedule">
+                <div class="rd-row"><span>場地代碼</span><strong id="sd-code"></strong></div>
+                <div class="rd-row"><span>所在位置</span><strong id="sd-location"></strong></div>
+                <div class="rd-row"><span>運動項目</span><div id="sd-sports" class="sd-sports-chips"></div></div>
+                <div class="rd-row"><span>預約方式</span><strong id="sd-booking"></strong></div>
+              </div>
+              <div id="sd-note" class="rd-notes"></div>
+              <div class="rd-stops-head">官方開放時間（維修／考試安排以體育部通告為準）</div>
+              <div id="sd-hours" class="rest-hours sd-hours"></div>
+              <div class="dd-actions sd-actions">
+                <button id="sd-focus-btn" class="primary-btn" type="button">聚焦場地</button>
+                <button id="sd-route-btn" class="secondary-btn" type="button">到這裡去</button>
+                <button id="sd-insp-btn" class="secondary-btn" type="button">樓宇詳情</button>
+                <a id="sd-book-link" class="secondary-btn sd-book-link" href="https://booking.peu.cuhk.edu.hk/peu_booking/" target="_blank" rel="noopener noreferrer">體育部訂場系統 ↗</a>
+              </div>
+            </div>
+          </div>
+
           <!-- Tab 3: Campus Display & 9 Colleges -->
           <div class="tab-panel" id="tab-campus">
             <div class="layer-heading">地圖圖層
@@ -385,6 +433,7 @@
               <label class="marker-layer bus"><input type="checkbox" id="toggle-bus-stops" checked /><span>校巴站</span></label>
               <label class="marker-layer mini"><input type="checkbox" id="toggle-minibus-stops" checked /><span>小巴站</span></label>
               <label class="marker-layer dining"><input type="checkbox" id="toggle-dining" checked /><span>餐廳標記</span></label>
+              <label class="marker-layer sport"><input type="checkbox" id="toggle-sports" checked /><span>體育場地</span></label>
             </div>
 
             <div class="road-key" aria-label="道路圖例">
@@ -568,6 +617,17 @@
       <div id="insp-dining-list" class="insp-dining-list"></div>
     </div>
 
+    <div id="insp-sports" class="insp-dining insp-sports hidden">
+      <div class="insp-dining-head is-sport">
+        <span id="insp-sports-title">館內體育設施與開放時間</span>
+        <span class="sport-head-links">
+          <a href="https://booking.peu.cuhk.edu.hk/peu_booking/" target="_blank" rel="noopener noreferrer" class="sport-src-link is-booking">訂場系統 ↗</a>
+          <a href="https://www.peu.cuhk.edu.hk/en/sport-facilites/" target="_blank" rel="noopener noreferrer" class="sport-src-link">體育部官網</a>
+        </span>
+      </div>
+      <div id="insp-sports-list" class="insp-dining-list"></div>
+    </div>
+
     <div class="insp-actions">
       <button id="insp-route-from" class="secondary-btn" type="button">從這裡出發</button>
       <button id="insp-route-to" class="secondary-btn" type="button">到這裡去</button>
@@ -693,6 +753,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=atlas-15"></script>
+  <script type="module" src="./js/main.js?v=atlas-19"></script>
 </body>
 </html>

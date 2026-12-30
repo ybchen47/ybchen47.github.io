@@ -1,0 +1,667 @@
+{
+  "meta": {
+    "source": "CUHK Physical Education Unit (PEU)",
+    "sourceUrl": "https://www.peu.cuhk.edu.hk/en/sport-facilites/",
+    "bookingUrl": "https://booking.peu.cuhk.edu.hk/peu_booking/",
+    "updated": "2026-12-30",
+    "note": "開放時間按中大體育部官網冬令（9月1日至5月31日）及夏令（6月1日至8月31日）時段整理；維修、校隊訓練、考試及惡劣天氣安排請以體育部最新通告為準。"
+  },
+  "categories": [
+    { "key": "fitness", "label": "健身室（Fitness Rooms）" },
+    { "key": "indoor", "label": "室內場館（Indoor Facilities）" },
+    { "key": "outdoor", "label": "室外場地（Outdoor Facilities）" },
+    { "key": "aquatic", "label": "游泳池與水上活動（Aquatics）" }
+  ],
+  "facilities": [
+    {
+      "id": "ufr",
+      "code": "UFR",
+      "category": "fitness",
+      "icon": "dumbbell",
+      "name": "大學健身室",
+      "shortName": "大學健身室",
+      "en": "University Fitness Room",
+      "aliases": ["大健", "體中健身室", "Gym", "Fitness Room"],
+      "buildingId": "w135191010",
+      "x": 521.1,
+      "z": 16.1,
+      "location": "大學體育館（夏鼎基運動場北側）",
+      "sports": ["健身", "重量訓練", "有氧訓練"],
+      "booking": "須先完成體育部健身室正確使用班，透過網上訂場系統預約（90／120 分鐘一節）",
+      "note": "入場須出示有效中大通並穿著運動服及運動鞋；維修或校隊訓練安排以官網通告為準。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "07:00", "end": "22:00" }],
+        "tue": [{ "start": "07:00", "end": "22:00" }],
+        "wed": [{ "start": "07:00", "end": "22:00" }],
+        "thu": [{ "start": "07:00", "end": "22:00" }],
+        "fri": [{ "start": "07:00", "end": "22:00" }],
+        "sat": [{ "start": "07:00", "end": "19:00" }],
+        "sun": [{ "start": "08:00", "end": "18:00" }],
+        "hol": [{ "start": "08:00", "end": "18:00" }]
+      },
+      "summer": {
+        "mon": [{ "start": "07:00", "end": "20:00" }],
+        "tue": [{ "start": "07:00", "end": "20:00" }],
+        "wed": [{ "start": "07:00", "end": "20:00" }],
+        "thu": [{ "start": "07:00", "end": "20:00" }],
+        "fri": [{ "start": "07:00", "end": "20:00" }],
+        "sat": [{ "start": "07:00", "end": "20:00" }],
+        "sun": [{ "start": "08:00", "end": "18:00" }],
+        "hol": [{ "start": "08:00", "end": "18:00" }]
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至五", "hours": "07:00 – 22:00（每節 90 分鐘）" },
+          { "days": "星期六", "hours": "07:00 – 19:00（每節 90 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "08:00 – 18:00（每節 120 分鐘）" }
+        ],
+        "summer": [
+          { "days": "星期一至六", "hours": "07:00 – 20:00（每節 90 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "08:00 – 18:00（每節 120 分鐘）" }
+        ]
+      }
+    },
+    {
+      "id": "ufra",
+      "code": "UFRA",
+      "category": "fitness",
+      "icon": "dumbbell",
+      "name": "大學健身室新翼",
+      "shortName": "健身室新翼",
+      "en": "University Fitness Room Annex",
+      "aliases": ["健身室附翼", "體能表現中心", "Fitness Annex", "Centre for Sports Performance"],
+      "buildingId": "w134820401",
+      "x": 423.3,
+      "z": 144.5,
+      "location": "大學體育中心（體能表現中心）",
+      "sports": ["健身", "體能訓練", "功能訓練"],
+      "booking": "須具備體育部健身室使用資格並透過網上訂場系統預約（90 分鐘一節）",
+      "note": "星期日及公眾假期暫停開放。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "08:30", "end": "22:00" }],
+        "tue": [{ "start": "08:30", "end": "22:00" }],
+        "wed": [{ "start": "08:30", "end": "22:00" }],
+        "thu": [{ "start": "08:30", "end": "22:00" }],
+        "fri": [{ "start": "08:30", "end": "22:00" }],
+        "sat": [{ "start": "08:30", "end": "19:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "summer": {
+        "mon": [{ "start": "08:00", "end": "20:00" }],
+        "tue": [{ "start": "08:00", "end": "20:00" }],
+        "wed": [{ "start": "08:00", "end": "20:00" }],
+        "thu": [{ "start": "08:00", "end": "20:00" }],
+        "fri": [{ "start": "08:00", "end": "20:00" }],
+        "sat": [{ "start": "08:00", "end": "20:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至五", "hours": "08:30 – 22:00（每節 90 分鐘）" },
+          { "days": "星期六", "hours": "08:30 – 19:00（每節 90 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ],
+        "summer": [
+          { "days": "星期一至六", "hours": "08:00 – 20:00（每節 90 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ]
+      }
+    },
+    {
+      "id": "ug",
+      "code": "UG",
+      "category": "indoor",
+      "icon": "indoor",
+      "name": "楊明標室內體育館",
+      "shortName": "楊明標體育館",
+      "en": "Yeung Ming Biu Indoor Sports Centre",
+      "aliases": ["大學體育中心主場", "體中", "USC", "Yeung Ming Biu"],
+      "buildingId": "w134820401",
+      "x": 423.3,
+      "z": 144.5,
+      "location": "大學體育中心內（環迴東路）",
+      "sports": ["籃球", "排球", "手球", "羽毛球", "乒乓球"],
+      "booking": "合資格學生、教職員及校友可透過體育部網上訂場系統預約（每節 60 分鐘）",
+      "note": "同時為體育部主要教學及大型活動場地，個別時段或因校隊訓練／考試暫停。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "08:30", "end": "22:00" }],
+        "tue": [{ "start": "08:30", "end": "22:00" }],
+        "wed": [{ "start": "08:30", "end": "22:00" }],
+        "thu": [{ "start": "08:30", "end": "22:00" }],
+        "fri": [{ "start": "08:30", "end": "22:00" }],
+        "sat": [{ "start": "08:30", "end": "22:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "summer": {
+        "mon": [{ "start": "08:30", "end": "20:00" }],
+        "tue": [{ "start": "08:30", "end": "20:00" }],
+        "wed": [{ "start": "08:30", "end": "20:00" }],
+        "thu": [{ "start": "08:30", "end": "20:00" }],
+        "fri": [{ "start": "08:30", "end": "20:00" }],
+        "sat": [{ "start": "08:30", "end": "20:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至六", "hours": "08:30 – 22:00（每節 60 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放（個別活動除外）" }
+        ],
+        "summer": [
+          { "days": "星期一至六", "hours": "08:30 – 20:00（每節 60 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ]
+      }
+    },
+    {
+      "id": "ksb_sc",
+      "code": "KSB",
+      "category": "indoor",
+      "icon": "squash",
+      "name": "大學壁球場",
+      "shortName": "大學壁球場",
+      "en": "CU Squash Courts (Kwok Sports Building)",
+      "aliases": ["汾陽壁球場", "郭氏體育大樓", "壁球場", "Squash"],
+      "buildingId": "w135182311",
+      "x": 381.6,
+      "z": 151.4,
+      "location": "郭氏體育大樓（汾陽體育館）地下 · 共 5 個標準壁球場",
+      "sports": ["壁球"],
+      "booking": "透過體育部網上訂場系統預約（每節 45 分鐘），於地下服務櫃檯簽到",
+      "note": "入場須穿著不脫色鞋底室內運動鞋。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "09:00", "end": "21:00" }],
+        "tue": [{ "start": "09:00", "end": "21:00" }],
+        "wed": [{ "start": "09:00", "end": "21:00" }],
+        "thu": [{ "start": "09:00", "end": "21:00" }],
+        "fri": [{ "start": "09:00", "end": "21:00" }],
+        "sat": [{ "start": "09:00", "end": "18:00" }],
+        "sun": [{ "start": "09:00", "end": "17:15" }],
+        "hol": [{ "start": "09:00", "end": "17:15" }]
+      },
+      "summer": {
+        "mon": [{ "start": "09:00", "end": "19:30" }],
+        "tue": [{ "start": "09:00", "end": "19:30" }],
+        "wed": [{ "start": "09:00", "end": "19:30" }],
+        "thu": [{ "start": "09:00", "end": "19:30" }],
+        "fri": [{ "start": "09:00", "end": "19:30" }],
+        "sat": [{ "start": "09:00", "end": "19:30" }],
+        "sun": [{ "start": "09:00", "end": "17:15" }],
+        "hol": [{ "start": "09:00", "end": "17:15" }]
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至五", "hours": "09:00 – 21:00（每節 45 分鐘）" },
+          { "days": "星期六", "hours": "09:00 – 18:00（每節 45 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "09:00 – 17:15（每節 45 分鐘）" }
+        ],
+        "summer": [
+          { "days": "星期一至六", "hours": "09:00 – 19:30（每節 45 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "09:00 – 17:15（每節 45 分鐘）" }
+        ]
+      }
+    },
+    {
+      "id": "nag",
+      "code": "NAG",
+      "category": "indoor",
+      "icon": "indoor",
+      "name": "新亞書院梁英偉體育館",
+      "shortName": "新亞體育館",
+      "en": "Charles Leung Gymnasium (New Asia)",
+      "aliases": ["新亞體館", "梁英偉體育館", "樂群館體育館", "New Asia Gym"],
+      "buildingId": "w134408688",
+      "x": 228.0,
+      "z": -119.0,
+      "location": "新亞書院樂群館梁雄姬樓 1 樓",
+      "sports": ["籃球", "排球", "羽毛球", "乒乓球"],
+      "booking": "透過體育部網上訂場系統預約（每節 60 分鐘）",
+      "note": "鄰近新亞飯堂與錢穆圖書館；考試期或書院活動期間安排以官網通告為準。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "08:30", "end": "22:00" }],
+        "tue": [{ "start": "08:30", "end": "22:00" }],
+        "wed": [{ "start": "08:30", "end": "22:00" }],
+        "thu": [{ "start": "08:30", "end": "22:00" }],
+        "fri": [{ "start": "08:30", "end": "22:00" }],
+        "sat": [{ "start": "08:30", "end": "22:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "summer": {
+        "mon": [{ "start": "08:00", "end": "19:00" }],
+        "tue": [{ "start": "08:00", "end": "19:00" }],
+        "wed": [{ "start": "08:00", "end": "19:00" }],
+        "thu": [{ "start": "08:00", "end": "19:00" }],
+        "fri": [{ "start": "08:00", "end": "19:00" }],
+        "sat": [{ "start": "08:00", "end": "13:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至六", "hours": "08:30 – 22:00（每節 60 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ],
+        "summer": [
+          { "days": "星期一至五", "hours": "08:00 – 19:00（每節 60 分鐘）" },
+          { "days": "星期六", "hours": "08:00 – 13:00（每節 60 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ]
+      }
+    },
+    {
+      "id": "ucg",
+      "code": "UCG",
+      "category": "indoor",
+      "icon": "indoor",
+      "name": "聯合書院張煊昌體育館",
+      "shortName": "張煊昌體育館",
+      "en": "Thomas H.C. Cheung Gymnasium (United)",
+      "aliases": ["聯合體育館", "張祝珊體育館", "UC Gym", "Thomas Cheung"],
+      "buildingId": "w135193913",
+      "x": -130.1,
+      "z": -117.4,
+      "location": "聯合書院張祝珊師生康樂大樓",
+      "sports": ["籃球", "排球", "羽毛球", "乒乓球"],
+      "booking": "透過體育部網上訂場系統預約（每節 60 分鐘）",
+      "note": "冬令個別星期日可能按書院公告開放予書院師生及校友使用。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "08:30", "end": "22:00" }],
+        "tue": [{ "start": "08:30", "end": "22:00" }],
+        "wed": [{ "start": "08:30", "end": "22:00" }],
+        "thu": [{ "start": "08:30", "end": "22:00" }],
+        "fri": [{ "start": "08:30", "end": "22:00" }],
+        "sat": [{ "start": "08:30", "end": "22:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "summer": {
+        "mon": [{ "start": "08:00", "end": "19:00" }],
+        "tue": [{ "start": "08:00", "end": "19:00" }],
+        "wed": [{ "start": "08:00", "end": "19:00" }],
+        "thu": [{ "start": "08:00", "end": "19:00" }],
+        "fri": [{ "start": "08:00", "end": "19:00" }],
+        "sat": [{ "start": "09:00", "end": "13:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至六", "hours": "08:30 – 22:00（每節 60 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放（部分週日按書院安排）" }
+        ],
+        "summer": [
+          { "days": "星期一至五", "hours": "08:00 – 19:00（每節 60 分鐘）" },
+          { "days": "星期六", "hours": "09:00 – 13:00（每節 60 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ]
+      }
+    },
+    {
+      "id": "scsh",
+      "code": "SCSH",
+      "category": "indoor",
+      "icon": "indoor",
+      "name": "逸夫書院室內多用途體育館",
+      "shortName": "逸夫體育館",
+      "en": "Shaw College Indoor Multi-purpose Sports Hall",
+      "aliases": ["逸夫體館", "國楙樓體育館", "Shaw Sports Hall"],
+      "buildingId": "w135904508",
+      "x": -616.5,
+      "z": -290.1,
+      "location": "逸夫書院國楙樓",
+      "sports": ["籃球", "排球", "羽毛球", "多用途室內運動"],
+      "booking": "透過體育部網上訂場系統或逸夫書院體育處（3943 5088）查詢預約",
+      "note": "大學考試期間（約 12 月及 4–5 月）常改作考場並暫停運動開放。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "08:30", "end": "22:00" }],
+        "tue": [{ "start": "08:30", "end": "22:00" }],
+        "wed": [{ "start": "08:30", "end": "22:00" }],
+        "thu": [{ "start": "08:30", "end": "22:00" }],
+        "fri": [{ "start": "08:30", "end": "22:00" }],
+        "sat": [{ "start": "08:30", "end": "18:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "summer": {
+        "mon": [{ "start": "08:30", "end": "19:00" }],
+        "tue": [{ "start": "08:30", "end": "19:00" }],
+        "wed": [{ "start": "08:30", "end": "19:00" }],
+        "thu": [{ "start": "08:30", "end": "19:00" }],
+        "fri": [{ "start": "08:30", "end": "19:00" }],
+        "sat": [{ "start": "09:00", "end": "13:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至五", "hours": "08:30 – 22:00" },
+          { "days": "星期六", "hours": "08:30 – 18:00" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放（考試期另行公告）" }
+        ],
+        "summer": [
+          { "days": "星期一至五", "hours": "08:30 – 19:00" },
+          { "days": "星期六", "hours": "09:00 – 13:00" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ]
+      }
+    },
+    {
+      "id": "hcf",
+      "code": "HCF",
+      "category": "outdoor",
+      "icon": "track",
+      "name": "夏鼎基運動場",
+      "shortName": "夏鼎基運動場",
+      "en": "Sir Philip Haddon-Cave Sports Field",
+      "aliases": ["夏鼎基", "大運", "大學運動場", "Haddon-Cave", "田徑場", "跑道", "足球場"],
+      "buildingId": null,
+      "x": 513.2,
+      "z": 125.1,
+      "location": "大學體育中心旁（環迴東路 · 400 米跑道、真草足球場及射箭場）",
+      "sports": ["田徑跑道", "草地足球", "射箭", "木球"],
+      "booking": "緩跑徑一般開放予中大成員使用；足球場及團體活動須經體育部預訂",
+      "note": "草地保養或大學運動會／活動期間會局部暫停開放。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "07:00", "end": "22:00" }],
+        "tue": [{ "start": "07:00", "end": "22:00" }],
+        "wed": [{ "start": "07:00", "end": "22:00" }],
+        "thu": [{ "start": "07:00", "end": "22:00" }],
+        "fri": [{ "start": "07:00", "end": "22:00" }],
+        "sat": [{ "start": "07:00", "end": "19:00" }],
+        "sun": [{ "start": "08:00", "end": "18:00" }],
+        "hol": [{ "start": "08:00", "end": "18:00" }]
+      },
+      "summer": {
+        "mon": [{ "start": "07:00", "end": "20:00" }],
+        "tue": [{ "start": "07:00", "end": "20:00" }],
+        "wed": [{ "start": "07:00", "end": "20:00" }],
+        "thu": [{ "start": "07:00", "end": "20:00" }],
+        "fri": [{ "start": "07:00", "end": "20:00" }],
+        "sat": [{ "start": "07:00", "end": "19:00" }],
+        "sun": [{ "start": "08:00", "end": "18:00" }],
+        "hol": [{ "start": "08:00", "end": "18:00" }]
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至五", "hours": "07:00 – 22:00" },
+          { "days": "星期六", "hours": "07:00 – 19:00" },
+          { "days": "星期日及公眾假期", "hours": "08:00 – 18:00" }
+        ],
+        "summer": [
+          { "days": "星期一至五", "hours": "07:00 – 20:00" },
+          { "days": "星期六", "hours": "07:00 – 19:00" },
+          { "days": "星期日及公眾假期", "hours": "08:00 – 18:00" }
+        ]
+      }
+    },
+    {
+      "id": "ln",
+      "code": "LN",
+      "category": "outdoor",
+      "icon": "track",
+      "name": "嶺南運動場及體育館",
+      "shortName": "嶺南運動場",
+      "en": "The Lingnan Stadium",
+      "aliases": ["嶺南", "嶺體", "崇基運動場", "Lingnan", "戶外籃球場"],
+      "buildingId": "w134818772",
+      "x": 247.4,
+      "z": 549.7,
+      "location": "崇基學院（近大學站 · 含跑道、足球場、體育館及 6 個戶外籃球場）",
+      "sports": ["田徑跑道", "足球", "戶外籃球", "室內運動"],
+      "booking": "每節 60 分鐘，合資格人士可透過體育部網上訂場系統預約",
+      "note": "鄰近未圓湖與港鐵大學站，星期日及公眾假期暫停開放。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "08:00", "end": "22:00" }],
+        "tue": [{ "start": "08:00", "end": "22:00" }],
+        "wed": [{ "start": "08:00", "end": "22:00" }],
+        "thu": [{ "start": "08:00", "end": "22:00" }],
+        "fri": [{ "start": "08:00", "end": "22:00" }],
+        "sat": [{ "start": "08:30", "end": "18:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "summer": {
+        "mon": [{ "start": "08:00", "end": "20:00" }],
+        "tue": [{ "start": "08:00", "end": "20:00" }],
+        "wed": [{ "start": "08:00", "end": "20:00" }],
+        "thu": [{ "start": "08:00", "end": "20:00" }],
+        "fri": [{ "start": "08:00", "end": "20:00" }],
+        "sat": [{ "start": "08:30", "end": "18:00" }],
+        "sun": [],
+        "hol": []
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至五", "hours": "08:00 – 22:00（每節 60 分鐘）" },
+          { "days": "星期六", "hours": "08:30 – 18:00（每節 60 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ],
+        "summer": [
+          { "days": "星期一至五", "hours": "08:00 – 20:00（每節 60 分鐘）" },
+          { "days": "星期六", "hours": "08:30 – 18:00（每節 60 分鐘）" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ]
+      }
+    },
+    {
+      "id": "htc",
+      "code": "HTC",
+      "category": "outdoor",
+      "icon": "tennis",
+      "name": "大學六、七號及崇基網球場",
+      "shortName": "六七號網球場",
+      "en": "Tennis Courts No. 6, 7 & Chung Chi",
+      "aliases": ["大學六號網球場", "大學七號網球場", "崇基一號網球場", "匹克球", "Pickleball", "Tennis"],
+      "buildingId": null,
+      "x": 593.4,
+      "z": 104.4,
+      "location": "夏鼎基運動場東側（環迴東路 · 設夜間照明，六七號場兼供匹克球）",
+      "sports": ["網球", "匹克球"],
+      "booking": "透過體育部網上訂場系統預約（全天候照明球場）",
+      "note": "星期日及公眾假期暫停開放；六、七號場同時開放匹克球活動。",
+      "scheduleType": "year_round",
+      "yearRound": {
+        "mon": [{ "start": "08:45", "end": "21:45" }],
+        "tue": [{ "start": "08:45", "end": "21:45" }],
+        "wed": [{ "start": "08:45", "end": "21:45" }],
+        "thu": [{ "start": "08:45", "end": "21:45" }],
+        "fri": [{ "start": "08:45", "end": "21:45" }],
+        "sat": [{ "start": "08:45", "end": "17:45" }],
+        "sun": [],
+        "hol": []
+      },
+      "scheduleRows": {
+        "yearRound": [
+          { "days": "星期一至五", "hours": "08:45 – 21:45" },
+          { "days": "星期六", "hours": "08:45 – 17:45" },
+          { "days": "星期日及公眾假期", "hours": "暫停開放" }
+        ]
+      }
+    },
+    {
+      "id": "tc",
+      "code": "TC",
+      "category": "outdoor",
+      "icon": "tennis",
+      "name": "大學網球場（三至五號場）",
+      "shortName": "大學網球場",
+      "en": "University Tennis Courts (No. 3–5)",
+      "aliases": ["中大網球場", "網球場", "Tennis Courts"],
+      "buildingId": null,
+      "x": 397.1,
+      "z": 196.3,
+      "location": "大學體育中心南側（全校共 11 個全天候照明網球場）",
+      "sports": ["網球"],
+      "booking": "合資格學生、教職員及團體透過網上訂場系統預約",
+      "note": "週末及假期個別場號按組別時段分配，請以訂場系統顯示為準。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "08:00", "end": "22:00" }],
+        "tue": [{ "start": "08:00", "end": "22:00" }],
+        "wed": [{ "start": "08:00", "end": "22:00" }],
+        "thu": [{ "start": "08:00", "end": "22:00" }],
+        "fri": [{ "start": "08:00", "end": "22:00" }],
+        "sat": [{ "start": "08:00", "end": "19:00" }],
+        "sun": [{ "start": "08:00", "end": "20:00" }],
+        "hol": [{ "start": "08:00", "end": "20:00" }]
+      },
+      "summer": {
+        "mon": [{ "start": "08:00", "end": "22:00" }],
+        "tue": [{ "start": "08:00", "end": "22:00" }],
+        "wed": [{ "start": "08:00", "end": "22:00" }],
+        "thu": [{ "start": "08:00", "end": "22:00" }],
+        "fri": [{ "start": "08:00", "end": "22:00" }],
+        "sat": [{ "start": "08:00", "end": "19:00" }],
+        "sun": [{ "start": "08:00", "end": "22:00" }],
+        "hol": [{ "start": "08:00", "end": "22:00" }]
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至五", "hours": "08:00 – 22:00" },
+          { "days": "星期六", "hours": "08:00 – 19:00" },
+          { "days": "星期日及公眾假期", "hours": "08:00 – 20:00" }
+        ],
+        "summer": [
+          { "days": "星期一至五", "hours": "08:00 – 22:00" },
+          { "days": "星期六", "hours": "08:00 – 19:00" },
+          { "days": "星期日及公眾假期", "hours": "08:00 – 22:00" }
+        ]
+      }
+    },
+    {
+      "id": "tc8",
+      "code": "TC8",
+      "category": "outdoor",
+      "icon": "tennis",
+      "name": "八號網球場及後山戶外球場",
+      "shortName": "後山網球／籃場",
+      "en": "Tennis Court No. 8 & Upper Campus Courts",
+      "aliases": ["大學八號網球場", "聯合苑網球場", "後山籃球場", "網球", "籃球"],
+      "buildingId": null,
+      "x": -110.1,
+      "z": -482.6,
+      "location": "聯合苑、第十五苑及研究生宿舍四至六座一帶（含 3 個網球場及戶外籃球場）",
+      "sports": ["網球", "戶外籃球"],
+      "booking": "網球場須透過體育部網上訂場系統預約",
+      "note": "覆蓋後山及聯合苑一帶全天候照明網球場與戶外籃球場。",
+      "scheduleType": "winter_summer",
+      "winter": {
+        "mon": [{ "start": "08:00", "end": "22:00" }],
+        "tue": [{ "start": "08:00", "end": "22:00" }],
+        "wed": [{ "start": "08:00", "end": "22:00" }],
+        "thu": [{ "start": "08:00", "end": "22:00" }],
+        "fri": [{ "start": "08:00", "end": "22:00" }],
+        "sat": [{ "start": "08:00", "end": "19:00" }],
+        "sun": [{ "start": "08:00", "end": "20:00" }],
+        "hol": [{ "start": "08:00", "end": "20:00" }]
+      },
+      "summer": {
+        "mon": [{ "start": "08:00", "end": "22:00" }],
+        "tue": [{ "start": "08:00", "end": "22:00" }],
+        "wed": [{ "start": "08:00", "end": "22:00" }],
+        "thu": [{ "start": "08:00", "end": "22:00" }],
+        "fri": [{ "start": "08:00", "end": "22:00" }],
+        "sat": [{ "start": "08:00", "end": "19:00" }],
+        "sun": [{ "start": "08:00", "end": "22:00" }],
+        "hol": [{ "start": "08:00", "end": "22:00" }]
+      },
+      "scheduleRows": {
+        "winter": [
+          { "days": "星期一至五", "hours": "08:00 – 22:00" },
+          { "days": "星期六", "hours": "08:00 – 19:00" },
+          { "days": "星期日及公眾假期", "hours": "08:00 – 20:00" }
+        ],
+        "summer": [
+          { "days": "星期一至五", "hours": "08:00 – 22:00" },
+          { "days": "星期六", "hours": "08:00 – 19:00" },
+          { "days": "星期日及公眾假期", "hours": "08:00 – 22:00" }
+        ]
+      }
+    },
+    {
+      "id": "sp",
+      "code": "SP",
+      "category": "aquatic",
+      "icon": "swim",
+      "name": "大學游泳池",
+      "shortName": "大學游泳池",
+      "en": "University Swimming Pool",
+      "aliases": ["泳池", "范克廉泳池", "Swimming Pool", "BFC Pool"],
+      "buildingId": "w696387728",
+      "x": -158.5,
+      "z": 211.8,
+      "location": "范克廉樓南側（標準 50 米室外泳池）",
+      "sports": ["游泳"],
+      "booking": "泳季期間憑有效中大通／泳證入場，無須事前網上訂場",
+      "note": "一般約 5 月中旬至 12 月開放，1 至 4 月冬季休池；逢星期五第一節例行清潔／教學安排調整，準確開閉池日以體育部通告為準。",
+      "scheduleType": "seasonal_months",
+      "openMonths": [5, 6, 7, 8, 9, 10, 11, 12],
+      "offSeasonLabel": "冬季休池（約 1–4 月）",
+      "yearRound": {
+        "mon": [{ "start": "10:30", "end": "13:30" }, { "start": "15:00", "end": "19:30" }],
+        "tue": [{ "start": "10:30", "end": "13:30" }, { "start": "15:00", "end": "19:30" }],
+        "wed": [{ "start": "10:30", "end": "13:30" }, { "start": "15:00", "end": "19:30" }],
+        "thu": [{ "start": "10:30", "end": "13:30" }, { "start": "15:00", "end": "19:30" }],
+        "fri": [{ "start": "15:00", "end": "19:30" }],
+        "sat": [{ "start": "10:30", "end": "13:30" }, { "start": "15:00", "end": "19:30" }],
+        "sun": [{ "start": "10:30", "end": "13:30" }, { "start": "15:00", "end": "18:00" }],
+        "hol": [{ "start": "10:30", "end": "13:30" }, { "start": "15:00", "end": "19:30" }]
+      },
+      "scheduleRows": {
+        "yearRound": [
+          { "days": "泳季月份", "hours": "約 5 月中旬至 12 月（1–4 月冬季休池）" },
+          { "days": "星期一至四、六及公眾假期", "hours": "10:30 – 13:30 · 15:00 – 19:30" },
+          { "days": "星期五", "hours": "上午清潔／調整 · 15:00 – 19:30" },
+          { "days": "星期日", "hours": "10:30 – 13:30 · 15:00 – 18:00" }
+        ]
+      }
+    },
+    {
+      "id": "wsc",
+      "code": "WSC",
+      "category": "aquatic",
+      "icon": "sail",
+      "name": "水上活動中心",
+      "shortName": "水上活動中心",
+      "en": "Water Sports Centre",
+      "aliases": ["中大水上活動中心", "馬料水水上中心", "獨木舟", "帆船", "划艇", "Water Sports"],
+      "buildingId": null,
+      "x": 767.0,
+      "z": 134.0,
+      "location": "馬料水科學園路吐露港海旁（近中大二號橋及馬料水碼頭）",
+      "sports": ["獨木舟", "帆船", "滑浪風帆", "龍舟", "賽艇"],
+      "booking": "須持有認可水上活動資歷並透過體育部網上訂場或中心預約租用器材",
+      "note": "全年劃一時段；逢星期三及四休息（公眾假期除外）。如懸掛雷暴或熱帶氣旋警告將暫停開放。",
+      "scheduleType": "year_round",
+      "yearRound": {
+        "mon": [{ "start": "09:00", "end": "18:00" }],
+        "tue": [{ "start": "09:00", "end": "18:00" }],
+        "wed": [],
+        "thu": [],
+        "fri": [{ "start": "09:00", "end": "18:00" }],
+        "sat": [{ "start": "09:00", "end": "18:00" }],
+        "sun": [{ "start": "09:00", "end": "18:00" }],
+        "hol": [{ "start": "09:00", "end": "18:00" }]
+      },
+      "scheduleRows": {
+        "yearRound": [
+          { "days": "星期五至星期二及公眾假期", "hours": "09:00 – 18:00" },
+          { "days": "星期三及星期四（非公眾假期）", "hours": "休息" }
+        ]
+      }
+    }
+  ]
+}

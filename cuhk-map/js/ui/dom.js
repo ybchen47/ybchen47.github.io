@@ -9,7 +9,7 @@ export function escapeHtml(str) {
 
 export function scheduleRowsHtml(rows) {
   return (rows || []).map(row =>
-    `<div class="rest-hour-row"><span>${escapeHtml(row.days)}</span><strong>${escapeHtml(row.hours)}</strong></div>`
+    `<div class="rest-hour-row"><span>${escapeHtml(row.days ?? row.day ?? '')}</span><strong>${escapeHtml(row.hours ?? '')}</strong></div>`
   ).join('');
 }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain, benchRoadCarriageways } from './terrain.js';
 import { buildBuildings } from './buildings.js';
 import { buildRoads } from './roads.js';
-import { buildLandmarks, createZoneLabels, createDiningLabels } from './landmarks.js';
+import { buildLandmarks, createZoneLabels, createDiningLabels, createSportsLabels } from './landmarks.js';
 import { AppleMapController } from './cameraController.js';
 import { initUI, createHongKongOpenChecker } from './ui/index.js';
 import {
@@ -13,9 +13,15 @@ import {
   createStreetLampLayer,
 } from './lighting.js';
 
-const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || 'atlas-15';
+const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || 'atlas-19';
 const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
 const DEBUG_NOW_PARAM = DEBUG_MODE ? new URLSearchParams(window.location.search).get('now') : null;
+if (DEBUG_NOW_PARAM) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(DEBUG_NOW_PARAM.trim());
+  if (m) {
+    window.__CUHK_DEBUG_NOW_MS = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]) - 8, Number(m[5]), Number(m[6] || 0));
+  }
+}
 
 function perfMark(name) {
   try { performance.mark(name); } catch { /* ignore */ }
@@ -193,6 +199,7 @@ async function startScene(terrainData, featuresData) {
   const wrap = document.getElementById('canvas-wrap');
   const stopLabelsLayer = document.getElementById('stop-labels-layer');
   const diningLabelsLayer = document.getElementById('dining-labels-layer');
+  const sportsLabelsLayer = document.getElementById('sports-labels-layer');
   const labelsLayer = document.getElementById('labels-layer');
 
   // Keep DOM changes separate from WebGL scene changes.
@@ -342,7 +349,7 @@ async function startScene(terrainData, featuresData) {
   let currentExag = 1.0;
   let followedBus = null;
   let labelsSuppressed = false;
-  const userLabelsPref = { zone: true, dining: true, busStops: true, miniStops: true };
+  const userLabelsPref = { zone: true, dining: true, sports: true, busStops: true, miniStops: true };
   let contextPref = true;
   const shuttlePref = {
     visible: true,
@@ -364,6 +371,11 @@ async function startScene(terrainData, featuresData) {
   let shuttlePromise = null;
   let shuttleDataCache = null;
   let diningLabels = null;
+  let sportsLabels = null;
+  let sportsDataCache = null;
+  let sportsDataPromise = null;
+  let sportsPanel = null;
+  let sportsPanelPromise = null;
   let driverView = null;
   let driverViewPromise = null;
   let walkRouting = null;
@@ -496,6 +508,7 @@ async function startScene(terrainData, featuresData) {
     walkRouting?.renderer.setExaggeration(exag);
     zoneLabels.setExaggeration(exag);
     diningLabels?.setExaggeration(exag);
+    sportsLabels?.setExaggeration(exag);
     if (ui) ui.syncExaggerationUI(exag);
   }
 
@@ -506,12 +519,14 @@ async function startScene(terrainData, featuresData) {
     if (labelsSuppressed) {
       zoneLabels.setVisible(false);
       diningLabels?.setVisible(false);
+      sportsLabels?.setVisible(false);
       stopLabelsLayer.style.display = 'none';
       transitRailBadge?.classList.add('hidden');
       if (ui) ui.hideTooltip();
     } else {
       zoneLabels.setVisible(userLabelsPref.zone);
       diningLabels?.setVisible(userLabelsPref.dining);
+      sportsLabels?.setVisible(userLabelsPref.sports);
       shuttle?.setStopsVisible(userLabelsPref.busStops, userLabelsPref.miniStops);
     }
   }
@@ -732,8 +747,10 @@ async function startScene(terrainData, featuresData) {
     });
   }
 
-  // On-demand lazy loader for Multimodal Transit (RAPTOR) pack
-  function ensureTransit({ onHashDirty } = {}) {
+  // On-demand lazy loader for Unified Multimodal Transit (RAPTOR) pack
+  let onPlanSelectedHook = null;
+  function ensureTransit({ onHashDirty, onPlanSelected } = {}) {
+    if (onPlanSelected) onPlanSelectedHook = onPlanSelected;
     if (transitBundle) return Promise.resolve(transitBundle.panel);
     if (!transitBundlePromise) {
       const shuttleDataReq = shuttleDataCache
@@ -784,11 +801,13 @@ async function startScene(terrainData, featuresData) {
             canFollowBusTrip: (code, depLabel) => Boolean(shuttle?.findActiveBusByDeparture?.(code, depLabel)),
             onSelectPlan: (plan, { frame = true } = {}) => {
               rt.renderer.setMultimodalPlan(plan);
+              onPlanSelectedHook?.(plan);
               invalidateLayers();
               if (frame) frameWalkRoute(rt.renderer.getBounds());
             },
             onClearPlan: () => {
               rt.renderer.clear();
+              onPlanSelectedHook?.(null);
               invalidateLayers();
             },
             onFocusPos: (pos) => {
@@ -873,11 +892,7 @@ async function startScene(terrainData, featuresData) {
             zones: featuresData.zones,
             debugMode: DEBUG_MODE,
             onEnsureTransit: ensureTransit,
-            onRouteCalculated: (res, { frame = true } = {}) => {
-              walkRenderer.setRoute(res);
-              invalidateLayers();
-              if (frame) frameWalkRoute(walkRenderer.getBounds());
-            },
+            getCachedMyLocation: () => locate?.getLocationInfo?.() || null,
             onRouteCleared: () => {
               locate?.stopMockWalk();
               walkRenderer.clear();
@@ -913,7 +928,7 @@ async function startScene(terrainData, featuresData) {
           });
           walkRouting = { router, renderer: walkRenderer, panel };
           if (statusEl && !panel.getLastRoute()) {
-            statusEl.textContent = '請選擇起點和終點（支援樓宇代碼如 YIA、LSB，或長按／右鍵地圖選點）';
+            statusEl.textContent = '預設由「📍 我的位置」出發，請選擇終點（支援樓宇代碼如 YIA、LSB，或長按地圖）';
           }
           if (window.__CUHK_MAP__) window.__CUHK_MAP__.walkRouting = walkRouting;
           return walkRouting;
@@ -939,8 +954,128 @@ async function startScene(terrainData, featuresData) {
   perfMark('cuhk:labels:end');
   perfMeasure('cuhk:createZoneLabels', 'cuhk:labels:start', 'cuhk:labels:end');
 
+  function focusFacility(fac, bldg) {
+    ui.hideStop();
+    stopFollowBus();
+    locate?.onUserManualInteract();
+    const hasCustomPos = fac && Number.isFinite(fac.x) && Number.isFinite(fac.z);
+    const farFromBldg = hasCustomPos && bldg && Math.hypot(fac.x - bldg.cx, fac.z - bldg.cz) > 15;
+    if (bldg && !farFromBldg) {
+      bldgs.setSelected(bldg.id);
+      focusBuilding(bldg);
+    } else if (hasCustomPos) {
+      bldgs.setSelected(bldg ? bldg.id : null);
+      flyTo({
+        x: fac.x,
+        y: sampler.sample(fac.x, fac.z, currentExag) + 8,
+        z: fac.z,
+        distance: mapCtrl.is3D() ? 270 : 420,
+        durationMs: 750,
+      });
+    }
+  }
+
+  function routeToFacility(fac, bldg) {
+    if (!fac) return;
+    ui.setDrawerTab('route');
+    ensureRouting().then((rt) => {
+      if (!rt) return;
+      if (bldg) rt.panel.setToBuilding(bldg);
+      else rt.panel.setToPoint(fac.x, fac.z, fac.name);
+    });
+  }
+
+  function ensureSportsData() {
+    if (sportsDataCache) return Promise.resolve(sportsDataCache);
+    if (!sportsDataPromise) {
+      sportsDataPromise = fetch(`./data/sports.json?v=${encodeURIComponent(ASSET_VER)}`)
+        .then((r) => {
+          if (!r.ok) throw new Error('sports.json load failed');
+          return r.json();
+        })
+        .then((data) => {
+          sportsDataCache = data;
+          ui.hydrateSports(data);
+          const campusById = new Map((featuresData.buildings || []).filter((b) => b.campus).map((b) => [b.id, b]));
+          if (!sportsLabels && sportsLabelsLayer) {
+            sportsLabels = createSportsLabels(
+              data.facilities || [],
+              campusById,
+              sampler,
+              sportsLabelsLayer,
+              isRestaurantOpen,
+              bldgs.roofHeight,
+              (fac, bldg) => {
+                ui.setDrawerTab('sports');
+                ensureSportsPanel().then((sp) => sp?.openDetail(fac, true));
+                if (!sportsPanel) focusFacility(fac, bldg);
+              }
+            );
+            measureBadgeElements(sportsLabelsLayer.querySelectorAll('.sports-map-pill'));
+            sportsLabels.setExaggeration(currentExag);
+            sportsLabels.setVisible(!labelsSuppressed && userLabelsPref.sports);
+          }
+          ui.setLayerLoading('sports', false);
+          invalidateLayers();
+          return data;
+        })
+        .catch((err) => {
+          console.error('Sports data load error:', err);
+          ui.setLayerLoading('sports', false);
+          sportsDataPromise = null;
+          return null;
+        });
+    }
+    return sportsDataPromise;
+  }
+
+  function ensureSportsPanel() {
+    if (sportsPanel) return Promise.resolve(sportsPanel);
+    if (!sportsPanelPromise) {
+      sportsPanelPromise = Promise.all([ensureSportsData(), import('./ui/sportsPanel.js')])
+        .then(([data, { initSportsPanel }]) => {
+          if (!data) return null;
+          const campusBuildings = (featuresData.buildings || []).filter((b) => b.campus);
+          const sportBldgIds = new Set((data.facilities || []).map((f) => f.buildingId).filter(Boolean));
+          sportsPanel = initSportsPanel({
+            doc: document,
+            sportsData: data,
+            campusBuildings,
+            checkOpen: isRestaurantOpen,
+            sidebarScroll: document.getElementById('sidebar-scroll'),
+            onFocusFacility: (fac, bldg) => {
+              invalidateLayers();
+              ui.hideInspector();
+              focusFacility(fac, bldg);
+            },
+            onRouteToFacility: (fac, bldg) => routeToFacility(fac, bldg),
+            onOpenBuildingInspector: (bldg) => {
+              invalidateLayers();
+              bldgs.setSelected(bldg.id);
+              ui.showInspector(bldg);
+              focusBuilding(bldg);
+            },
+            onToggleSportsHighlight: (on) => {
+              invalidateLayers();
+              bldgs.setSportsOnly(on, sportBldgIds);
+            },
+          });
+          return sportsPanel;
+        })
+        .catch((err) => {
+          console.error('Sports panel load error:', err);
+          sportsPanelPromise = null;
+          return null;
+        });
+    }
+    return sportsPanelPromise;
+  }
+
   function refreshDiningHours() {
-    if (!document.hidden && diningLabels?.refreshHours()) labelsDirty = true;
+    if (document.hidden) return;
+    if (diningLabels?.refreshHours()) labelsDirty = true;
+    if (sportsLabels?.refreshHours()) labelsDirty = true;
+    sportsPanel?.refresh();
   }
   setInterval(refreshDiningHours, 60000);
   document.addEventListener('visibilitychange', refreshDiningHours);
@@ -1034,7 +1169,12 @@ async function startScene(terrainData, featuresData) {
   var ui = initUI(featuresData, {
     onFocusRail: focusRail,
     onEnsureShuttle: () => { ensureShuttle(); },
+    onEnsureSports: () => { ensureSportsPanel(); },
     onEnsureRouting: () => { ensureRouting(); },
+    onSelectSportFacility: (fac) => {
+      ui.setDrawerTab('sports');
+      ensureSportsPanel().then((sp) => sp?.openDetail(fac, true));
+    },
     onRouteFromBuilding: (b) => {
       ui.setDrawerTab('route');
       ensureRouting().then((rt) => rt?.panel.setFromBuilding(b));
@@ -1057,6 +1197,12 @@ async function startScene(terrainData, featuresData) {
       invalidateLayers();
       userLabelsPref.dining = v;
       if (!labelsSuppressed) diningLabels?.setVisible(v);
+    },
+    onSportsLabelsToggle: (v) => {
+      invalidateLayers();
+      userLabelsPref.sports = v;
+      if (v && !sportsDataCache) ensureSportsData();
+      if (!labelsSuppressed) sportsLabels?.setVisible(v);
     },
     onDiningOnlyToggle: (v) => {
       invalidateLayers();
@@ -1216,6 +1362,7 @@ async function startScene(terrainData, featuresData) {
   ui.setLayerLoading('context', true);
   ui.setLayerLoading('shuttle', true);
   ui.setLayerLoading('dining', true);
+  ui.setLayerLoading('sports', true);
 
   // --- Raycasting: Hover & Click Picking (Buses -> Stops -> East Rail -> Campus Buildings) ---
   const raycaster = new THREE.Raycaster();
@@ -2153,6 +2300,7 @@ async function startScene(terrainData, featuresData) {
   const drawer = document.getElementById('drawer-body');
   const inspector = document.getElementById('inspector');
   const diningTab = document.getElementById('tab-dining');
+  const sportsTab = document.getElementById('tab-sports');
   const railBoard = document.querySelector('.rail-board');
   let lastRise, targetRise = 0;
   const panelRects = [];
@@ -2209,6 +2357,7 @@ async function startScene(terrainData, featuresData) {
       }
     }
     const diningFocus = !drawer.classList.contains('collapsed') && !diningTab.classList.contains('hidden');
+    const sportsFocus = !drawer.classList.contains('collapsed') && Boolean(sportsTab && !sportsTab.classList.contains('hidden'));
     railProjection.copy(railStationPos).project(camera);
     if (Math.abs(railProjection.z) < 1 && Math.abs(railProjection.x) < 1) {
       const x = (1 + railProjection.x) * innerWidth / 2;
@@ -2234,11 +2383,13 @@ async function startScene(terrainData, featuresData) {
       transitRailBadge.classList.add('hidden');
     }
     if (diningFocus && diningLabels) diningLabels.update(camera, innerWidth, innerHeight, place, true);
+    if (sportsFocus && sportsLabels) sportsLabels.update(camera, innerWidth, innerHeight, place, true);
     const routeFocus = Boolean(shuttle?.hasSelection());
     if (routeFocus && shuttle) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
     zoneLabels.update(camera, innerWidth, innerHeight, place);
     if (!routeFocus && shuttle) shuttle.updateStopLabels(camera, innerWidth, innerHeight, place);
     if (!diningFocus && diningLabels) diningLabels.update(camera, innerWidth, innerHeight, place, false);
+    if (!sportsFocus && sportsLabels) sportsLabels.update(camera, innerWidth, innerHeight, place, false);
   }
 
   let lastMode, lastPitch, lastAzimuth;
@@ -2299,7 +2450,11 @@ async function startScene(terrainData, featuresData) {
             perfMeasure('cuhk:deferredContext', 'cuhk:deferredContext:start', 'cuhk:deferredContext:end');
 
             // Batch 3: Shuttle system (data/shuttle.json + dynamic import('./buses.js'))
-            scheduleIdle(() => { ensureShuttle(); }, 200);
+            // Batch 4: PEU Sports facilities metadata & map labels (data/sports.json)
+            scheduleIdle(() => {
+              ensureShuttle();
+              scheduleIdle(() => { ensureSportsData(); }, 220);
+            }, 200);
           });
       }, 200);
     }, 150);

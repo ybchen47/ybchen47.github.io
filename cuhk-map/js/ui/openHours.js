@@ -7,6 +7,10 @@ export function createHongKongOpenChecker(holidaysList = []) {
   const holidaySet = new Set(holidaysList || []);
 
   function getHKNowParts() {
+    const nowDate =
+      typeof window !== 'undefined' && Number.isFinite(window.__CUHK_DEBUG_NOW_MS)
+        ? new Date(window.__CUHK_DEBUG_NOW_MS)
+        : new Date();
     try {
       const fmt = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Hong_Kong',
@@ -19,21 +23,22 @@ export function createHongKongOpenChecker(holidaysList = []) {
         hour12: false,
       });
       const parts = {};
-      for (const p of fmt.formatToParts(new Date())) {
+      for (const p of fmt.formatToParts(nowDate)) {
         parts[p.type] = p.value;
       }
       const dateStr = `${parts.year}-${parts.month}-${parts.day}`;
+      const month = parseInt(parts.month, 10) || (nowDate.getMonth() + 1);
       const wdMap = { Sun: 'sun', Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat' };
-      const dayKey = wdMap[parts.weekday] || HK_WEEKDAYS[new Date().getDay()];
+      const dayKey = wdMap[parts.weekday] || HK_WEEKDAYS[nowDate.getDay()];
       const hh = parseInt(parts.hour, 10) % 24;
       const mm = parseInt(parts.minute, 10) || 0;
-      return { dateStr, dayKey, mins: hh * 60 + mm };
+      return { dateStr, month, dayKey, mins: hh * 60 + mm };
     } catch {
-      const d = new Date();
       return {
-        dateStr: d.toISOString().slice(0, 10),
-        dayKey: HK_WEEKDAYS[d.getDay()],
-        mins: d.getHours() * 60 + d.getMinutes(),
+        dateStr: nowDate.toISOString().slice(0, 10),
+        month: nowDate.getMonth() + 1,
+        dayKey: HK_WEEKDAYS[nowDate.getDay()],
+        mins: nowDate.getHours() * 60 + nowDate.getMinutes(),
       };
     }
   }
@@ -136,11 +141,50 @@ export function createHongKongOpenChecker(holidaysList = []) {
     return { open: false, state: 'red', label: '服務時間已過' };
   }
 
+  function getSportStatus(facility) {
+    if (!facility) return { open: false, state: 'red', label: '暫停開放', seasonKey: 'yearRound', seasonLabel: '' };
+    const { dateStr, month, dayKey, mins } = getHKNowParts();
+    const isHol = holidaySet.has(dateStr);
+    const isSummer = month >= 6 && month <= 8;
+
+    if (facility.scheduleType === 'seasonal_months' && Array.isArray(facility.openMonths)) {
+      if (!facility.openMonths.includes(month)) {
+        return {
+          open: false,
+          state: 'red',
+          label: facility.offSeasonLabel || '冬季休池',
+          seasonKey: 'yearRound',
+          seasonLabel: '泳季：約 5–12 月',
+        };
+      }
+    }
+
+    let table = facility.yearRound || {};
+    let seasonKey = 'yearRound';
+    let seasonLabel = facility.scheduleType === 'seasonal_months' ? '泳季時段（約 5–12 月）' : '全年劃一時段';
+    if (facility.scheduleType === 'winter_summer') {
+      seasonKey = isSummer ? 'summer' : 'winter';
+      seasonLabel = isSummer ? '夏令時段（6/1 – 8/31）' : '冬令時段（9/1 – 5/31）';
+      table = (isSummer ? facility.summer : facility.winter) || {};
+    }
+
+    const slots = isHol && Array.isArray(table.hol) ? table.hol : (table[dayKey] || []);
+    const res = evalSlots(mins, slots, {
+      open: '開放中',
+      closingSoon: null,
+      laterToday: '稍後開放',
+      endedToday: '今日已結束',
+      closedDay: isHol ? '假期休息' : '今日休息',
+    });
+    return { ...res, seasonKey, seasonLabel };
+  }
+
   function isOpenNow(rest) {
     return getStatus(rest).open;
   }
   isOpenNow.getStatus = getStatus;
   isOpenNow.getRouteStatus = getRouteStatus;
+  isOpenNow.getSportStatus = getSportStatus;
   return isOpenNow;
 }
 
@@ -148,4 +192,9 @@ export function restaurantStatus(checkOpen, restaurant) {
   if (checkOpen.getStatus) return checkOpen.getStatus(restaurant);
   const open = checkOpen(restaurant);
   return { open, state: open ? 'green' : 'red', label: open ? '營業中' : '今日關閉' };
+}
+
+export function sportStatus(checkOpen, facility) {
+  if (checkOpen?.getSportStatus) return checkOpen.getSportStatus(facility);
+  return { open: false, state: 'red', label: '暫停開放', seasonKey: 'yearRound', seasonLabel: '' };
 }

@@ -235,3 +235,102 @@ export function createDiningLabels(featuresData, containerEl, isRestaurantOpenFn
 
   return { update, setVisible, setExaggeration, refreshHours };
 }
+
+/**
+ * Projects compact emerald-teal sports badges onto CUHK PEU sports venues
+ * (both indoor buildings and outdoor pitches/fields/pool/water sports centre).
+ */
+export function createSportsLabels(facilities, buildingById, sampler, containerEl, checkOpen, roofHeight, onSelectFacility) {
+  const entries = [];
+  let visible = true;
+  let exaggeration = 1.0;
+
+  // Deduplicate venues sharing the exact same building into one map pill (e.g. USC houses UG + UFRA)
+  const grouped = new Map();
+  for (const f of facilities || []) {
+    const key = f.buildingId ? `b:${f.buildingId}` : `f:${f.id}`;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(f);
+  }
+
+  for (const list of grouped.values()) {
+    const primary = list[0];
+    const b = primary.buildingId ? buildingById.get(primary.buildingId) : null;
+    const x = Number.isFinite(primary.x) ? primary.x : b?.cx;
+    const z = Number.isFinite(primary.z) ? primary.z : b?.cz;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    const onBuilding = Boolean(b && Math.hypot(x - b.cx, z - b.cz) < 15);
+
+    const openCount = list.filter((f) => checkOpen?.getSportStatus?.(f).open).length;
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = `sports-map-pill ${openCount > 0 ? 'has-open' : ''}`;
+    const labelText = list.length > 1
+      ? `${b?.zh || primary.shortName} · ${list.length}設施`
+      : (primary.shortName || primary.name);
+    el.innerHTML = `<span class="smp-dot"></span><span>${escapeHtml(labelText)}</span>`;
+    el.title = `${labelText}（開放中 ${openCount}/${list.length}）`;
+    el.style.display = 'none';
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onSelectFacility?.(primary, b);
+    });
+    containerEl.appendChild(el);
+    entries.push({ list, primary, b, onBuilding, el, x, z });
+  }
+
+  const tmp = new THREE.Vector3();
+
+  function update(camera, width, height, place, focused) {
+    if (!visible) return;
+    const candidates = [];
+
+    for (const item of entries) {
+      const y = item.onBuilding
+        ? roofHeight(item.b, exaggeration) + 5
+        : sampler.sampleRaw(item.x, item.z) * exaggeration + 7;
+      tmp.set(item.x, y, item.z);
+      const dist = camera.position.distanceTo(tmp);
+      if (!focused && dist > 1250) {
+        item.el.style.display = 'none';
+        continue;
+      }
+      tmp.project(camera);
+      if (tmp.z >= 1.0 || tmp.z <= -1.0 || Math.abs(tmp.x) > 0.96 || Math.abs(tmp.y) > 0.94) {
+        item.el.style.display = 'none';
+        continue;
+      }
+      const sx = (tmp.x * 0.5 + 0.5) * width;
+      const sy = (-tmp.y * 0.5 + 0.5) * height;
+      candidates.push({ item, sx, sy, dist, count: item.list.length });
+    }
+
+    candidates.sort((a, b) => b.count - a.count || a.dist - b.dist);
+    for (const c of candidates) place(c.item.el, c.sx, c.sy);
+  }
+
+  function setVisible(v) {
+    visible = Boolean(v);
+    containerEl.style.display = visible ? 'block' : 'none';
+  }
+
+  function setExaggeration(exag) {
+    exaggeration = exag;
+  }
+
+  function refreshHours() {
+    let changed = false;
+    for (const { list, b, primary, el } of entries) {
+      const open = list.filter((f) => checkOpen?.getSportStatus?.(f).open).length;
+      const labelText = list.length > 1 ? `${b?.zh || primary.shortName} · ${list.length}設施` : (primary.shortName || primary.name);
+      const title = `${labelText}（開放中 ${open}/${list.length}）`;
+      if (el.title === title) continue;
+      el.classList.toggle('has-open', open > 0);
+      el.title = title;
+      changed = true;
+    }
+    return changed;
+  }
+
+  return { update, setVisible, setExaggeration, refreshHours };
+}

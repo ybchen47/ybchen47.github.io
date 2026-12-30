@@ -18,6 +18,9 @@ import {
 
 export const BOARD_BUFFER_SEC = 60;
 export const TRANSFER_PENALTY_SEC = 180;
+// Penalty applied to paid minibus plans for CUHK students/staff so free shuttles
+// and walking rank ahead unless the paid minibus saves > 10 minutes.
+export const PAID_MINIBUS_PENALTY_SEC = 600;
 // Estimated walking + faregate entry/exit time between CUHK University Station
 // shuttle bus terminus / concourse and MTR East Rail platform (~3 min).
 export const RAIL_TRANSFER_SEC = 180;
@@ -503,14 +506,20 @@ export function createTransitPlanner({
         for (let li = 0; li < bag.length; li++) {
           const lab = bag[li];
           if (lab.transferWalk) continue; // alight stop must come from a transit leg, not trailing transfer
+          let isPaidMinibus = false;
+          for (let cur = lab; cur; cur = cur.prevLabel) {
+            if (cur.leg?.route?.category === 'paid_minibus') { isPaidMinibus = true; break; }
+          }
           const totalArrSec = lab.arrSec + wTime;
           const totalWalkDist = lab.walkDist + wDist;
           const totalWalkUp = lab.walkUp + wUp;
+          const paidPenalty = who === 'cuhk' && isPaidMinibus ? PAID_MINIBUS_PENALTY_SEC : 0;
           destCands.push({
             alightStopIdx: s,
             label: lab,
+            isPaidMinibus,
             arrSec: totalArrSec,
-            effectiveScore: totalArrSec + lab.transfers * TRANSFER_PENALTY_SEC,
+            effectiveScore: totalArrSec + lab.transfers * TRANSFER_PENALTY_SEC + paidPenalty,
             transfers: lab.transfers,
             walkTimeSec: lab.walkTime + wTime,
             walkDistM: totalWalkDist,
@@ -669,13 +678,16 @@ export function createTransitPlanner({
         };
         transitLegs.push(transitLegObj);
 
+        const isPaidLeg = lg.route.category === 'paid_minibus';
+        const routeDisp = isPaidLeg ? `收費小巴 ${lg.route.code}` : `${lg.route.code} 號線`;
         steps.push({
           kind: 'bus',
           color: lg.route.color,
           textDark: Boolean(lg.route.textDark),
           routeCode: lg.route.code,
+          isPaidMinibus: isPaidLeg,
           depLabel: lg.trip.depLabel,
-          title: `乘 ${lg.route.code} 號線，預計 ${transitLegObj.boardTimeLabel} 到站（${waitMin <= 0 ? '即將到站' : `${waitMin} 分鐘後`}），坐 ${lg.stopsCount} 個站`,
+          title: `乘 ${routeDisp}，預計 ${transitLegObj.boardTimeLabel} 到站（${waitMin <= 0 ? '即將到站' : `${waitMin} 分鐘後`}），坐 ${lg.stopsCount} 個站`,
           sub: `${lg.route.zh}${lg.trip.variantLabel ? ` · ${lg.trip.variantLabel}` : ''} · 約 ${Math.max(1, Math.round(rideSec / 60))} 分鐘車程`,
           focusPos: { x: lg.boardStop.x, z: lg.boardStop.z },
           transitLeg: transitLegObj,
@@ -738,7 +750,8 @@ export function createTransitPlanner({
     const missedBus = computeMissedBusFallback(transitLegs[0], daySched, lastBus.alightArrSec - transitLegs[0].boardArrSec + lastWalkSec);
 
     const totalSec = Math.max(60, Math.round(arrivedDestSec - departSec));
-    const tags = ['按時刻表估算'];
+    const isPaidMinibus = transitLegs.some((l) => l.route.category === 'paid_minibus');
+    const tags = isPaidMinibus ? ['收費', '按時刻表估算'] : ['按時刻表估算'];
     if (railEnd?.liveMatched || railStartInfo?.trainLabel) tags.push('實時');
     if (usesMeetClass) {
       tags.push(teachingInfo.uncertain ? '教學日方提供，請留意' : '教學日');
@@ -746,6 +759,7 @@ export function createTransitPlanner({
 
     return {
       kind: 'transit',
+      isPaidMinibus,
       routeSignature: transitLegs.map((l) => `${l.routeCode}:${l.boardStop.id}->${l.alightStop.id}`).join('|'),
       departSec,
       arrivalSec: arrivedDestSec,
@@ -850,13 +864,16 @@ export function createTransitPlanner({
         }
       }
     }
+    const isPaid = firstLeg.route?.category === 'paid_minibus';
+    const routeName = isPaid ? `收費小巴 ${firstLeg.routeCode}` : `${firstLeg.routeCode} 號線`;
     if (!Number.isFinite(nextBoardSec)) {
-      return { hasNext: false, note: `此班已為 ${firstLeg.routeCode} 號線今日尾班車` };
+      return { hasNext: false, note: `此班已為 ${routeName} 今日尾班車` };
     }
     const extraWaitSec = nextBoardSec - firstLeg.boardArrSec;
     return {
       hasNext: true,
       routeCode: firstLeg.routeCode,
+      routeName,
       stopName: firstLeg.boardStop.zh,
       nextBoardSec,
       nextBoardLabel: formatClockHHMM(nextBoardSec),
@@ -869,26 +886,14 @@ export function createTransitPlanner({
   function buildWalkOnlyPlan({ walkRes, fromEndpoint, toEndpoint, departSec, railStartInfo, railEndDir, mtrFeed, dayStartMs, nowMs, timeMode }) {
     if (!walkRes || !walkRes.ok) return null;
     const steps = [];
-    if (railStartInfo) {
+    if (railStartInfo && railStartInfo.trainLabel) {
       steps.push({
         kind: 'rail',
         color: RAIL_BRAND_COLOR,
-        title: railStartInfo.trainLabel
-          ? `乘東鐵 ${railStartInfo.trainLabel} 抵大學站（實時）`
-          : '於東鐵大學站出發',
-        sub: railStartInfo.trainLabel ? `出閘步行約 ${Math.round(RAIL_TRANSFER_SEC / 60)} 分鐘` : '已到達大學站',
+        title: `乘東鐵 ${railStartInfo.trainLabel} 抵大學站（實時）`,
+        sub: `出閘步行約 ${Math.round(RAIL_TRANSFER_SEC / 60)} 分鐘`,
         focusPos: RAIL_PLATFORM_POS,
-        durationSec: railStartInfo.trainLabel ? RAIL_TRANSFER_SEC : 0,
-      });
-    }
-    for (const seg of walkRes.segments || []) {
-      steps.push({
-        kind: 'walk',
-        color: seg.tierGroup === 'steps' ? '#ea580c' : '#2563eb',
-        title: seg.text,
-        sub: `${Math.round(seg.lenM)} m · 約 ${seg.timeSec >= 60 ? `${Math.round(seg.timeSec / 60)} 分鐘` : `${seg.timeSec} 秒`}`,
-        focusPos: { x: seg.cx, z: seg.cz, span: seg.span },
-        durationSec: seg.timeSec,
+        durationSec: RAIL_TRANSFER_SEC,
       });
     }
     let arrSec = departSec + walkRes.totalTimeSec;
@@ -903,12 +908,12 @@ export function createTransitPlanner({
     });
     if (railEnd) {
       steps.push(...railEnd.steps);
-      arrivedDestSec();
+      arrSec = railEnd.finalArrSec;
     }
-    function arrivedDestSec() { arrSec = railEnd.finalArrSec; }
 
     return {
       kind: 'walk_only',
+      isPaidMinibus: false,
       label: '純步行',
       routeSignature: 'WALK',
       departSec,
@@ -919,6 +924,7 @@ export function createTransitPlanner({
       transfers: 0,
       walkDistM: Math.round(walkRes.totalDist),
       walkUpM: Math.round(walkRes.totalUp),
+      walkDownM: Math.round(walkRes.totalDown || 0),
       walkTimeSec: Math.round(walkRes.totalTimeSec),
       firstWalkSec: Math.round(walkRes.totalTimeSec),
       hasSteps: walkRes.hasSteps,
@@ -1154,11 +1160,11 @@ export function createTransitPlanner({
         const c = uniquePareto[i];
         // Must arrive within 20 min of fastest AND offer meaningful walk/climb savings
         if (c.arrSec > fastest.arrSec + 1200) continue;
-        const savesWalk = fastest.walkDistM - c.walkDistM >= 80;
+        const savesWalk = fastest.walkDistM - c.walkDistM >= (c.isPaidMinibus && fastest.isPaidMinibus ? 150 : 80);
         const savesClimb = fastest.walkUpM - c.walkUpM >= 8;
         const fewerTransfers = c.transfers < fastest.transfers;
         if (!savesWalk && !savesClimb && !fewerTransfers) continue;
-        const paidBias = who === 'cuhk' && candHasPaidMinibus(c) ? 180 : 0;
+        const paidBias = who === 'cuhk' && c.isPaidMinibus ? PAID_MINIBUS_PENALTY_SEC : 0;
         const effortScore = c.walkDistM + c.walkUpM * 14 + (c.arrSec - fastest.arrSec) * 0.65 + c.transfers * 160 + paidBias;
         if (effortScore < bestEffortScore) {
           bestEffortScore = effortScore;
@@ -1208,11 +1214,18 @@ export function createTransitPlanner({
       plans.push(mat);
     }
 
-    // Always append pure walking plan (Plan #3) for easy comparison
+    // Always append pure walking plan for unified comparison
     if (walkOnlyPlan) plans.push(walkOnlyPlan);
 
-    // Sort displayed plans by arrival time (keeping walk_only if it's actually fastest!)
-    plans.sort((a, b) => a.arrivalSec - b.arrivalSec);
+    // Sort all displayed plans directly by total duration, applying PAID_MINIBUS_PENALTY_SEC
+    // for CUHK students/staff so paid minibus drops to the end unless it saves > 10 minutes.
+    const rankSec = (p) => p.totalSec + (who === 'cuhk' && p.isPaidMinibus ? PAID_MINIBUS_PENALTY_SEC : 0);
+    plans.sort((a, b) => rankSec(a) - rankSec(b) || a.totalSec - b.totalSec || a.walkDistM - b.walkDistM);
+    for (let i = 0; i < plans.length; i++) {
+      if (plans[i].isPaidMinibus) {
+        plans[i].label = i === 0 ? '收費小巴 · 最快' : '收費小巴';
+      }
+    }
 
     // Helpful contextual notice
     let notice = null;
