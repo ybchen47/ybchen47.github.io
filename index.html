@@ -21,7 +21,7 @@
     rel="stylesheet"
   />
 
-  <link rel="stylesheet" href="assets/css/homepage.css?v=12" />
+  <link rel="stylesheet" href="assets/css/homepage.css?v=13" />
 
   <link rel="stylesheet" href="katex/katex.min.css">
   <script defer src="katex/katex.min.js"></script>
@@ -273,38 +273,42 @@
           <p>Explore CUHK in 3D, find shuttle bus and paid minibus routes, and check dining hours.</p>
         </a>
         <a class="resource-card handbook" href="PhDQE.html">
-          <span class="resource-label">Exam handbook
+          <span class="resource-label">Ph.D. Qualifying Exam
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
           </span>
           <svg class="resource-art" viewBox="0 0 280 130" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <g stroke-linejoin="round">
-              <!-- Binding, page edges and ribbon -->
-              <path d="M140 118Q92 98 26 112V25L36 23M140 118Q188 98 254 112V25L244 23" fill="currentColor" fill-opacity=".08"/>
-              <path d="M31 20V106Q91 93 140 115Q189 93 249 106V20" opacity=".6"/>
-              <path d="M140 111Q94 88 36 100V15Q94 3 140 26Q186 3 244 15V100Q186 88 140 111ZM140 26V111" fill="var(--paper)" stroke-width="1.8"/>
-              <path d="M222 13V37L228 32L234 37V14Z" fill="currentColor" stroke="none"/>
-              <!-- Indented integration contour -->
-              <g transform="translate(86 59) skewY(5)">
-                <path d="M-41 14H41M0 -29V26" stroke-dasharray="2 4" opacity=".6"/>
-                <path d="M-32 14a32 32 0 0 1 64 0H7a7 7 0 0 0-14 0Z" stroke-width="1.8"/>
-                <path d="M-21 10l6 4-6 4M15 -21l-7 4 4 6"/>
-                <circle cy="14" r="1.4" fill="currentColor"/>
-              </g>
-              <!-- Sixth roots of unity -->
-              <g transform="translate(191 57) skewY(-5)">
-                <circle r="27" stroke-dasharray="2 4" opacity=".65"/>
-                <path d="M27 0L13.5 23.38H-13.5L-27 0L-13.5-23.38H13.5Z"/>
-                <path d="M27 0L-13.5 23.38V-23.38ZM-27 0L13.5 23.38V-23.38Z" opacity=".55"/>
-                <g fill="currentColor">
-                  <circle cx="27" r="2"/><circle cx="-27" r="2"/>
-                  <circle cx="13.5" cy="23.38" r="2"/><circle cx="-13.5" cy="23.38" r="2"/>
-                  <circle cx="13.5" cy="-23.38" r="2"/><circle cx="-13.5" cy="-23.38" r="2"/>
-                </g>
+            <!-- Upper half-plane, with a small clockwise detour around the origin. -->
+            <g stroke-width="1" opacity=".24">
+              <path d="M104 108A36 36 0 0 1 176 108M86 108A54 54 0 0 1 194 108M68 108A72 72 0 0 1 212 108"/>
+              <path d="M124.4 99L56.86 60M131 92.41L92 24.86M149 92.41L188 24.86M155.6 99L223.14 60"/>
+            </g>
+            <g stroke-width="1.2" opacity=".65">
+              <path d="M12 108H268l-6-3m6 3-6 3M140 124V3l-3 5m3-5 3 5"/>
+            </g>
+            <g fill="currentColor" fill-opacity=".035" stroke-width="1.85">
+              <path id="qe-contour" pathLength="100" d="M44 108H122A18 18 0 0 1 158 108H236A96 96 0 0 0 44 108Z"/>
+            </g>
+            <g fill="currentColor" stroke="none">
+              <path d="M5 0-5-4-3 0-5 4Z" transform="translate(84 108)"/>
+              <path d="M5 0-5-4-3 0-5 4Z" transform="translate(197 108)"/>
+              <path d="M5 0-5-4-3 0-5 4Z" transform="translate(207.88 40.12) rotate(-135)"/>
+              <path d="M5 0-5-4-3 0-5 4Z" transform="translate(72.12 40.12) rotate(135)"/>
+              <path d="M4 0-4-3-2 0-4 3Z" transform="translate(152.73 95.27) rotate(45)"/>
+              <text x="215" y="33" font-family="Georgia,serif" font-size="17" font-style="italic">Γ</text>
+              <g font-family="Georgia,serif" font-size="13" text-anchor="middle" font-style="italic">
+                <text x="44" y="124">−R</text><text x="236" y="124">R</text>
+                <text x="102" y="55">z<tspan dy="3" font-size="10">0</tspan></text>
               </g>
             </g>
+            <path d="M111 58l6 6m0-6-6 6M137 105l6 6m0-6-6 6" stroke-width="2"/>
+            <g class="qe-trace" opacity="0">
+              <path pathLength="100" d="M44 108H122A18 18 0 0 1 158 108H236A96 96 0 0 0 44 108Z" stroke-width="3.5" stroke-dasharray="8 92" stroke-dashoffset="8"/>
+              <path pathLength="100" d="M44 108H122A18 18 0 0 1 158 108H236A96 96 0 0 0 44 108Z" stroke-width="15" stroke-dasharray="0 100" opacity=".17"/>
+              <path pathLength="100" d="M44 108H122A18 18 0 0 1 158 108H236A96 96 0 0 0 44 108Z" stroke-width="8" stroke-dasharray="0 100"/>
+            </g>
           </svg>
-          <h3>Ph.D. Qualifying Exam</h3>
-          <p>Bilingual offline handbook for Complex Analysis and Abstract Algebra, with 125 past exam problems and solutions (2019–2026).</p>
+          <h3>QE Handbook</h3>
+          <p>125 solved problems in Complex Analysis and Abstract Algebra (2019–2026). Bilingual and offline.</p>
         </a>
       </div>
     </section>
