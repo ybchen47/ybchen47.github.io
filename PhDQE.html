@@ -1410,21 +1410,6 @@ body:not(.home) .page-wrap{width:var(--measure);margin-left:calc((100% + var(--r
   #dock #prev:hover:before{translate:-3px 0}
   #dock #next:hover:before{translate:3px 0}
 }
-@media(max-width:700px){
- #dock{gap:6px;padding:5px 0 calc(5px + env(safe-area-inset-bottom))}
- #dock a{min-height:44px;gap:6px}
- #dock a:before{width:16px;height:15px}
- #dock .turn-title{display:none}
- #dock .turn-label{font-size:12px;letter-spacing:0}
- #dock #up{padding:3px;gap:5px}
- #up:before{width:26px;height:26px}
-}
-@media(max-width:400px){
- #dock #up{font-size:0;gap:0}
- #dock a{gap:4px}
- #dock .turn-label{font-size:11.5px}
-}
-
 #dock{opacity:0;pointer-events:none;transform:translateY(100%);box-shadow:0 -8px 14px -8px var(--bg)}
 #dock.revealed,#dock:has(:focus-visible){opacity:1;pointer-events:auto;transform:none}
 @media(prefers-reduced-motion:no-preference){
@@ -1433,14 +1418,23 @@ body:not(.home) .page-wrap{width:var(--measure);margin-left:calc((100% + var(--r
 </style>
 <style>
 #dock .turn-number{display:none}
-@media(max-width:700px){
-  #dock .turn-label{display:none}
-  #dock .turn-number{display:block;font:600 16px/1.2 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.01em}
-  #dock .turn-number.word{font-size:15px}
-  #dock a{min-height:50px;gap:10px}
-  #dock a:before{width:21px;height:19px}
-  #dock #up{font-size:0;gap:0;min-width:48px;min-height:48px}
-  #dock #up:before{width:32px;height:32px;font-size:19px}
+@media (max-width:700px), (pointer:coarse) and (orientation:landscape) and (max-width:960px) {
+  #dock{
+    opacity:1;transform:none;pointer-events:auto;transition:none;
+    gap:6px;padding:0 0 env(safe-area-inset-bottom,0px);
+    box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+  #dock .turn-label,#dock .turn-title{display:none}
+  #dock .turn-number{display:block;font:600 14px/1.2 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.01em}
+  #dock .turn-number.word{font-size:13px}
+  #dock a{min-height:44px;gap:7px;padding:0}
+  #dock a:before{width:17px;height:15px}
+  #dock #prev:hover:before,#dock #next:hover:before{translate:none}
+  #dock a:hover .turn-copy{text-decoration:none}
+  #dock #up{font-size:0;gap:0;min-width:44px;min-height:44px;padding:0}
+  #dock #up:before{width:24px;height:24px;font-size:15px}
+  #return{bottom:calc(58px + env(safe-area-inset-bottom,0px))}
+  html{scroll-padding-bottom:calc(54px + env(safe-area-inset-bottom,0px))}
 }
 </style>
 <style>
@@ -12553,6 +12547,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) remem
 
 const turnBar = (() => {
   const bar = $("dock");
+  const pinned = matchMedia("(max-width:700px), (pointer:coarse) and (orientation:landscape) and (max-width:960px)");
   let idle, last = 0, active = false, travel = 0, touchY;
   function hide() {
     clearTimeout(idle);
@@ -12571,6 +12566,7 @@ const turnBar = (() => {
     hide();
   }
   function begin(e) {
+    if (pinned.matches) return false;
     if (e.target.closest?.(".toc-drawer,.search-modal,.about-modal,.fav-modal,.settings-pop")) return false;
     active = true;
     return true;
@@ -12602,6 +12598,7 @@ const turnBar = (() => {
   });
   window.addEventListener("pointerdown",begin);
   window.addEventListener("resize",reset);
+  pinned.addEventListener("change",reset);
   bar.addEventListener("pointermove",e=>{if(e.pointerType==="mouse" && bar.classList.contains("revealed")) show()});
   return {reset};
 })();
