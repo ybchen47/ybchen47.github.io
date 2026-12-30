@@ -1,10 +1,10 @@
 :root {
-  --paper:#fcfbf7;
-  --ink:#172638;
-  --muted:#526070;
-  --wine:#8a293d;
-  --rule:#dcd9d2;
-  --veil:rgba(252,251,247,.96);
+  --paper:#fafbf6;
+  --ink:#163d32;
+  --muted:#50655c;
+  --wine:#12644f;
+  --rule:#d4dfd6;
+  --veil:rgba(250,251,246,.96);
   --serif:"EB Garamond",Georgia,"Times New Roman",serif;
   --sans:Inter,system-ui,sans-serif;
   --space:clamp(22px,5vw,74px);
@@ -13,12 +13,12 @@
 }
 [data-theme=dark] {
   color-scheme:dark;
-  --paper:#141b23;
-  --ink:#f4f0e8;
-  --muted:#b1bfcd;
-  --wine:#f2a0ac;
-  --rule:#39434e;
-  --veil:rgba(20,27,35,.96);
+  --paper:#101c19;
+  --ink:#e3f2e9;
+  --muted:#a2bcaf;
+  --wine:#87dbb6;
+  --rule:#30483f;
+  --veil:rgba(16,28,25,.96);
 }
 * {box-sizing:border-box}
 body {margin:0;background:var(--paper);color:var(--ink);font:20px/1.52 var(--serif)}
@@ -333,4 +333,15 @@ html:has(#geometry[open]) {overflow:hidden}
 @keyframes qe-integrate {
   from {stroke-dashoffset:var(--offset,0px)}
   to {stroke-dashoffset:calc(var(--offset,0px) - 100px)}
+}
+@media screen {
+ .resource-list {column-gap:clamp(24px,4vw,52px)}
+ .resource-card,.resource-card:hover,.resource-card:focus-visible {padding:10px 0 12px;border:0;border-radius:0;background:none}
+ .resource-card:is(:hover,:focus-visible) h3 {color:var(--wine);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+}
+@media(min-width:661px) and (max-width:940px) {
+ .handbook {width:calc(50% - 2vw)}
+}
+@media(max-width:660px){
+ .resource-card+.resource-card {border-top:1px solid var(--rule);padding-top:26px}
 }
