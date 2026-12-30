@@ -367,7 +367,7 @@ for (const od of odPairs.slice(0, 5)) {
     }
     if (p.kind === 'transit') {
       assert(Boolean(p.fare), `Visitor minibus plan missing fare text for ${p.routeSignature}`);
-      assert(p.isPaidMinibus === true && p.tags.includes('收費'), `Paid minibus plan missing 收費 tag for ${p.routeSignature}`);
+      assert(p.isPaidMinibus === true && p.tags.includes('收費 7HKD'), `Visitor paid minibus plan missing 收費 7HKD tag for ${p.routeSignature}`);
     } else if (p.kind === 'walk_only') {
       assert(p.steps.every((s) => s.kind !== 'walk'), 'walk_only plan should omit turn-by-turn walk segment steps');
     }
@@ -407,6 +407,35 @@ const resArrBy = planner.planTrip(STATION_EP, EP_SRR, {
 });
 assert(resArrBy.ok && resArrBy.plans[0].arrivalSec <= 10 * 3600 + 30 * 60 + 60, `arrive_by 10:30 arrived at ${resArrBy.plans[0]?.arrivalLabel}`);
 log(`  arrive_by 10:30 Station->SRR (${resArrBy.meta.totalMs}ms): depart ${resArrBy.meta.departLabel} -> arrive ${resArrBy.plans[0].arrivalLabel} (${resArrBy.plans[0].transitLegs.map((l) => l.routeCode).join('+') || '純步行'})`);
+
+log('\n=== 7. Road-Edge Stop Attachment & YIA -> LWS/WYS Alighting at wys_up ===');
+{
+  let maxSnapDist = 0;
+  for (const s of shuttleData.shuttleStops) {
+    const sn = planner.getStopSnap(s.id);
+    if (sn && sn.distM > maxSnapDist) maxSnapDist = sn.distM;
+  }
+  assert(maxSnapDist <= 10.0, `All 51 stops should snap <= 10m onto road/footpath edge, got ${maxSnapDist.toFixed(2)}m`);
+  const wysUpSnap = planner.getStopSnap('wys_up');
+  assert(wysUpSnap && wysUpSnap.distM <= 7.0, `wys_up should snap onto Residence Road (<=7m), got ${wysUpSnap?.distM}`);
+
+  const ms1015 = parseHKDateTimeMs('2027-01-12T10:15');
+  setDebugNowOverride(ms1015);
+  const resYiaLws = planner.planTrip(EP_YIA, EP_LWS, { walkMode: 'fastest', who: 'cuhk', timeMode: 'now', targetMs: ms1015 });
+  const bestLws = resYiaLws.plans[0];
+  assert(bestLws.kind === 'transit' && bestLws.transitLegs[0]?.alightStop?.id === 'wys_up',
+    `YIA -> LWS fastest plan should alight at wys_up, got ${bestLws.routeSignature}`);
+  const paidCuhk = resYiaLws.plans.find((p) => p.isPaidMinibus);
+  if (paidCuhk) {
+    assert(paidCuhk.tags.includes('收費 6HKD'), `CUHK paid minibus plan should carry 收費 6HKD tag, got ${paidCuhk.tags}`);
+  }
+  const EP_WYS = findBuilding((b) => /伍宜孫書院/.test(b.zh || ''));
+  const resYiaWys = planner.planTrip(EP_YIA, EP_WYS, { walkMode: 'fastest', who: 'cuhk', timeMode: 'now', targetMs: ms1015 });
+  const bestWys = resYiaWys.plans[0];
+  assert(bestWys.kind === 'transit' && bestWys.transitLegs[0]?.alightStop?.id === 'wys_up',
+    `YIA -> WYS fastest plan should alight at wys_up, got ${bestWys.routeSignature}`);
+  log(`  maxStopSnap=${maxSnapDist.toFixed(2)}m | YIA->LWS: ${bestLws.routeSignature} (${Math.round(bestLws.totalSec / 60)}m, walk ${bestLws.walkDistM}m) | YIA->WYS: ${bestWys.routeSignature} (${Math.round(bestWys.totalSec / 60)}m, walk ${bestWys.walkDistM}m)`);
+}
 
 log(`\n=== SUMMARY: ${checks - failures}/${checks} assertions passed | max single plan = ${maxPlanMs}ms ===`);
 if (failures > 0) {

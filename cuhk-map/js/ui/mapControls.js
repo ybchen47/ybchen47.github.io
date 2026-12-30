@@ -69,15 +69,6 @@ export function initMapControls({ doc, callbacks, zones, campusBuildings, compac
   }
   diningOnlyBtn.addEventListener('click', () => syncDiningOnlyUI(!diningOnlyActive));
 
-  // --- Exaggeration slider ---
-  const exagSlider = doc.getElementById('exag-slider');
-  const exagVal = doc.getElementById('exag-val');
-  exagSlider.addEventListener('input', () => {
-    const val = parseFloat(exagSlider.value);
-    syncExaggerationUI(val);
-    callbacks.onExaggerationChange(val);
-  });
-
   // --- Zone chips ---
   const zoneChips = new Map();
   for (const zKey of ZONE_ORDER) {
@@ -180,11 +171,8 @@ export function initMapControls({ doc, callbacks, zones, campusBuildings, compac
     }
   }
 
-  function syncExaggerationUI(val) {
-    exagSlider.value = String(val);
-    const pct = 100 * (Number(val) - exagSlider.min) / (exagSlider.max - exagSlider.min);
-    exagSlider.style.setProperty('--progress', pct + '%');
-    exagVal.textContent = `${Number(val).toFixed(1)}×`;
+  function syncExaggerationUI() {
+    // Terrain exaggeration control removed (fixed at 1.0x)
   }
 
   function toggleZone(zoneKey, flyToZone = false) {

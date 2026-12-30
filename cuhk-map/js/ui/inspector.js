@@ -124,8 +124,6 @@ export function initInspector({ doc, callbacks, zones, checkOpen, compact, colla
               : '';
           const metaParts = [];
           if (r.types && r.types.length) metaParts.push(r.types.join(' · '));
-          if (r.avgPrice) metaParts.push(`人均 $${r.avgPrice}`);
-          if (r.score && r.reviews > 0) metaParts.push(`★ ${r.score} (${r.reviews})`);
 
           const rowsHtml = scheduleRowsHtml(r.scheduleRows);
 

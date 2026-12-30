@@ -13,7 +13,7 @@ import {
   createStreetLampLayer,
 } from './lighting.js';
 
-const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || 'atlas-19';
+const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || 'atlas-29';
 const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
 const DEBUG_NOW_PARAM = DEBUG_MODE ? new URLSearchParams(window.location.search).get('now') : null;
 if (DEBUG_NOW_PARAM) {
@@ -318,7 +318,7 @@ async function startScene(terrainData, featuresData) {
   perfMeasure('cuhk:buildLandmarks', 'cuhk:buildLandmarks:start', 'cuhk:buildLandmarks:end');
 
   perfMark('cuhk:buildBuildings:start');
-  const bldgs = buildBuildings(featuresData, sampler, Number(document.getElementById('exag-slider').max), invalidateScene);
+  const bldgs = buildBuildings(featuresData, sampler, 1.0, invalidateScene);
   scene.add(bldgs.group);
   perfMark('cuhk:buildBuildings:end');
   perfMeasure('cuhk:buildBuildings', 'cuhk:buildBuildings:start', 'cuhk:buildBuildings:end');
@@ -800,6 +800,9 @@ async function startScene(terrainData, featuresData) {
             },
             canFollowBusTrip: (code, depLabel) => Boolean(shuttle?.findActiveBusByDeparture?.(code, depLabel)),
             onSelectPlan: (plan, { frame = true } = {}) => {
+              if (plan && shuttlePref.activeRoute) {
+                ui.setActiveRoute(null, false);
+              }
               rt.renderer.setMultimodalPlan(plan);
               onPlanSelectedHook?.(plan);
               invalidateLayers();
@@ -880,6 +883,7 @@ async function startScene(terrainData, featuresData) {
         .then(([graphData, { createRouter }, { createWalkRouteRenderer }, { initRoutePanel }]) => {
           const router = createRouter(graphData);
           const walkRenderer = createWalkRouteRenderer(sampler);
+          walkRenderer.setViewHeight(window.innerHeight);
           walkRenderer.setExaggeration(currentExag);
           walkRenderer.setVisible(!driverView?.isActive());
           scene.add(walkRenderer.group);
@@ -1455,12 +1459,11 @@ async function startScene(terrainData, featuresData) {
     ui.hideTooltip();
   });
 
-  // --- Map Right-Click / Long-Press Quick Route Picker ---
+  // --- Map Touch Long-Press Quick Route Picker ---
   const routeMenuEl = document.getElementById('map-route-menu');
   const mrmFromBtn = document.getElementById('mrm-from');
   const mrmToBtn = document.getElementById('mrm-to');
   let routeMenuPoint = null;
-  let rightDownPos = null;
   let longPressTimer = null;
   let longPressStart = null;
 
@@ -1522,9 +1525,7 @@ async function startScene(terrainData, featuresData) {
   });
 
   renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (e.button === 2) {
-      rightDownPos = { x: e.clientX, y: e.clientY };
-    } else if (e.pointerType === 'touch' && e.isPrimary) {
+    if (e.pointerType === 'touch' && e.isPrimary) {
       clearTimeout(longPressTimer);
       longPressStart = { x: e.clientX, y: e.clientY };
       longPressTimer = setTimeout(() => {
@@ -1545,13 +1546,6 @@ async function startScene(terrainData, featuresData) {
   renderer.domElement.addEventListener('pointercancel', () => {
     clearTimeout(longPressTimer);
     longPressStart = null;
-  });
-  renderer.domElement.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    if (rightDownPos && Math.hypot(e.clientX - rightDownPos.x, e.clientY - rightDownPos.y) <= 5) {
-      openRouteMenu(e.clientX, e.clientY);
-    }
-    rightDownPos = null;
   });
 
   const stage = document.getElementById('map-stage');
@@ -1677,10 +1671,13 @@ async function startScene(terrainData, featuresData) {
 
   const globalLiveBtn = document.getElementById('btn-global-live');
   const lpAstro = document.getElementById('lp-astro');
+  const lpLiveInfo = document.getElementById('lp-live-info');
+  const lpLiveTimeVal = document.getElementById('lp-live-time-val');
+  const lpLiveSunTimes = document.getElementById('lp-live-sun-times');
+  const lpCustomPanel = document.getElementById('lp-custom-panel');
   const lpTimeVal = document.getElementById('lp-time-val');
   const lpSunTimes = document.getElementById('lp-sun-times');
   const lpSlider = document.getElementById('lp-time-slider');
-  const lpSeasonRow = document.getElementById('lp-season-row');
   const lpModeBtns = document.querySelectorAll('.lp-mode-btn');
   const lpPresetBtns = document.querySelectorAll('.lp-preset-btn');
   const lpSeasonBtns = document.querySelectorAll('.lp-season-btn');
@@ -1726,7 +1723,17 @@ async function startScene(terrainData, featuresData) {
     return dirs[Math.round((((az % 360) + 360) % 360) / 45) % 8];
   }
 
+  function buildDaylightTrackGradient(sunriseMin, sunsetMin) {
+    const clampPct = (v) => Math.max(0, Math.min(100, v)).toFixed(2);
+    const sr = (sunriseMin / 1440) * 100;
+    const ss = (sunsetMin / 1440) * 100;
+    const noon = (sr + ss) * 0.5;
+    return `linear-gradient(90deg, #132038 0%, #1b2d4e ${clampPct(sr - 4.8)}%, #3c4f7c ${clampPct(sr - 2.0)}%, #ec9a62 ${clampPct(sr)}%, #7bb9e8 ${clampPct(sr + 3.4)}%, #5ea9e6 ${clampPct(noon)}%, #7bb9e8 ${clampPct(ss - 3.4)}%, #ec9a62 ${clampPct(ss)}%, #384874 ${clampPct(ss + 2.0)}%, #1b2d4e ${clampPct(ss + 4.8)}%, #132038 100%)`;
+  }
+
   function syncLightingUI(s) {
+    const isCustom = lightingPref.mode === 'custom';
+    const isLive = lightingPref.mode === 'live';
     if (lpAstro) {
       if (s.isClassic) {
         lpAstro.textContent = '經典沙盤固定光影';
@@ -1736,23 +1743,25 @@ async function startScene(terrainData, featuresData) {
         lpAstro.textContent = `仰角 ${s.altDeg.toFixed(1)}° · ${azCompassZh(s.azDeg)} (${Math.round(s.azDeg)}°)`;
       }
     }
-    if (lpTimeVal) {
-      lpTimeVal.textContent =
-        lightingPref.mode === 'classic' ? '經典日間' :
-        `${formatMinutesHHMM(s.minutesHKT)} HKT`;
-    }
-    if (lpSunTimes) {
-      lpSunTimes.textContent = `日出 ${formatMinutesHHMM(s.sunriseMin)} · 日落 ${formatMinutesHHMM(s.sunsetMin)}`;
-    }
-    if (lpSlider && document.activeElement !== lpSlider) {
-      lpSlider.value = String(Math.round(s.minutesHKT / 5) * 5);
+    const sunSummary = `日出 ${formatMinutesHHMM(s.sunriseMin)} · 日落 ${formatMinutesHHMM(s.sunsetMin)}`;
+    const clockText = `${formatMinutesHHMM(s.minutesHKT)} HKT`;
+    lpLiveInfo?.classList.toggle('hidden', !isLive);
+    if (lpLiveTimeVal) lpLiveTimeVal.textContent = clockText;
+    if (lpLiveSunTimes) lpLiveSunTimes.textContent = sunSummary;
+    lpCustomPanel?.classList.toggle('hidden', !isCustom);
+    if (lpTimeVal) lpTimeVal.textContent = clockText;
+    if (lpSunTimes) lpSunTimes.textContent = sunSummary;
+    if (lpSlider) {
+      lpSlider.style.setProperty('--lp-track-bg', buildDaylightTrackGradient(s.sunriseMin, s.sunsetMin));
+      if (document.activeElement !== lpSlider) {
+        lpSlider.value = String(Math.round(s.minutesHKT / 5) * 5);
+      }
     }
     lpModeBtns.forEach((btn) => {
       const active = btn.dataset.lmode === lightingPref.mode;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
-    lpSeasonRow?.classList.toggle('hidden', lightingPref.mode !== 'custom');
     lpSeasonBtns.forEach((btn) => {
       const active = btn.dataset.season === lightingPref.season;
       btn.classList.toggle('active', active);
@@ -1768,7 +1777,7 @@ async function startScene(terrainData, featuresData) {
     };
     lpPresetBtns.forEach((btn) => {
       const tgt = presetTargets[btn.dataset.preset];
-      btn.classList.toggle('active', lightingPref.mode === 'custom' && Math.abs(lightingPref.minutes - tgt) <= 10);
+      btn.classList.toggle('active', isCustom && Math.abs(lightingPref.minutes - tgt) <= 10);
     });
     syncGlobalLiveButton();
   }
@@ -2270,6 +2279,7 @@ async function startScene(terrainData, featuresData) {
     lastRise = undefined;
     retainedRise = 0;
     shuttle?.setViewHeight(window.innerHeight);
+    walkRouting?.renderer.setViewHeight(window.innerHeight);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);

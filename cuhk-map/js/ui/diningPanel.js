@@ -23,7 +23,6 @@ export function initDiningPanel({ doc, callbacks, checkOpen, sidebarScroll, rest
   const ddBuildingEl = doc.getElementById('dd-building');
   const ddLocationEl = doc.getElementById('dd-location');
   const ddTypesEl = doc.getElementById('dd-types');
-  const ddPriceRatingEl = doc.getElementById('dd-price-rating');
   const ddHoursEl = doc.getElementById('dd-hours');
   const ddFocusBtn = doc.getElementById('dd-focus-btn');
   const ddOpenInspBtn = doc.getElementById('dd-open-insp-btn');
@@ -49,10 +48,6 @@ export function initDiningPanel({ doc, callbacks, checkOpen, sidebarScroll, rest
     ddBuildingEl.textContent = b.zh || b.en || '校園樓宇';
     ddLocationEl.textContent = r.location || '—';
     ddTypesEl.textContent = (r.types && r.types.join(' · ')) || '校園餐飲';
-    const prParts = [];
-    if (r.avgPrice) prParts.push(`人均 $${r.avgPrice}`);
-    if (r.score && r.reviews > 0) prParts.push(`★ ${r.score} (${r.reviews})`);
-    ddPriceRatingEl.textContent = prParts.length ? prParts.join(' · ') : '—';
 
     ddHoursEl.innerHTML = scheduleRowsHtml(r.scheduleRows);
 

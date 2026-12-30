@@ -143,72 +143,90 @@ class MinHeap {
 
 export function createRouter(graph) {
   const { nodes, edges } = graph;
-  const nNodes = nodes.length;
-
-  // Build adjacency list & main connected component mask for clean snapping
-  const adj = Array.from({ length: nNodes }, () => []);
-  for (let ei = 0; ei < edges.length; ei++) {
-    const e = edges[ei];
-    adj[e.a].push({ to: e.b, ei, forward: true });
-    adj[e.b].push({ to: e.a, ei, forward: false });
-  }
-
-  // Identify main connected component (largest by total edge length)
-  const compId = new Int32Array(nNodes).fill(-1);
-  let bestComp = 0, bestCompLen = -1;
-  let cid = 0;
-  for (let i = 0; i < nNodes; i++) {
-    if (compId[i] !== -1) continue;
-    const stack = [i];
-    compId[i] = cid;
-    let sumLen = 0;
-    while (stack.length) {
-      const u = stack.pop();
-      for (const { to, ei } of adj[u]) {
-        sumLen += edges[ei].len;
-        if (compId[to] === -1) {
-          compId[to] = cid;
-          stack.push(to);
-        }
-      }
-    }
-    if (sumLen > bestCompLen) { bestCompLen = sumLen; bestComp = cid; }
-    cid++;
-  }
-
-  // Reusable typed buffers for A* (zero per-query allocation)
-  const gScore = new Float64Array(nNodes);
-  const prevNode = new Int32Array(nNodes);
-  const prevEdge = new Int32Array(nNodes);
-  const prevFwd = new Uint8Array(nNodes);
-  const seenEpoch = new Uint32Array(nNodes);
-  const closedEpoch = new Uint32Array(nNodes);
+  let nNodes = 0;
+  let adj = [];
+  let compId = null;
+  let bestComp = 0;
+  let accCompId = null;
+  let bestAccComp = 0;
+  let gScore = null;
+  let prevNode = null;
+  let prevEdge = null;
+  let prevFwd = null;
+  let seenEpoch = null;
+  let closedEpoch = null;
   let epoch = 1;
 
-  // Identify largest connected component of non-steps edges so accessible routing
-  // snaps buildings whose courtyard is stair-bounded to their nearest road/ramp entrance.
-  const accCompId = new Int32Array(nNodes).fill(-1);
-  let bestAccComp = 0, bestAccLen = -1;
-  let acid = 0;
-  for (let i = 0; i < nNodes; i++) {
-    if (accCompId[i] !== -1) continue;
-    const stack = [i];
-    accCompId[i] = acid;
-    let sumLen = 0;
-    while (stack.length) {
-      const u = stack.pop();
-      for (const { to, ei } of adj[u]) {
-        if (edges[ei].tier === 'steps') continue;
-        sumLen += edges[ei].len;
-        if (accCompId[to] === -1) {
-          accCompId[to] = acid;
-          stack.push(to);
+  function rebuildIndex() {
+    nNodes = nodes.length;
+    adj = Array.from({ length: nNodes }, () => []);
+    for (let ei = 0; ei < edges.length; ei++) {
+      const e = edges[ei];
+      adj[e.a].push({ to: e.b, ei, forward: true });
+      adj[e.b].push({ to: e.a, ei, forward: false });
+    }
+
+    // Identify main connected component (largest by total edge length)
+    compId = new Int32Array(nNodes).fill(-1);
+    bestComp = 0;
+    let bestCompLen = -1;
+    let cid = 0;
+    for (let i = 0; i < nNodes; i++) {
+      if (compId[i] !== -1) continue;
+      const stack = [i];
+      compId[i] = cid;
+      let sumLen = 0;
+      while (stack.length) {
+        const u = stack.pop();
+        for (const { to, ei } of adj[u]) {
+          sumLen += edges[ei].len;
+          if (compId[to] === -1) {
+            compId[to] = cid;
+            stack.push(to);
+          }
         }
       }
+      if (sumLen > bestCompLen) { bestCompLen = sumLen; bestComp = cid; }
+      cid++;
     }
-    if (sumLen > bestAccLen) { bestAccLen = sumLen; bestAccComp = acid; }
-    acid++;
+
+    // Reusable typed buffers for A* (zero per-query allocation)
+    gScore = new Float64Array(nNodes);
+    prevNode = new Int32Array(nNodes);
+    prevEdge = new Int32Array(nNodes);
+    prevFwd = new Uint8Array(nNodes);
+    seenEpoch = new Uint32Array(nNodes);
+    closedEpoch = new Uint32Array(nNodes);
+    epoch = 1;
+
+    // Identify largest connected component of non-steps edges so accessible routing
+    // snaps buildings whose courtyard is stair-bounded to their nearest road/ramp entrance.
+    accCompId = new Int32Array(nNodes).fill(-1);
+    bestAccComp = 0;
+    let bestAccLen = -1;
+    let acid = 0;
+    for (let i = 0; i < nNodes; i++) {
+      if (accCompId[i] !== -1) continue;
+      const stack = [i];
+      accCompId[i] = acid;
+      let sumLen = 0;
+      while (stack.length) {
+        const u = stack.pop();
+        for (const { to, ei } of adj[u]) {
+          if (edges[ei].tier === 'steps') continue;
+          sumLen += edges[ei].len;
+          if (accCompId[to] === -1) {
+            accCompId[to] = acid;
+            stack.push(to);
+          }
+        }
+      }
+      if (sumLen > bestAccLen) { bestAccLen = sumLen; bestAccComp = acid; }
+      acid++;
+    }
   }
+
+  rebuildIndex();
 
   function findNearestNode(x, z, { preferMain = true, forbidSteps = false, maxDist = 250 } = {}) {
     let bestMain = -1, bestMainD = Infinity;
@@ -753,5 +771,7 @@ export function createRouter(graph) {
     findRoute,
     walkTimesFrom,
     walkTimesTo,
+    rebuildIndex,
+    isMainAccessibleNode: (i) => accCompId[i] === bestAccComp,
   };
 }

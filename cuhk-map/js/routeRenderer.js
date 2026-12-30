@@ -1,66 +1,60 @@
 import * as THREE from 'three';
 import { surfaceBuilder } from './surface.js';
 
-const RIBBON_Y = 0.88; // Strictly above all road tiers (0.23–0.67) and shuttle highlights (0.81)
-const RIBBON_HALF_W = 2.3;
+const WALK_Y = 0.85;
+const STEPS_Y = 0.88;
+const TRANSIT_Y = 0.91;
+const CAPSULE_RADIUS = 9.2; // Wide enough for zoomed-out overview stroke + white trim + navy halo
 
 const routeVert = `
-  attribute vec2 aRouteUV;
-  varying vec2 vRouteUV;
+  attribute vec4 aLane;
+  varying vec4 vLane;
+  varying float vPixel;
+  uniform float uViewHeight;
   void main() {
-    vRouteUV = aRouteUV;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 eye = modelViewMatrix * vec4(position, 1.0);
+    vLane = aLane;
+    vPixel = -2.0 * eye.z / (uViewHeight * projectionMatrix[1][1]);
+    gl_Position = projectionMatrix * eye;
   }
 `;
 
+// Matches routeSurface.js zoom-adaptive casing: dark navy halo, crisp white trim,
+// vibrant route core, and animated forward chevrons that remain clear when zoomed out.
 const routeFrag = `
-  varying vec2 vRouteUV;
-  uniform vec3 uColor;
+  varying vec4 vLane;
+  varying float vPixel;
+  uniform vec3 uInk;
   uniform float uTime;
+  uniform float uWidthScale;
   void main() {
-    float dist = vRouteUV.x;
-    float side = abs(vRouteUV.y); // 0 at center, 1 at outer border
-    // Crisp white casing around vibrant core
-    vec3 col = mix(uColor, vec3(1.0), smoothstep(0.68, 0.80, side));
-    // Animated forward-flowing white chevrons along centerline
-    float phase = mod(dist - uTime * 11.0, 14.0) - 7.0;
-    float chevron = abs(phase + side * 3.8);
-    float arrow = (1.0 - smoothstep(0.9, 1.55, chevron)) * (1.0 - smoothstep(0.42, 0.58, side));
-    col = mix(col, vec3(1.0), arrow * 0.92);
-    float alpha = 1.0 - smoothstep(0.92, 1.0, side);
-    if (alpha < 0.02) discard;
-    gl_FragColor = vec4(col, alpha * 0.96);
+    float u = vLane.x, v = abs(vLane.y);
+    float d = length(vec2(max(max(-u, u - vLane.z), 0.0), v));
+    float px = clamp(vPixel, 0.18, 2.55);
+    float core = clamp(2.0 * px * uWidthScale, 1.38 * uWidthScale, 5.1 * uWidthScale);
+    float trim = clamp(px, 0.42, 2.05);
+    #if PASS == 0
+      float radius = core + trim + max(0.36, 0.68 * px);
+    #elif PASS == 1
+      float radius = core + trim;
+    #elif PASS == 2
+      float radius = core;
+    #else
+      float spacing = max(22.0, core * 11.0);
+      float speed = max(12.0, core * 4.5);
+      float phase = mod(vLane.w - uTime * speed + spacing * 0.5, spacing) - spacing * 0.5;
+      d = abs(phase + v * 0.95 - core * 0.25);
+      float radius = core * 0.34;
+      if (u < 0.0 || u > vLane.z || v > core * 0.76) discard;
+    #endif
+    float edge = clamp(fwidth(d) * 0.55, 0.02, 0.36);
+    if (d >= radius + edge) discard;
+    gl_FragColor = vec4(uInk, 1.0 - smoothstep(radius - edge, radius + edge, d));
     #include <colorspace_fragment>
   }
 `;
 
-function computePerp(pts, i) {
-  const n = pts.length;
-  let dx1 = 0, dz1 = 0, dx2 = 0, dz2 = 0;
-  if (i > 0) {
-    dx1 = pts[i][0] - pts[i - 1][0];
-    dz1 = pts[i][1] - pts[i - 1][1];
-    const l1 = Math.hypot(dx1, dz1) || 1;
-    dx1 /= l1; dz1 /= l1;
-  }
-  if (i < n - 1) {
-    dx2 = pts[i + 1][0] - pts[i][0];
-    dz2 = pts[i + 1][1] - pts[i][1];
-    const l2 = Math.hypot(dx2, dz2) || 1;
-    dx2 /= l2; dz2 /= l2;
-  }
-  if (i === 0) return [-dz2, dx2];
-  if (i === n - 1) return [-dz1, dx1];
-  const n1x = -dz1, n1z = dx1;
-  let mx = n1x - dz2, mz = n1z + dx2;
-  const ml = Math.hypot(mx, mz);
-  if (ml < 0.08) return [n1x, n1z];
-  mx /= ml; mz /= ml;
-  const miter = Math.min(1.45, 1.0 / Math.max(0.5, mx * n1x + mz * n1z));
-  return [mx * miter, mz * miter];
-}
-
-function buildChainGeometry(pts, sampler, startDist, halfW = RIBBON_HALF_W) {
+function buildCapsuleGeometry(pts, sampler, startDist, r = CAPSULE_RADIUS) {
   if (!pts || pts.length < 2) return { geom: null, endDist: startDist };
   const clean = [];
   for (let i = 0; i < pts.length; i++) {
@@ -70,48 +64,43 @@ function buildChainGeometry(pts, sampler, startDist, halfW = RIBBON_HALF_W) {
   }
   if (clean.length < 2) return { geom: null, endDist: startDist };
 
-  const uvs = [];
+  const laneCoords = [];
   let ax = 0, az = 0, dx = 1, dz = 0, segLen = 1, baseD = startDist;
   const surface = surfaceBuilder(sampler, (px, pz) => {
     const u = (px - ax) * dx + (pz - az) * dz;
-    const v = ((pz - az) * dx - (px - ax) * dz) / halfW;
-    uvs.push(baseD + Math.max(0, Math.min(segLen, u)), Math.max(-1, Math.min(1, v)));
+    const v = (pz - az) * dx - (px - ax) * dz;
+    laneCoords.push(u, v, segLen, baseD + u);
   });
 
-  const perps = clean.map((_, i) => computePerp(clean, i));
   let cum = startDist;
   for (let i = 1; i < clean.length; i++) {
-    const a = clean[i - 1], b = clean[i];
-    const pa = perps[i - 1], pb = perps[i];
-    ax = a[0]; az = a[1];
-    dx = b[0] - ax; dz = b[1] - az;
+    ax = clean[i - 1][0];
+    az = clean[i - 1][1];
+    dx = clean[i][0] - ax;
+    dz = clean[i][1] - az;
     segLen = Math.hypot(dx, dz);
     if (segLen < 0.05) continue;
-    dx /= segLen; dz /= segLen;
+    dx /= segLen;
+    dz /= segLen;
     baseD = cum;
-    const w = halfW;
-    surface.quad(
-      [a[0] + pa[0] * w, a[1] + pa[1] * w],
-      [b[0] + pb[0] * w, b[1] + pb[1] * w],
-      [b[0] - pb[0] * w, b[1] - pb[1] * w],
-      [a[0] - pa[0] * w, a[1] - pa[1] * w]
-    );
+    const at = (u, v) => [ax + dx * u - dz * v, az + dz * u + dx * v];
+    surface.quad(at(-r, r), at(segLen + r, r), at(segLen + r, -r), at(-r, -r));
     cum += segLen;
   }
 
   const geom = surface.geometry();
-  geom.setAttribute('aRouteUV', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setAttribute('aLane', new THREE.Float32BufferAttribute(laneCoords, 4));
   return { geom, endDist: cum };
 }
 
 function makeEndpointPin(colorHex) {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(2.2, 4.1, 24).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false })
+    new THREE.RingGeometry(2.4, 4.5, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false })
   );
-  ring.position.y = 0.95;
-  ring.renderOrder = 14;
+  ring.position.y = 1.05;
+  ring.renderOrder = 24;
   g.add(ring);
 
   const stem = new THREE.Mesh(
@@ -122,7 +111,7 @@ function makeEndpointPin(colorHex) {
   g.add(stem);
 
   const head = new THREE.Mesh(
-    new THREE.SphereGeometry(2.35, 16, 12),
+    new THREE.SphereGeometry(2.45, 16, 12),
     new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.08 })
   );
   head.position.y = 10.2;
@@ -144,32 +133,60 @@ export function createWalkRouteRenderer(sampler) {
   endPin.visible = false;
   group.add(startPin, endPin);
 
-  const beaconRingGeom = new THREE.RingGeometry(2.6, 4.7, 24).rotateX(-Math.PI / 2);
-  const beaconDiscGeom = new THREE.CircleGeometry(2.6, 24).rotateX(-Math.PI / 2);
-  const beaconHeadGeom = new THREE.SphereGeometry(1.75, 14, 10);
+  const beaconRingGeom = new THREE.RingGeometry(2.7, 4.9, 24).rotateX(-Math.PI / 2);
+  const beaconDiscGeom = new THREE.CircleGeometry(2.7, 24).rotateX(-Math.PI / 2);
+  const beaconHeadGeom = new THREE.SphereGeometry(1.85, 14, 10);
   const whiteBasicMat = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, depthWrite: false });
   const darkBasicMat = new THREE.MeshBasicMaterial({ color: '#1e293b', side: THREE.DoubleSide, depthWrite: false });
-  const transitMatCache = new Map();
   const beaconMatCache = new Map();
 
-  function getTransitRibbonMat(colorHex) {
-    const key = colorHex || '#6b3fa0';
-    if (transitMatCache.has(key)) return transitMatCache.get(key);
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: routeVert,
-      fragmentShader: routeFrag,
-      uniforms: { uColor: { value: new THREE.Color(key) }, uTime },
-      side: THREE.DoubleSide,
-      transparent: true,
-      depthTest: true,
-      depthWrite: false,
-      toneMapped: false,
-      polygonOffset: true,
-      polygonOffsetUnits: -64,
-      polygonOffsetFactor: -0.6,
-    });
-    transitMatCache.set(key, mat);
-    return mat;
+  const uTime = { value: 0 };
+  const uViewHeight = { value: 800 };
+  const navyColor = new THREE.Color('#20263f');
+  const whiteColor = new THREE.Color('#ffffff');
+  const passMatCache = new Map();
+
+  function getPassMaterials(colorHex, widthScale, polyUnits) {
+    const key = `${colorHex}|${widthScale}|${polyUnits}`;
+    if (passMatCache.has(key)) return passMatCache.get(key);
+    const coreColor = new THREE.Color(colorHex || '#2563eb');
+    const luma = coreColor.r * 0.2126 + coreColor.g * 0.7152 + coreColor.b * 0.0722;
+    const inks = [navyColor, whiteColor, coreColor, luma > 0.38 ? navyColor : whiteColor];
+    const mats = inks.map((ink, pass) =>
+      new THREE.ShaderMaterial({
+        vertexShader: routeVert,
+        fragmentShader: routeFrag,
+        defines: { PASS: pass },
+        uniforms: {
+          uInk: { value: ink },
+          uTime,
+          uViewHeight,
+          uWidthScale: { value: widthScale },
+        },
+        side: THREE.DoubleSide,
+        transparent: true,
+        forceSinglePass: true,
+        depthTest: true,
+        depthWrite: false,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetUnits: polyUnits,
+        polygonOffsetFactor: -0.5,
+      })
+    );
+    passMatCache.set(key, mats);
+    return mats;
+  }
+
+  function addLayeredRibbon(geom, colorHex, { y, baseOrder, widthScale, polyUnits }) {
+    const mats = getPassMaterials(colorHex, widthScale, polyUnits);
+    for (let pass = 0; pass < 4; pass++) {
+      const mesh = new THREE.Mesh(geom, mats[pass]);
+      mesh.position.y = y;
+      mesh.scale.y = currentExag;
+      mesh.renderOrder = baseOrder + pass;
+      ribbonsGroup.add(mesh);
+    }
   }
 
   function getBeaconMat(colorHex) {
@@ -184,10 +201,10 @@ export function createWalkRouteRenderer(sampler) {
     const bg = new THREE.Group();
     const ring = new THREE.Mesh(beaconRingGeom, getBeaconMat(kind === 'transfer' ? '#f59e0b' : colorHex));
     ring.position.y = 1.25;
-    ring.renderOrder = 15;
+    ring.renderOrder = 25;
     const disc = new THREE.Mesh(beaconDiscGeom, kind === 'alight' ? darkBasicMat : whiteBasicMat);
     disc.position.y = 1.2;
-    disc.renderOrder = 14;
+    disc.renderOrder = 24;
     const head = new THREE.Mesh(beaconHeadGeom, getBeaconMat(kind === 'transfer' ? '#f59e0b' : colorHex));
     head.position.y = 6.2;
     bg.add(ring, disc, head);
@@ -203,7 +220,7 @@ export function createWalkRouteRenderer(sampler) {
     new THREE.MeshBasicMaterial({ color: '#06b6d4', side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false })
   );
   hRing.position.y = 1.15;
-  hRing.renderOrder = 16;
+  hRing.renderOrder = 26;
   const hSphere = new THREE.Mesh(
     new THREE.SphereGeometry(2.1, 14, 10),
     new THREE.MeshBasicMaterial({ color: '#0891b2' })
@@ -212,34 +229,6 @@ export function createWalkRouteRenderer(sampler) {
   hoverMarker.add(hRing, hSphere);
   hoverMarker.visible = false;
   group.add(hoverMarker);
-
-  const uTime = { value: 0 };
-  const walkMat = new THREE.ShaderMaterial({
-    vertexShader: routeVert,
-    fragmentShader: routeFrag,
-    uniforms: { uColor: { value: new THREE.Color('#2563eb') }, uTime },
-    side: THREE.DoubleSide,
-    transparent: true,
-    depthTest: true,
-    depthWrite: false,
-    toneMapped: false,
-    polygonOffset: true,
-    polygonOffsetUnits: -58,
-    polygonOffsetFactor: -0.6,
-  });
-  const stepsMat = new THREE.ShaderMaterial({
-    vertexShader: routeVert,
-    fragmentShader: routeFrag,
-    uniforms: { uColor: { value: new THREE.Color('#ea580c') }, uTime },
-    side: THREE.DoubleSide,
-    transparent: true,
-    depthTest: true,
-    depthWrite: false,
-    toneMapped: false,
-    polygonOffset: true,
-    polygonOffsetUnits: -60,
-    polygonOffsetFactor: -0.6,
-  });
 
   let currentRoute = null;
   let currentPlan = null;
@@ -251,9 +240,13 @@ export function createWalkRouteRenderer(sampler) {
   let hoverXZ = null;
 
   function clearRibbons() {
+    const disposed = new Set();
     while (ribbonsGroup.children.length) {
       const m = ribbonsGroup.children.pop();
-      m.geometry?.dispose();
+      if (m.geometry && !disposed.has(m.geometry)) {
+        disposed.add(m.geometry);
+        m.geometry.dispose();
+      }
     }
     while (beaconsGroup.children.length) {
       beaconsGroup.remove(beaconsGroup.children[beaconsGroup.children.length - 1]);
@@ -270,14 +263,14 @@ export function createWalkRouteRenderer(sampler) {
   function addWalkChains(walkRes) {
     let cumD = 0;
     for (const chain of walkRes?.renderChains || []) {
-      const { geom, endDist } = buildChainGeometry(chain.pts, sampler, cumD);
+      const { geom, endDist } = buildCapsuleGeometry(chain.pts, sampler, cumD);
       cumD = endDist;
       if (!geom) continue;
-      const mesh = new THREE.Mesh(geom, chain.isSteps ? stepsMat : walkMat);
-      mesh.position.y = RIBBON_Y;
-      mesh.scale.y = currentExag;
-      mesh.renderOrder = chain.isSteps ? 12 : 11;
-      ribbonsGroup.add(mesh);
+      if (chain.isSteps) {
+        addLayeredRibbon(geom, '#ea580c', { y: STEPS_Y, baseOrder: 14, widthScale: 0.88, polyUnits: -58 });
+      } else {
+        addLayeredRibbon(geom, '#2563eb', { y: WALK_Y, baseOrder: 10, widthScale: 0.88, polyUnits: -54 });
+      }
     }
   }
 
@@ -327,13 +320,9 @@ export function createWalkRouteRenderer(sampler) {
     for (let i = 0; i < legs.length; i++) {
       const leg = legs[i];
       if (leg.lanePts?.length >= 2) {
-        const { geom } = buildChainGeometry(leg.lanePts, sampler, 0, 2.85);
+        const { geom } = buildCapsuleGeometry(leg.lanePts, sampler, 0);
         if (geom) {
-          const mesh = new THREE.Mesh(geom, getTransitRibbonMat(leg.color));
-          mesh.position.y = RIBBON_Y + 0.08;
-          mesh.scale.y = currentExag;
-          mesh.renderOrder = 13;
-          ribbonsGroup.add(mesh);
+          addLayeredRibbon(geom, leg.color || '#6b3fa0', { y: TRANSIT_Y, baseOrder: 18, widthScale: 1.0, polyUnits: -64 });
         }
         for (const p of leg.lanePts) ptsAll.push(p);
       }
@@ -389,6 +378,10 @@ export function createWalkRouteRenderer(sampler) {
     if (hoverXZ) setHoverPoint(hoverXZ[0], hoverXZ[1]);
   }
 
+  function setViewHeight(height) {
+    uViewHeight.value = Math.max(1, height || 800);
+  }
+
   function setVisible(visible) {
     group.visible = Boolean(visible);
   }
@@ -418,6 +411,7 @@ export function createWalkRouteRenderer(sampler) {
     clear,
     setHoverPoint,
     setExaggeration,
+    setViewHeight,
     setVisible,
     update,
     getBounds,

@@ -69,6 +69,18 @@ export function initTransitPanel({
   let lastResult = null;
   let selectedPlanIdx = 0;
   let expandedMissed = false;
+  let expandedLegKeys = new Set();
+
+  const ICON_PIN_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><rect x="11" y="11.5" width="2" height="7.5" rx="1"/></svg>';
+  const ICON_WALK_SVG = '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><circle cx="13" cy="4.3" r="2"/><path d="M13.6 7.4h-2.1c-.9 0-1.7.4-2.2 1.1l-2.3 3c-.3.4-.2 1 .2 1.3.4.3 1 .2 1.3-.2l1.6-2.1-.6 3.5-2.6 5.6c-.2.5 0 1.1.5 1.3.5.2 1.1 0 1.3-.5l2.4-5.1 2.2 2.1.6 3.2c.1.5.6.9 1.1.8.5-.1.9-.6.8-1.1l-.7-3.8c-.1-.3-.2-.5-.4-.7l-1.9-1.9.7-3.1 1.4 1.3c.2.2.5.3.8.3h2.1c.5 0 .9-.4.9-.9s-.4-.9-.9-.9h-1.7l-1.9-1.9c-.4-.3-.9-.5-1.5-.5z"/></svg>';
+  const ICON_ALIGHT_SVG = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2"/><path d="M10 12h11"/><path d="M17.5 8.5 21 12l-3.5 3.5"/></svg>';
+  const ICON_TRAIN_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="12" rx="3"/><path d="M6 10h12M9 16l-2 3.5M15 16l2 3.5"/><circle cx="9.2" cy="13" r=".9" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13" r=".9" fill="currentColor" stroke="none"/></svg>';
+  const ICON_WAVE_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="12" r="1.1" fill="currentColor" stroke="none"/><path d="M4 8.2a3.8 3.8 0 0 1 3.8 3.8"/><path d="M4 4.4A7.6 7.6 0 0 1 11.6 12"/></svg>';
+
+  function formatDistZh(m) {
+    if (!Number.isFinite(m)) return '—';
+    return m >= 1000 ? `${(m / 1000).toFixed(1)} 公里` : `${Math.round(m)} 米`;
+  }
   let liveCheckTimer = null;
 
   function initClockInput() {
@@ -253,40 +265,41 @@ export function initTransitPanel({
             ? '直達'
             : `轉乘 ${plan.transfers} 次`;
 
-      const tagsHtml = (plan.tags || [])
-        .map((t) => {
-          const cls =
-            t === '收費' ? 'is-paid' :
-            t === '實時' ? 'is-live' :
-            t.includes('教學日') ? 'is-teach' :
-            t === '步行差不多' ? 'is-hint' : '';
-          return `<span class="tp-tag ${cls}">${escapeHtml(t)}</span>`;
-        })
-        .join('');
-
-      const fareHtml = plan.fare
-        ? `<div class="tp-fare">收費小巴車費：${escapeHtml(plan.fare)}</div>`
-        : '';
+      const importantTags = (plan.tags || []).filter(
+        (t) => t.startsWith('收費') || t === '實時' || t.includes('教學日')
+      );
+      const topBadges = [];
+      if (!plan.isPaidMinibus) {
+        topBadges.push(
+          `<span class="tp-role ${plan.kind === 'walk_only' ? 'is-walk' : ''}">${escapeHtml(plan.label || '建議方案')}</span>`
+        );
+      }
+      for (const t of importantTags) {
+        const cls =
+          t.startsWith('收費') ? 'is-paid' :
+          t === '實時' ? 'is-live' :
+          t.includes('教學日') ? 'is-teach' : '';
+        topBadges.push(`<span class="tp-role ${cls}">${escapeHtml(t)}</span>`);
+      }
 
       const headBtn = doc.createElement('button');
       headBtn.type = 'button';
       headBtn.className = 'tp-card-head';
       headBtn.innerHTML = `
         <div class="tp-head-top">
-          <span class="tp-role ${plan.kind === 'walk_only' ? 'is-walk' : ''}">${escapeHtml(plan.label || '建議方案')}</span>
+          <div class="tp-head-badges">${topBadges.join('')}</div>
           <span class="tp-time-main"><strong>${formatMins(plan.totalSec)}</strong> · 預計 ${escapeHtml(plan.arrivalLabel)} 到達</span>
         </div>
         ${buildSegmentBarHtml(plan)}
         <div class="tp-meta-row">
           <span>步行 ${formatDist(plan.walkDistM)} · ↑${plan.walkUpM} m · ${transferText}</span>
         </div>
-        <div class="tp-tags-row">${tagsHtml}</div>
-        ${fareHtml}
       `;
       headBtn.addEventListener('click', () => {
         if (selectedPlanIdx === idx) return;
         selectedPlanIdx = idx;
         expandedMissed = false;
+        expandedLegKeys.clear();
         renderPlans({ frame: true });
       });
       card.appendChild(headBtn);
@@ -302,59 +315,218 @@ export function initTransitPanel({
 
         if ((plan.steps || []).length > 0) {
           const stepsWrap = doc.createElement('div');
-          stepsWrap.className = 'tp-steps';
-          for (const st of plan.steps) {
+          stepsWrap.className = 'tp-am-list';
+
+          const appendSimpleRow = ({ iconHtml, title, sub, focusPos, rowClass = '' }) => {
             const row = doc.createElement('div');
-            row.className = `tp-step is-${st.kind}`;
+            row.className = `tp-am-row ${rowClass}`;
             const btn = doc.createElement('button');
             btn.type = 'button';
-            btn.className = 'tp-step-btn';
-            const dotLabel =
-              st.kind === 'bus' ? st.routeCode :
-              st.kind === 'rail' ? '鐵' :
-              st.kind === 'alight' ? '下' : '步';
+            btn.className = 'tp-am-btn';
             btn.innerHTML = `
-              <span class="tp-step-dot ${st.textDark ? 'is-dark' : ''}" style="background:${escapeHtml(st.color || '#64748b')}">${escapeHtml(dotLabel)}</span>
-              <span class="tp-step-body">
-                <strong>${escapeHtml(st.title)}</strong>
-                ${st.sub ? `<small>${escapeHtml(st.sub)}</small>` : ''}
+              <span class="tp-am-icon">${iconHtml}</span>
+              <span class="tp-am-body">
+                <strong class="tp-am-title">${escapeHtml(title)}</strong>
+                ${sub ? `<span class="tp-am-sub">${escapeHtml(sub)}</span>` : ''}
               </span>
             `;
-            btn.addEventListener('click', () => {
-              if (st.focusPos) onFocusPos?.(st.focusPos);
-            });
-            row.appendChild(btn);
-
-            if (st.kind === 'bus' && st.routeCode && st.depLabel && canFollowBusTrip?.(st.routeCode, st.depLabel)) {
-              const followBtn = doc.createElement('button');
-              followBtn.type = 'button';
-              followBtn.className = 'tp-follow-bus-btn';
-              followBtn.textContent = '查看這班車';
-              followBtn.addEventListener('click', (ev) => {
-                ev.stopPropagation();
-                onFollowBusTrip?.(st.routeCode, st.depLabel);
-              });
-              row.appendChild(followBtn);
+            if (focusPos) {
+              btn.addEventListener('click', () => onFocusPos?.(focusPos));
             }
+            row.appendChild(btn);
             stepsWrap.appendChild(row);
-          }
-          detail.appendChild(stepsWrap);
-        }
+          };
 
-        if (plan.missedBus) {
-          const tools = doc.createElement('div');
-          tools.className = 'tp-detail-tools';
-          const mBtn = doc.createElement('button');
-          mBtn.type = 'button';
-          mBtn.className = 'tp-missed-btn';
-          mBtn.textContent = expandedMissed ? '收起「錯過這班？」' : '錯過這班？';
-          mBtn.addEventListener('click', () => {
-            expandedMissed = !expandedMissed;
-            renderPlans({ frame: false });
-          });
-          tools.appendChild(mBtn);
-          detail.appendChild(tools);
-          detail.insertAdjacentHTML('beforeend', renderMissedBusHtml(plan));
+          // 1. Origin row ("出發") for multimodal transit plans
+          if (plan.kind === 'transit') {
+            appendSimpleRow({
+              iconHtml: `<span class="tp-am-circle is-origin">${ICON_PIN_SVG}</span>`,
+              title: '出發',
+              sub: plan.originLabel || '起點',
+              focusPos: plan.originPos,
+              rowClass: 'is-origin',
+            });
+          }
+
+          let busLegIndex = 0;
+
+          for (const st of plan.steps) {
+            if (st.kind === 'walk') {
+              const walkSub = Number.isFinite(st.walkDistM)
+                ? `${formatDistZh(st.walkDistM)}，約 ${st.walkMin || 1} 分鐘${st.walkUpM >= 2 ? ` · ↑${st.walkUpM} 米` : ''}`
+                : (st.sub || '');
+              appendSimpleRow({
+                iconHtml: `<span class="tp-am-glyph">${ICON_WALK_SVG}</span>`,
+                title: st.title,
+                sub: walkSub,
+                focusPos: st.focusPos,
+                rowClass: 'is-walk',
+              });
+            } else if (st.kind === 'bus' && st.transitLeg) {
+              const leg = st.transitLeg;
+              const isFirstBus = busLegIndex === 0;
+              busLegIndex++;
+
+              const row = doc.createElement('div');
+              row.className = 'tp-am-row is-bus';
+
+              const topBtn = doc.createElement('button');
+              topBtn.type = 'button';
+              topBtn.className = 'tp-am-btn';
+              const tightCls = leg.isTightCatch ? 'is-tight' : '';
+              const waitText =
+                leg.waitMin <= 0
+                  ? `預計 ${leg.boardTimeLabel} 即將到站`
+                  : `預計 ${leg.boardTimeLabel}（${leg.waitMin} 分鐘後）`;
+              topBtn.innerHTML = `
+                <span class="tp-am-icon">
+                  <span class="tp-am-badge ${st.textDark ? 'is-dark' : ''}" style="background:${escapeHtml(st.color || '#6b3fa0')}">${escapeHtml(st.routeCode)}</span>
+                </span>
+                <span class="tp-am-body">
+                  <strong class="tp-am-title">${escapeHtml(st.title)}</strong>
+                  ${st.sub ? `<span class="tp-am-sub">${escapeHtml(st.sub)}</span>` : ''}
+                  <span class="tp-am-dep">${escapeHtml(leg.boardTimeLabel)} 出發</span>
+                  <span class="tp-am-eta ${tightCls}">${escapeHtml(waitText)} ${ICON_WAVE_SVG}</span>
+                </span>
+              `;
+              topBtn.addEventListener('click', () => {
+                if (st.focusPos) onFocusPos?.(st.focusPos);
+              });
+              row.appendChild(topBtn);
+
+              if (isFirstBus && plan.missedBus) {
+                const moreWrap = doc.createElement('div');
+                moreWrap.className = 'tp-am-more-wrap';
+                const moreBtn = doc.createElement('button');
+                moreBtn.type = 'button';
+                moreBtn.className = 'tp-am-more-btn';
+                moreBtn.textContent = expandedMissed ? '收起' : '更多';
+                moreBtn.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  expandedMissed = !expandedMissed;
+                  renderPlans({ frame: false });
+                });
+                moreWrap.appendChild(moreBtn);
+                moreWrap.insertAdjacentHTML('beforeend', renderMissedBusHtml(plan));
+                row.appendChild(moreWrap);
+              }
+              stepsWrap.appendChild(row);
+            } else if (st.kind === 'alight' && st.transitLeg) {
+              const leg = st.transitLeg;
+              const legKey = `${idx}:${leg.routeCode}:${leg.boardStop.id}:${leg.alightStop.id}`;
+              const isExpanded = expandedLegKeys.has(legKey);
+              const hasPass = Array.isArray(leg.passStops) && leg.passStops.length > 0;
+              // Ensure light-yellow routes (textDark) remain legible on light background
+              const lineCol = st.textDark ? '#d97706' : (st.color || '#3b82f6');
+
+              const row = doc.createElement('div');
+              row.className = 'tp-am-row is-alight';
+
+              const head = doc.createElement('button');
+              head.type = 'button';
+              head.className = 'tp-am-btn';
+              head.innerHTML = `
+                <span class="tp-am-icon"><span class="tp-am-glyph">${ICON_ALIGHT_SVG}</span></span>
+                <span class="tp-am-body">
+                  <strong class="tp-am-title">${escapeHtml(st.title)}</strong>
+                  ${st.sub ? `<span class="tp-am-sub">${escapeHtml(st.sub)}</span>` : ''}
+                </span>
+              `;
+              head.addEventListener('click', () => {
+                if (st.focusPos) onFocusPos?.(st.focusPos);
+              });
+              row.appendChild(head);
+
+              // Embedded Apple-Maps-style vertical colored stop timeline
+              const tightCls = leg.isTightCatch ? 'is-tight' : '';
+              const tl = doc.createElement('div');
+              tl.className = 'tp-am-timeline';
+              tl.style.setProperty('--leg-col', lineCol);
+
+              const boardBtn = doc.createElement('button');
+              boardBtn.type = 'button';
+              boardBtn.className = 'tp-am-tl-stop is-start';
+              boardBtn.innerHTML = `
+                <span class="tp-am-tl-rail"><span class="tp-am-tl-node is-hollow"></span><span class="tp-am-tl-stem"></span></span>
+                <span class="tp-am-tl-name">${escapeHtml(leg.boardStop.zh)}</span>
+                <span class="tp-am-tl-time ${tightCls}">${escapeHtml(leg.boardTimeLabel)}</span>
+              `;
+              boardBtn.addEventListener('click', () => onFocusPos?.({ x: leg.boardStop.x, z: leg.boardStop.z }));
+              tl.appendChild(boardBtn);
+
+              const midRow = doc.createElement('button');
+              midRow.type = 'button';
+              midRow.className = `tp-am-tl-mid ${hasPass ? 'is-expandable' : ''} ${isExpanded ? 'is-expanded' : ''}`;
+              const midRailHtml = isExpanded
+                ? '<span class="tp-am-tl-line"></span>'
+                : '<span class="tp-am-tl-dots"></span>';
+              const midText = isExpanded
+                ? '隱藏停靠站'
+                : `${leg.stopsCount} 站，${leg.rideMin || 1} 分鐘`;
+              midRow.innerHTML = `
+                <span class="tp-am-tl-rail">${midRailHtml}</span>
+                <span class="tp-am-tl-summary">${midText}</span>
+              `;
+              if (hasPass) {
+                midRow.addEventListener('click', () => {
+                  if (expandedLegKeys.has(legKey)) expandedLegKeys.delete(legKey);
+                  else expandedLegKeys.add(legKey);
+                  renderPlans({ frame: false });
+                });
+              }
+              tl.appendChild(midRow);
+
+              if (hasPass && isExpanded) {
+                for (const ps of leg.passStops) {
+                  const pBtn = doc.createElement('button');
+                  pBtn.type = 'button';
+                  pBtn.className = 'tp-am-tl-stop is-pass';
+                  pBtn.innerHTML = `
+                    <span class="tp-am-tl-rail"><span class="tp-am-tl-line"></span><span class="tp-am-tl-dot"></span></span>
+                    <span class="tp-am-tl-name">${escapeHtml(ps.zh)}</span>
+                    <span class="tp-am-tl-time ${tightCls || 'is-muted'}">${escapeHtml(ps.timeLabel)}</span>
+                  `;
+                  pBtn.addEventListener('click', () => onFocusPos?.({ x: ps.x, z: ps.z }));
+                  tl.appendChild(pBtn);
+                }
+              }
+
+              const alightBtn = doc.createElement('button');
+              alightBtn.type = 'button';
+              alightBtn.className = 'tp-am-tl-stop is-end';
+              alightBtn.innerHTML = `
+                <span class="tp-am-tl-rail"><span class="tp-am-tl-stem is-top"></span><span class="tp-am-tl-node is-solid"></span></span>
+                <span class="tp-am-tl-name">${escapeHtml(leg.alightStop.zh)}</span>
+                <span class="tp-am-tl-time ${tightCls}">${escapeHtml(leg.alightTimeLabel)}</span>
+              `;
+              alightBtn.addEventListener('click', () => onFocusPos?.({ x: leg.alightStop.x, z: leg.alightStop.z }));
+              tl.appendChild(alightBtn);
+
+              row.appendChild(tl);
+              stepsWrap.appendChild(row);
+            } else if (st.kind === 'rail') {
+              appendSimpleRow({
+                iconHtml: `<span class="tp-am-circle is-rail">${ICON_TRAIN_SVG}</span>`,
+                title: st.title,
+                sub: st.sub,
+                focusPos: st.focusPos,
+                rowClass: 'is-rail',
+              });
+            }
+          }
+
+          // Final Destination row ("到達") for multimodal transit plans
+          if (plan.kind === 'transit' && !plan.railEnd) {
+            appendSimpleRow({
+              iconHtml: `<span class="tp-am-circle ${plan.destIsRail ? 'is-rail' : 'is-dest'}">${plan.destIsRail ? ICON_TRAIN_SVG : ICON_PIN_SVG}</span>`,
+              title: '到達',
+              sub: plan.destLabel || '目的地',
+              focusPos: plan.destPos,
+              rowClass: 'is-dest',
+            });
+          }
+
+          detail.appendChild(stepsWrap);
         }
 
         card.appendChild(detail);
@@ -440,6 +612,7 @@ export function initTransitPanel({
     if (!preserveSelection) {
       selectedPlanIdx = 0;
       expandedMissed = false;
+      expandedLegKeys.clear();
     }
     renderPlans({ frame });
     return lastResult;

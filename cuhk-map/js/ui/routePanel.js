@@ -41,7 +41,6 @@ export function initRoutePanel({
   const rerouteText = doc.getElementById('route-reroute-text');
   const rerouteApplyBtn = doc.getElementById('route-reroute-apply');
   const rerouteDismissBtn = doc.getElementById('route-reroute-dismiss');
-  const modeBtns = doc.querySelectorAll('.route-mode-btn');
   const statusEl = doc.getElementById('route-status');
   const walkExtrasEl = doc.getElementById('route-walk-extras');
   const noticeEl = doc.getElementById('route-notice');
@@ -90,7 +89,7 @@ export function initRoutePanel({
   let toPendingMyLoc = false;
   let fromEndpoint = null;
   let toEndpoint = null;
-  let activeMode = 'fastest';
+  const activeMode = 'fastest';
   let lastWalkRoute = null;
   let transitApi = null;
   let latestUserPos = null;
@@ -209,7 +208,6 @@ export function initRoutePanel({
         if (hp.who && hp.who !== 'cuhk') h += `,who:${hp.who}`;
         if (hp.railEndDir && hp.railEndDir !== 'none') h += `,rail:${hp.railEndDir}`;
       }
-      if (activeMode !== 'fastest') h += `,walk:${activeMode}`;
       win.history.replaceState(null, '', h);
     } catch { /* ignore */ }
   }
@@ -515,21 +513,9 @@ export function initRoutePanel({
     return computeAndRender(opts);
   }
 
-  function setMode(mode, opts = {}) {
-    if (!['fastest', 'least_climb', 'accessible'].includes(mode)) return null;
-    activeMode = mode;
-    modeBtns.forEach((btn) => {
-      const on = btn.dataset.mode === activeMode;
-      btn.classList.toggle('active', on);
-      btn.setAttribute('aria-pressed', String(on));
-    });
-    if (fromEndpoint && toEndpoint) return computeAndRender({ frame: false, ...opts });
+  function setMode() {
     return null;
   }
-
-  modeBtns.forEach((btn) => {
-    btn.addEventListener('click', () => setMode(btn.dataset.mode));
-  });
 
   swapBtn?.addEventListener('click', () => {
     const tmpEp = fromEndpoint;
@@ -631,21 +617,10 @@ export function initRoutePanel({
     const toM = body.match(/(?:^|,)to:([^,]+(?:,-?\d+(?:\.\d+)?)?)(?=,[a-z]+:|$)/i);
     const fTok = fromM ? fromM[1] : parts.from;
     const tTok = toM ? toM[1] : parts.to;
-    const legacyMode = (parts.mode || '').toLowerCase();
-    const walkPref = (parts.walk || (['fastest', 'least_climb', 'accessible'].includes(legacyMode) ? legacyMode : 'fastest')).toLowerCase();
-
     const fromIsMe = !fTok || String(fTok).trim().toLowerCase() === 'me';
     const toIsMe = String(tTok || '').trim().toLowerCase() === 'me';
     const fEp = fromIsMe ? null : resolveHashToken(fTok);
     const tEp = toIsMe ? null : resolveHashToken(tTok);
-    if (['fastest', 'least_climb', 'accessible'].includes(walkPref)) {
-      activeMode = walkPref;
-      modeBtns.forEach((btn) => {
-        const on = btn.dataset.mode === activeMode;
-        btn.classList.toggle('active', on);
-        btn.setAttribute('aria-pressed', String(on));
-      });
-    }
     fromPendingMyLoc = fromIsMe;
     toPendingMyLoc = toIsMe;
     if (fEp) { fromEndpoint = fEp; fromInput.value = fEp.label; }

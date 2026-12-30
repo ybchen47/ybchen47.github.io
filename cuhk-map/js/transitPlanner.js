@@ -80,6 +80,141 @@ function sliceCenterlineFallback(route, boardDist, alightDist, loopWrap) {
   return slice(boardDist, alightDist);
 }
 
+const attachedWalkGraphs = new WeakSet();
+
+/**
+ * Split long road/footpath edges in the in-memory walkGraph at each shuttle stop's
+ * perpendicular projection onto the nearest main-component non-steps edge.
+ * Prevents mid-block stops (e.g. wys_up on Residence Road) from snapping to an
+ * off-road stair dead-end or a distant junction 30m away.
+ */
+function attachStopsToWalkGraph(router, stops) {
+  const graph = router?.graph;
+  if (!graph || !router.rebuildIndex || !stops?.length || attachedWalkGraphs.has(graph)) return;
+  attachedWalkGraphs.add(graph);
+
+  const { nodes, edges } = graph;
+  const isMainAcc = router.isMainAccessibleNode || (() => true);
+
+  const getEdgePts = (e) => {
+    const na = nodes[e.a];
+    const nb = nodes[e.b];
+    const pts = [[na[0], na[1]]];
+    const g = e.geom;
+    if (g && g.length) {
+      if (Array.isArray(g[0])) {
+        for (const p of g) pts.push([p[0], p[1]]);
+      } else {
+        for (let k = 0; k < g.length; k += 2) pts.push([g[k], g[k + 1]]);
+      }
+    }
+    pts.push([nb[0], nb[1]]);
+    return pts;
+  };
+
+  const candEdges = [];
+  for (let ei = 0; ei < edges.length; ei++) {
+    const e = edges[ei];
+    if (e.tier === 'steps' || e.type === 'connector') continue;
+    if (!isMainAcc(e.a) || !isMainAcc(e.b)) continue;
+    const pts = getEdgePts(e);
+    let total = 0;
+    const segs = [];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const ax = pts[k][0], az = pts[k][1];
+      const bx = pts[k + 1][0], bz = pts[k + 1][1];
+      const len = Math.hypot(bx - ax, bz - az);
+      segs.push({ ax, az, bx, bz, len, cum: total });
+      total += len;
+    }
+    if (total >= 6) candEdges.push({ ei, e, segs, total });
+  }
+
+  const splitsByEdge = new Map();
+  for (const s of stops) {
+    let best = null;
+    for (let ci = 0; ci < candEdges.length; ci++) {
+      const ce = candEdges[ci];
+      for (let k = 0; k < ce.segs.length; k++) {
+        const sg = ce.segs[k];
+        const dx = sg.bx - sg.ax, dz = sg.bz - sg.az;
+        const l2 = dx * dx + dz * dz;
+        const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((s.x - sg.ax) * dx + (s.z - sg.az) * dz) / l2)) : 0;
+        const qx = sg.ax + t * dx, qz = sg.az + t * dz;
+        const d = Math.hypot(s.x - qx, s.z - qz);
+        if (!best || d < best.d) {
+          best = { ce, d, qx, qz, along: sg.cum + t * sg.len };
+        }
+      }
+    }
+    if (!best || best.d > 15) continue;
+    if (best.along < 3.0 || best.ce.total - best.along < 3.0) continue;
+    let entry = splitsByEdge.get(best.ce.ei);
+    if (!entry) {
+      entry = { ce: best.ce, cuts: [] };
+      splitsByEdge.set(best.ce.ei, entry);
+    }
+    entry.cuts.push({ along: best.along, x: best.qx, z: best.qz });
+  }
+
+  if (!splitsByEdge.size) return;
+
+  const sliceInteriorGeom = (segs, d0, d1) => {
+    const geom = [];
+    for (let k = 0; k < segs.length; k++) {
+      const sg = segs[k];
+      const endD = sg.cum + sg.len;
+      if (endD > d0 + 0.1 && endD < d1 - 0.1) {
+        geom.push(sg.bx, sg.bz);
+      }
+    }
+    return geom;
+  };
+
+  for (const { ce, cuts } of splitsByEdge.values()) {
+    cuts.sort((a, b) => a.along - b.along);
+    const merged = [];
+    for (const c of cuts) {
+      if (!merged.length || c.along - merged[merged.length - 1].along >= 2.5) {
+        merged.push(c);
+      }
+    }
+    const { ei, e, segs, total } = ce;
+    const elevA = nodes[e.a][2] || 0;
+    const elevB = nodes[e.b][2] || 0;
+
+    const cutNodes = [];
+    for (const c of merged) {
+      const t = c.along / total;
+      const elev = +(elevA + (elevB - elevA) * t).toFixed(1);
+      const id = nodes.length;
+      nodes.push([+c.x.toFixed(1), +c.z.toFixed(1), elev]);
+      cutNodes.push({ id, along: c.along });
+    }
+
+    const breaks = [{ id: e.a, along: 0 }, ...cutNodes, { id: e.b, along: total }];
+    for (let i = 0; i < breaks.length - 1; i++) {
+      const b0 = breaks[i], b1 = breaks[i + 1];
+      const frac = (b1.along - b0.along) / total;
+      const subGeom = sliceInteriorGeom(segs, b0.along, b1.along);
+      const subEdge = {
+        a: b0.id,
+        b: b1.id,
+        len: e.len * frac,
+        tier: e.tier,
+        up: e.up * frac,
+        down: e.down * frac,
+        maxGrade: e.maxGrade,
+      };
+      if (subGeom.length) subEdge.geom = subGeom;
+      if (i === 0) edges[ei] = subEdge;
+      else edges.push(subEdge);
+    }
+  }
+
+  router.rebuildIndex();
+}
+
 export function createTransitPlanner({
   router,
   shuttleRoutes = [],
@@ -98,6 +233,9 @@ export function createTransitPlanner({
   const nStops = stops.length;
   const stopIdxById = new Map();
   for (let i = 0; i < nStops; i++) stopIdxById.set(stops[i].id, i);
+
+  // 0. Ensure every mid-block shuttle stop has a walkGraph vertex right on its road/footpath edge
+  attachStopsToWalkGraph(router, stops);
 
   // 1. Snap every shuttleStop to nearest walkGraph node (standard & accessible)
   const snapStd = new Array(nStops);
@@ -387,6 +525,11 @@ export function createTransitPlanner({
                     stopsCount: ai - bi,
                     useBypass: boardSt.useBypass,
                     loopWrap: false,
+                    boardSeqIdx: bi,
+                    alightSeqIdx: ai,
+                    tripObj: tObj,
+                    nextTripObj: null,
+                    baseCount,
                   },
                 };
                 if (tryInsertLabel(rounds[k], aStopIdx, cand)) {
@@ -429,6 +572,11 @@ export function createTransitPlanner({
                       stopsCount: stopsRidden,
                       useBypass: boardSt.useBypass,
                       loopWrap: true,
+                      boardSeqIdx: bi,
+                      alightSeqIdx: ai,
+                      tripObj: tObj,
+                      nextTripObj: nextScheduledTrip,
+                      baseCount,
                     },
                   };
                   if (tryInsertLabel(rounds[k], aStopIdx, cand)) {
@@ -557,6 +705,7 @@ export function createTransitPlanner({
     dayStartMs,
     nowMs,
     timeMode,
+    who,
   }) {
     // Collect transit legs & mid-transfers in chronological order
     const chain = [];
@@ -606,8 +755,11 @@ export function createTransitPlanner({
       steps.push({
         kind: 'walk',
         color: '#64748b',
-        title: `步行 ${Math.max(1, Math.round(firstWalkSec / 60))} 分鐘至 ${firstBus.boardStop.zh} 站`,
+        title: `步行至 ${firstBus.boardStop.zh} 站`,
         sub: `${Math.round(firstWalkDist)} m${firstWalkUp >= 2 ? ` · ↑${Math.round(firstWalkUp)} m` : ''}`,
+        walkDistM: Math.round(firstWalkDist),
+        walkUpM: Math.round(firstWalkUp),
+        walkMin: Math.max(1, Math.round(firstWalkSec / 60)),
         focusPos: { x: firstBus.boardStop.x, z: firstBus.boardStop.z },
         walkRoute: firstWalk?.ok ? firstWalk : null,
         durationSec: firstWalkSec,
@@ -615,6 +767,35 @@ export function createTransitPlanner({
     }
 
     let prevBusTimeCursor = departSec + firstWalkSec;
+
+    const extractPassStops = (lg) => {
+      const out = [];
+      const pushFrom = (stList, sIdxs, fromI, toI) => {
+        for (let idx = fromI; idx < toI; idx++) {
+          const si = sIdxs[idx];
+          if (si === undefined || si < 0) continue;
+          const stObj = stops[si];
+          const tEntry = stList[idx];
+          if (!stObj || !tEntry) continue;
+          out.push({
+            id: stObj.id,
+            zh: stObj.zh,
+            x: stObj.x,
+            z: stObj.z,
+            timeLabel: formatClockHHMM(tEntry.arrSec),
+          });
+        }
+      };
+      if (lg.tripObj && Number.isInteger(lg.boardSeqIdx) && Number.isInteger(lg.alightSeqIdx)) {
+        if (!lg.loopWrap) {
+          pushFrom(lg.tripObj.stopTimes, lg.tripObj.stopIdxs, lg.boardSeqIdx + 1, lg.alightSeqIdx);
+        } else if (lg.nextTripObj) {
+          pushFrom(lg.tripObj.stopTimes, lg.tripObj.stopIdxs, lg.boardSeqIdx + 1, lg.baseCount || lg.tripObj.stopTimes.length);
+          pushFrom(lg.nextTripObj.stopTimes, lg.nextTripObj.stopIdxs, 0, lg.alightSeqIdx);
+        }
+      }
+      return out;
+    };
 
     for (let i = 0; i < chain.length; i++) {
       const node = chain[i];
@@ -636,8 +817,11 @@ export function createTransitPlanner({
           kind: 'walk',
           isTransfer: true,
           color: '#64748b',
-          title: `步行轉乘 ${Math.max(1, Math.round(xSec / 60))} 分鐘至 ${toSt.zh} 站`,
+          title: `步行轉乘至 ${toSt.zh} 站`,
           sub: `${Math.round(xDist)} m${xUp >= 2 ? ` · ↑${Math.round(xUp)} m` : ''}`,
+          walkDistM: Math.round(xDist),
+          walkUpM: Math.round(xUp),
+          walkMin: Math.max(1, Math.round(xSec / 60)),
           focusPos: { x: toSt.x, z: toSt.z },
           walkRoute: xWalk?.ok ? xWalk : null,
           durationSec: xSec,
@@ -648,8 +832,13 @@ export function createTransitPlanner({
         if (lg.route.category === 'meet_class') usesMeetClass = true;
         if (lg.route.category === 'paid_minibus' && lg.route.fare) minibusFare = lg.route.fare;
 
-        const waitMin = Math.max(0, Math.round((lg.boardArrSec - prevBusTimeCursor) / 60));
+        const waitSec = Math.round(lg.boardArrSec - prevBusTimeCursor);
+        const waitMin = Math.max(0, Math.round(waitSec / 60));
+        const isTightCatch = waitSec <= 180; // <= 3 min slack after walking to stop
         const rideSec = Math.max(30, Math.round(lg.alightArrSec - lg.boardArrSec));
+        const rideMin = Math.max(1, Math.round(rideSec / 60));
+        const passStops = extractPassStops(lg);
+        const prevStopZh = passStops.length ? passStops[passStops.length - 1].zh : null;
         const lanePts =
           getRouteLaneSegment?.(lg.route.code, lg.boardDist, lg.alightDist, {
             useBypass: lg.useBypass,
@@ -670,8 +859,13 @@ export function createTransitPlanner({
           alightArrSec: lg.alightArrSec,
           alightTimeLabel: formatClockHHMM(lg.alightArrSec),
           stopsCount: lg.stopsCount,
+          passStops,
+          prevStopZh,
+          waitSec,
           waitMin,
+          isTightCatch,
           rideSec,
+          rideMin,
           useBypass: lg.useBypass,
           loopWrap: lg.loopWrap,
           lanePts,
@@ -687,8 +881,8 @@ export function createTransitPlanner({
           routeCode: lg.route.code,
           isPaidMinibus: isPaidLeg,
           depLabel: lg.trip.depLabel,
-          title: `乘 ${routeDisp}，預計 ${transitLegObj.boardTimeLabel} 到站（${waitMin <= 0 ? '即將到站' : `${waitMin} 分鐘後`}），坐 ${lg.stopsCount} 個站`,
-          sub: `${lg.route.zh}${lg.trip.variantLabel ? ` · ${lg.trip.variantLabel}` : ''} · 約 ${Math.max(1, Math.round(rideSec / 60))} 分鐘車程`,
+          title: `乘搭 ${routeDisp}`,
+          sub: `${lg.route.zh}${lg.trip.variantLabel ? ` · ${lg.trip.variantLabel}` : ''}`,
           focusPos: { x: lg.boardStop.x, z: lg.boardStop.z },
           transitLeg: transitLegObj,
           durationSec: Math.max(60, Math.round(lg.alightArrSec - prevBusTimeCursor)),
@@ -698,8 +892,9 @@ export function createTransitPlanner({
           color: lg.route.color,
           textDark: Boolean(lg.route.textDark),
           title: `於 ${lg.alightStop.zh} 下車`,
-          sub: `預計 ${transitLegObj.alightTimeLabel} 抵達車站`,
+          sub: prevStopZh ? `經過 ${prevStopZh} 之後` : '',
           focusPos: { x: lg.alightStop.x, z: lg.alightStop.z },
+          transitLeg: transitLegObj,
           durationSec: 0,
         });
         prevBusTimeCursor = lg.alightArrSec;
@@ -723,8 +918,11 @@ export function createTransitPlanner({
       steps.push({
         kind: 'walk',
         color: '#64748b',
-        title: `步行 ${Math.max(1, Math.round(lastWalkSec / 60))} 分鐘至 ${toEndpoint.label || '終點'}`,
+        title: toEndpoint.kind === 'rail' ? '步行至大學站' : '步行至目的地',
         sub: `${Math.round(lastWalkDist)} m${lastWalkUp >= 2 ? ` · ↑${Math.round(lastWalkUp)} m` : ''}`,
+        walkDistM: Math.round(lastWalkDist),
+        walkUpM: Math.round(lastWalkUp),
+        walkMin: Math.max(1, Math.round(lastWalkSec / 60)),
         focusPos: { x: lastBus.alightStop.x, z: lastBus.alightStop.z },
         walkRoute: lastWalk?.ok ? lastWalk : null,
         durationSec: lastWalkSec,
@@ -751,7 +949,8 @@ export function createTransitPlanner({
 
     const totalSec = Math.max(60, Math.round(arrivedDestSec - departSec));
     const isPaidMinibus = transitLegs.some((l) => l.route.category === 'paid_minibus');
-    const tags = isPaidMinibus ? ['收費', '按時刻表估算'] : ['按時刻表估算'];
+    const paidTag = who === 'visitor' ? '收費 7HKD' : '收費 6HKD';
+    const tags = isPaidMinibus ? [paidTag, '按時刻表估算'] : ['按時刻表估算'];
     if (railEnd?.liveMatched || railStartInfo?.trainLabel) tags.push('實時');
     if (usesMeetClass) {
       tags.push(teachingInfo.uncertain ? '教學日方提供，請留意' : '教學日');
@@ -780,6 +979,19 @@ export function createTransitPlanner({
       railEnd,
       railStartInfo,
       missedBus,
+      originLabel: fromEndpoint.label || '起點',
+      destLabel: toEndpoint.label || '目的地',
+      destIsRail: toEndpoint.kind === 'rail',
+      originPos: firstWalk?.startCoord
+        ? { x: firstWalk.startCoord[0], z: firstWalk.startCoord[1] }
+        : Number.isFinite(fromEndpoint.x)
+          ? { x: fromEndpoint.x, z: fromEndpoint.z }
+          : firstBus.boardStop ? { x: firstBus.boardStop.x, z: firstBus.boardStop.z } : null,
+      destPos: lastWalk?.endCoord
+        ? { x: lastWalk.endCoord[0], z: lastWalk.endCoord[1] }
+        : Number.isFinite(toEndpoint.x)
+          ? { x: toEndpoint.x, z: toEndpoint.z }
+          : lastBus.alightStop ? { x: lastBus.alightStop.x, z: lastBus.alightStop.z } : null,
     };
   }
 
@@ -1199,6 +1411,7 @@ export function createTransitPlanner({
         dayStartMs,
         nowMs,
         timeMode,
+        who,
       });
       if (!mat) continue;
       mat.label = role;

@@ -6,48 +6,48 @@
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
   <link id="map-icon" rel="icon" type="image/png" href="./assets/map-icon.png?v=fold-g1" />
   <link rel="apple-touch-icon" href="./assets/map-icon.png?v=fold-g1" />
-  <link rel="stylesheet" href="./css/style.css?v=atlas-19" />
+  <link rel="stylesheet" href="./css/style.css?v=atlas-29" />
   <link rel="modulepreload" href="./vendor/three/three.module.min.js" />
   <link rel="preload" href="./data/terrain.json" as="fetch" crossorigin="anonymous" />
-  <link rel="preload" href="./data/features.json?v=atlas-19" as="fetch" crossorigin="anonymous" />
-  <link rel="preload" href="./data/buildingMeta.json?v=atlas-19" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="./data/features.json?v=atlas-29" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="./data/buildingMeta.json?v=atlas-29" as="fetch" crossorigin="anonymous" />
   <script type="importmap">
     {
       "imports": {
-        "./js/geo.js": "./js/geo.js?v=atlas-19",
-        "./js/locate.js": "./js/locate.js?v=atlas-19",
-        "./js/lighting.js": "./js/lighting.js?v=atlas-19",
-        "./js/eastRail.js": "./js/eastRail.js?v=atlas-19",
-        "./js/arrivals.js": "./js/arrivals.js?v=atlas-19",
-        "./js/terrain.js": "./js/terrain.js?v=atlas-19",
-        "./js/buildings.js": "./js/buildings.js?v=atlas-19",
-        "./js/roads.js": "./js/roads.js?v=atlas-19",
-        "./js/landmarks.js": "./js/landmarks.js?v=atlas-19",
-        "./js/stopSign.js": "./js/stopSign.js?v=atlas-19",
-        "./js/transitModels.js": "./js/transitModels.js?v=atlas-19",
-        "./js/buses.js": "./js/buses.js?v=atlas-19",
-        "./js/liveSchedule.js": "./js/liveSchedule.js?v=atlas-19",
-        "./js/driverView.js": "./js/driverView.js?v=atlas-19",
-        "./js/cameraController.js": "./js/cameraController.js?v=atlas-19",
-        "./js/routing.js": "./js/routing.js?v=atlas-19",
-        "./js/routeRenderer.js": "./js/routeRenderer.js?v=atlas-19",
-        "./js/transitPlanner.js": "./js/transitPlanner.js?v=atlas-19",
-        "./js/ui/codeQuery.js": "./js/ui/codeQuery.js?v=atlas-19",
-        "./js/ui/diningPanel.js": "./js/ui/diningPanel.js?v=atlas-19",
-        "./js/ui/sportsPanel.js": "./js/ui/sportsPanel.js?v=atlas-19",
-        "./js/ui/dom.js": "./js/ui/dom.js?v=atlas-19",
-        "./js/ui/index.js": "./js/ui/index.js?v=atlas-19",
-        "./js/ui/inspector.js": "./js/ui/inspector.js?v=atlas-19",
-        "./js/ui/mapControls.js": "./js/ui/mapControls.js?v=atlas-19",
-        "./js/ui/openHours.js": "./js/ui/openHours.js?v=atlas-19",
-        "./js/ui/routeDiagram.js": "./js/ui/routeDiagram.js?v=atlas-19",
-        "./js/ui/routePanel.js": "./js/ui/routePanel.js?v=atlas-19",
-        "./js/ui/transitPanel.js": "./js/ui/transitPanel.js?v=atlas-19",
-        "./js/ui/search.js": "./js/ui/search.js?v=atlas-19",
-        "./js/ui/shuttlePanel.js": "./js/ui/shuttlePanel.js?v=atlas-19",
-        "./js/ui/stopPanel.js": "./js/ui/stopPanel.js?v=atlas-19",
-        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-19",
-        "./js/surface.js": "./js/surface.js?v=atlas-19",
+        "./js/geo.js": "./js/geo.js?v=atlas-29",
+        "./js/locate.js": "./js/locate.js?v=atlas-29",
+        "./js/lighting.js": "./js/lighting.js?v=atlas-29",
+        "./js/eastRail.js": "./js/eastRail.js?v=atlas-29",
+        "./js/arrivals.js": "./js/arrivals.js?v=atlas-29",
+        "./js/terrain.js": "./js/terrain.js?v=atlas-29",
+        "./js/buildings.js": "./js/buildings.js?v=atlas-29",
+        "./js/roads.js": "./js/roads.js?v=atlas-29",
+        "./js/landmarks.js": "./js/landmarks.js?v=atlas-29",
+        "./js/stopSign.js": "./js/stopSign.js?v=atlas-29",
+        "./js/transitModels.js": "./js/transitModels.js?v=atlas-29",
+        "./js/buses.js": "./js/buses.js?v=atlas-29",
+        "./js/liveSchedule.js": "./js/liveSchedule.js?v=atlas-29",
+        "./js/driverView.js": "./js/driverView.js?v=atlas-29",
+        "./js/cameraController.js": "./js/cameraController.js?v=atlas-29",
+        "./js/routing.js": "./js/routing.js?v=atlas-29",
+        "./js/routeRenderer.js": "./js/routeRenderer.js?v=atlas-29",
+        "./js/transitPlanner.js": "./js/transitPlanner.js?v=atlas-29",
+        "./js/ui/codeQuery.js": "./js/ui/codeQuery.js?v=atlas-29",
+        "./js/ui/diningPanel.js": "./js/ui/diningPanel.js?v=atlas-29",
+        "./js/ui/sportsPanel.js": "./js/ui/sportsPanel.js?v=atlas-29",
+        "./js/ui/dom.js": "./js/ui/dom.js?v=atlas-29",
+        "./js/ui/index.js": "./js/ui/index.js?v=atlas-29",
+        "./js/ui/inspector.js": "./js/ui/inspector.js?v=atlas-29",
+        "./js/ui/mapControls.js": "./js/ui/mapControls.js?v=atlas-29",
+        "./js/ui/openHours.js": "./js/ui/openHours.js?v=atlas-29",
+        "./js/ui/routeDiagram.js": "./js/ui/routeDiagram.js?v=atlas-29",
+        "./js/ui/routePanel.js": "./js/ui/routePanel.js?v=atlas-29",
+        "./js/ui/transitPanel.js": "./js/ui/transitPanel.js?v=atlas-29",
+        "./js/ui/search.js": "./js/ui/search.js?v=atlas-29",
+        "./js/ui/shuttlePanel.js": "./js/ui/shuttlePanel.js?v=atlas-29",
+        "./js/ui/stopPanel.js": "./js/ui/stopPanel.js?v=atlas-29",
+        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-29",
+        "./js/surface.js": "./js/surface.js?v=atlas-29",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -147,65 +147,61 @@
           <!-- Tab 4: Unified Multimodal & Walking Routing (Sorted by Duration, Default: My Location) -->
           <div class="tab-panel hidden" id="tab-route">
             <div class="route-inputs-card">
-              <div class="route-inputs-col">
-                <div class="route-field">
-                  <span class="rf-dot is-start"></span>
-                  <input id="route-from-input" type="text" value="📍 我的位置" placeholder="起點（預設我的位置，可輸入樓宇或代碼）" autocomplete="off" />
-                  <div id="route-from-suggest" class="route-suggest hidden"></div>
-                </div>
-                <div class="route-field">
-                  <span class="rf-dot is-end"></span>
-                  <input id="route-to-input" type="text" placeholder="終點（支援樓宇代碼、場館或長按地圖）" autocomplete="off" />
-                  <div id="route-to-suggest" class="route-suggest hidden"></div>
-                </div>
-              </div>
-              <button id="route-swap-btn" class="route-swap-btn" type="button" title="互換起終點" aria-label="互換起終點">⇅</button>
-            </div>
-
-            <div class="route-modes-bar" role="group" aria-label="步行路段偏好">
-              <button type="button" class="route-mode-btn active" data-mode="fastest" aria-pressed="true">最快</button>
-              <button type="button" class="route-mode-btn" data-mode="least_climb" aria-pressed="false">最少爬坡</button>
-              <button type="button" class="route-mode-btn" data-mode="accessible" aria-pressed="false">無障礙</button>
-            </div>
-
-            <div id="transit-controls" class="transit-controls">
-              <div class="tp-ctrl-row">
-                <span class="tp-ctrl-lbl">身份</span>
-                <div class="tp-seg-btns" role="group" aria-label="乘車身份">
-                  <button type="button" class="tp-who-btn active" data-who="cuhk" aria-pressed="true">中大師生</button>
-                  <button type="button" class="tp-who-btn" data-who="visitor" aria-pressed="false">訪客</button>
-                </div>
-              </div>
-              <div class="tp-ctrl-row">
-                <span class="tp-ctrl-lbl">時間</span>
-                <div class="tp-time-ctrl">
-                  <select id="tp-time-mode" class="tp-select" aria-label="出發或到達時間模式">
-                    <option value="now">現在出發</option>
-                    <option value="depart_at">自訂出發</option>
-                    <option value="arrive_by">最遲到達</option>
-                  </select>
-                  <div id="tp-time-custom" class="tp-time-custom hidden">
-                    <select id="tp-day-sel" class="tp-select" aria-label="日期">
-                      <option value="0">今天</option>
-                      <option value="1">明天</option>
-                    </select>
-                    <input id="tp-time-input" class="tp-time-input" type="time" value="10:00" aria-label="時間" />
+              <div class="route-inputs-top">
+                <div class="route-inputs-col">
+                  <div class="route-field">
+                    <span class="rf-dot is-start"></span>
+                    <input id="route-from-input" type="text" value="📍 我的位置" placeholder="起點（預設我的位置，可輸入樓宇或代碼）" autocomplete="off" />
+                    <div id="route-from-suggest" class="route-suggest hidden"></div>
+                  </div>
+                  <div class="route-field">
+                    <span class="rf-dot is-end"></span>
+                    <input id="route-to-input" type="text" placeholder="終點（支援樓宇代碼、場館或長按地圖）" autocomplete="off" />
+                    <div id="route-to-suggest" class="route-suggest hidden"></div>
                   </div>
                 </div>
+                <button id="route-swap-btn" class="route-swap-btn" type="button" title="互換起終點" aria-label="互換起終點">⇅</button>
               </div>
-              <div id="tp-rail-end-row" class="tp-ctrl-row hidden">
-                <span class="tp-ctrl-lbl">東鐵</span>
-                <div class="tp-seg-btns" role="group" aria-label="東鐵綫方向">
-                  <button type="button" class="tp-rail-dir-btn active" data-dir="none" aria-pressed="true">僅到站</button>
-                  <button type="button" class="tp-rail-dir-btn" data-dir="down" aria-pressed="false">往金鐘</button>
-                  <button type="button" class="tp-rail-dir-btn" data-dir="up" aria-pressed="false">往羅湖／落馬洲</button>
+
+              <div id="transit-controls" class="transit-controls">
+                <div class="tp-ctrl-row">
+                  <span class="tp-ctrl-lbl">身份</span>
+                  <div class="tp-seg-btns" role="group" aria-label="乘車身份">
+                    <button type="button" class="tp-who-btn active" data-who="cuhk" aria-pressed="true">中大師生</button>
+                    <button type="button" class="tp-who-btn" data-who="visitor" aria-pressed="false">訪客</button>
+                  </div>
                 </div>
-              </div>
-              <div id="tp-rail-start-row" class="tp-ctrl-row hidden">
-                <span class="tp-ctrl-lbl">列車</span>
-                <select id="tp-rail-start-select" class="tp-select tp-select-full" aria-label="選擇東鐵到站列車">
-                  <option value="-1">我剛到站（立即出發）</option>
-                </select>
+                <div class="tp-ctrl-row">
+                  <span class="tp-ctrl-lbl">時間</span>
+                  <div class="tp-time-ctrl">
+                    <select id="tp-time-mode" class="tp-select" aria-label="出發或到達時間模式">
+                      <option value="now">現在出發</option>
+                      <option value="depart_at">自訂出發</option>
+                      <option value="arrive_by">最遲到達</option>
+                    </select>
+                    <div id="tp-time-custom" class="tp-time-custom hidden">
+                      <select id="tp-day-sel" class="tp-select" aria-label="日期">
+                        <option value="0">今天</option>
+                        <option value="1">明天</option>
+                      </select>
+                      <input id="tp-time-input" class="tp-time-input" type="time" value="10:00" aria-label="時間" />
+                    </div>
+                  </div>
+                </div>
+                <div id="tp-rail-end-row" class="tp-ctrl-row hidden">
+                  <span class="tp-ctrl-lbl">東鐵</span>
+                  <div class="tp-seg-btns" role="group" aria-label="東鐵綫方向">
+                    <button type="button" class="tp-rail-dir-btn active" data-dir="none" aria-pressed="true">僅到站</button>
+                    <button type="button" class="tp-rail-dir-btn" data-dir="down" aria-pressed="false">往金鐘</button>
+                    <button type="button" class="tp-rail-dir-btn" data-dir="up" aria-pressed="false">往羅湖／落馬洲</button>
+                  </div>
+                </div>
+                <div id="tp-rail-start-row" class="tp-ctrl-row hidden">
+                  <span class="tp-ctrl-lbl">列車</span>
+                  <select id="tp-rail-start-select" class="tp-select tp-select-full" aria-label="選擇東鐵到站列車">
+                    <option value="-1">我剛到站（立即出發）</option>
+                  </select>
+                </div>
               </div>
             </div>
 
@@ -347,7 +343,6 @@
                 <div class="rd-row"><span>所在樓宇</span><strong id="dd-building"></strong></div>
                 <div class="rd-row"><span>具體位置</span><strong id="dd-location"></strong></div>
                 <div class="rd-row"><span>菜系類型</span><strong id="dd-types"></strong></div>
-                <div class="rd-row"><span>人均／評分</span><strong id="dd-price-rating"></strong></div>
               </div>
               <div class="rd-stops-head">每週及公眾假期營業時間</div>
               <div id="dd-hours" class="rest-hours"></div>
@@ -439,13 +434,6 @@
             <div class="road-key" aria-label="道路圖例">
               <span>車道</span><span>步道</span><span>樓梯</span><span>鐵路</span>
             </div>
-            <div class="slider-row">
-              <div class="slider-label">
-                <span>地形起伏</span>
-                <strong id="exag-val">1.0×</strong>
-              </div>
-              <input type="range" id="exag-slider" aria-label="地形起伏倍率" min="1.0" max="2.2" step="0.1" value="1.0" />
-            </div>
 
             <div class="section-divider"></div>
             <div class="lighting-section" aria-label="日照與夜景設定">
@@ -460,26 +448,33 @@
                 <button type="button" class="lp-mode-btn" data-lmode="custom" aria-pressed="false">自訂時間</button>
               </div>
 
-              <div class="lp-time-block">
-                <div class="lp-time-row">
-                  <strong id="lp-time-val">經典日間</strong>
-                  <span class="lp-sun-times" id="lp-sun-times">日出 06:58 · 日落 17:44</span>
-                </div>
-                <input id="lp-time-slider" class="lp-slider" type="range" min="0" max="1440" step="5" value="750" aria-label="香港時間軸 (00:00 至 24:00)" />
-                <div class="lp-presets" role="group" aria-label="快速時段">
-                  <button type="button" class="lp-preset-btn" data-preset="dawn">清晨</button>
-                  <button type="button" class="lp-preset-btn" data-preset="noon">正午</button>
-                  <button type="button" class="lp-preset-btn" data-preset="dusk">黃昏</button>
-                  <button type="button" class="lp-preset-btn" data-preset="night">夜景</button>
-                </div>
+              <div id="lp-live-info" class="lp-live-info hidden">
+                <strong id="lp-live-time-val">—</strong>
+                <span class="lp-sun-times" id="lp-live-sun-times">日出 06:58 · 日落 17:44</span>
               </div>
 
-              <div id="lp-season-row" class="lp-season-block hidden">
-                <span class="lp-season-label">季節日照</span>
-                <div class="lp-seasons" role="group" aria-label="季節日照切換">
-                  <button type="button" class="lp-season-btn active" data-season="today" aria-pressed="true">今日</button>
-                  <button type="button" class="lp-season-btn" data-season="summer" aria-pressed="false">夏至 6/21</button>
-                  <button type="button" class="lp-season-btn" data-season="winter" aria-pressed="false">冬至 12/21</button>
+              <div id="lp-custom-panel" class="lp-custom-panel hidden">
+                <div class="lp-time-block">
+                  <div class="lp-time-row">
+                    <strong id="lp-time-val">12:30 HKT</strong>
+                    <span class="lp-sun-times" id="lp-sun-times">日出 06:58 · 日落 17:44</span>
+                  </div>
+                  <input id="lp-time-slider" class="lp-slider" type="range" min="0" max="1440" step="5" value="750" aria-label="香港時間軸 (00:00 至 24:00)" />
+                  <div class="lp-presets" role="group" aria-label="快速時段">
+                    <button type="button" class="lp-preset-btn" data-preset="dawn">清晨</button>
+                    <button type="button" class="lp-preset-btn" data-preset="noon">正午</button>
+                    <button type="button" class="lp-preset-btn" data-preset="dusk">黃昏</button>
+                    <button type="button" class="lp-preset-btn" data-preset="night">夜景</button>
+                  </div>
+                </div>
+
+                <div id="lp-season-row" class="lp-season-block">
+                  <span class="lp-season-label">季節日照</span>
+                  <div class="lp-seasons" role="group" aria-label="季節日照切換">
+                    <button type="button" class="lp-season-btn active" data-season="today" aria-pressed="true">今日</button>
+                    <button type="button" class="lp-season-btn" data-season="summer" aria-pressed="false">夏至 6/21</button>
+                    <button type="button" class="lp-season-btn" data-season="winter" aria-pressed="false">冬至 12/21</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -753,6 +748,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=atlas-19"></script>
+  <script type="module" src="./js/main.js?v=atlas-29"></script>
 </body>
 </html>
