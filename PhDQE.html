@@ -1651,6 +1651,10 @@ html[data-theme="sepia"] .topbar .brand .brand-mark em{color:#3b6b47}
 @media(max-width:650px){.topbar .brand .brand-mark{font-size:16px;transform:translateY(1px)}}
 @media(max-width:430px){.topbar .brand .brand-mark{font-size:15px}}
 @media(max-width:360px){.topbar .brand .brand-mark{font-size:14px}}
+/* Companion Proof Cards link on Cover tab bar */
+.cover-tabs a.cover-ext-tab{text-decoration:none;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.cover-tabs a.cover-ext-tab .ext-arrow{font-size:.82em;opacity:.7;transition:transform .16s ease,opacity .16s ease}
+.cover-tabs a.cover-ext-tab:hover .ext-arrow{opacity:1;transform:translate(1.5px,-1.5px)}
 /* Multi-panel new exam figures: side-by-side on desktop, stacked on mobile */
 #reader .exam-figure.math-figure-multi .fig-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 16px;align-items:end;justify-items:center}
 #reader .exam-figure.math-figure-multi .fig-panel{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -2142,6 +2146,7 @@ In <a class="exam-tag exam-link" href="#en:prob:aa-2026-01-q4">AA 26-01 Q4(b)</a
 <div class="cover-tabs" role="tablist">
   <button class="cover-tab active" data-c="book" onclick="switchCoverTab('book')"><span data-i18n-zh>知识点手册</span><span data-i18n-en>Handbook</span></button>
   <button class="cover-tab" data-c="ex" onclick="switchCoverTab('ex')"><span data-i18n-zh>历年真题与解答</span><span data-i18n-en>Past Exams &amp; Solutions</span></button>
+  <a class="cover-tab cover-ext-tab" href="./CUHK-Complex-QE-Cards.html" title="复分析 QE · 口述证明卡 / Complex Analysis Proof Cards"><span data-i18n-zh>口述证明卡</span><span data-i18n-en>Proof Cards</span><span class="ext-arrow" aria-hidden="true">↗</span></a>
   <button type="button" class="cover-tab cover-fav-tab" id="coverFavBtn" aria-label="收藏夹 / Favorites" onclick="openFav()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.65 5.37 5.93.86-4.29 4.18 1.01 5.9L12 17.02l-5.3 2.79 1.01-5.9-4.29-4.18 5.93-.86Z"/></svg><span data-i18n-zh>收藏夹</span><span data-i18n-en>Favorites</span><span class="fav-count-pill" hidden>0</span></button>
 </div>
 
