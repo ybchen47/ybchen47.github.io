@@ -60,14 +60,24 @@ python3 scripts/build-approach.py Copernicus_DSM_COG_10_N22_00_E114_00_DEM.tif
 
 Run from the parent repository directory with Node.js 20.1+.
 
-- **Link all browser modules** to catch missing exports without executing WebGL or DOM code. This uses Node's experimental VM modules API.
+- **Link all browser modules** to catch missing exports without executing WebGL or DOM code. Node.js 22 requires `--experimental-vm-modules` for `vm.SourceTextModule`. The checker automatically relaunches with this flag when needed. Node may print an `ExperimentalWarning` on a successful run.
   ```bash
+  # From the repository root, pass the flag explicitly to avoid a relaunch
   node --experimental-vm-modules cuhk-map/scripts/check-modules.mjs
+
+  # Alternatively, from inside cuhk-map/
+  node scripts/check-modules.mjs
   ```
-- **Check budgets and transit planning**
+- **Check budgets, holiday hours and transit planning**
   ```bash
+  node cuhk-map/scripts/test-holidays.mjs
   node cuhk-map/scripts/test-transit-planner.mjs
   node cuhk-map/scripts/check-budget.mjs
+  ```
+- **Refresh Hong Kong public holidays**. Update `holidays` in `data/academicCalendar.json` from the [government calendar](https://www.gov.hk/en/about/abouthk/holiday/). Include substitute holidays and keep ordinary Sundays on the weekly schedule. Run the following commands to refresh and verify the dates used by dining, sports and live shuttle services without rebuilding geometry. Refresh the features preload and main script cache versions when publishing.
+  ```bash
+  python3 cuhk-map/scripts/compress-features.py --sync-holidays
+  node cuhk-map/scripts/test-holidays.mjs
   ```
 - **Re-compress geometry data**:
   ```bash

@@ -23,6 +23,7 @@ import json
 import math
 import os
 import sys
+from pathlib import Path
 
 
 def round1(v):
@@ -132,10 +133,27 @@ def gz_size(raw_bytes):
 
 def main():
     parser = argparse.ArgumentParser(description='Compress & split CUHK map features.json')
-    parser.add_argument('--input', required=True, help='Source full features.json path')
-    parser.add_argument('--out-dir', required=True, help='Output data directory')
+    parser.add_argument('--input', help='Source full features.json path')
+    parser.add_argument('--out-dir', help='Output data directory')
+    parser.add_argument('--sync-holidays', action='store_true',
+                        help='Refresh only the bundled holiday dates from academicCalendar.json')
     parser.add_argument('--eps', type=float, default=0.035, help='RDP chord-error tolerance in metres (default 0.035)')
     args = parser.parse_args()
+
+    # The live panels need holidays before the optional transit planner loads.
+    data = Path(__file__).resolve().parents[1] / 'data'
+    holidays = json.loads((data / 'academicCalendar.json').read_text(encoding='utf-8'))['holidays']
+    if args.sync_holidays:
+        if args.input or args.out_dir:
+            parser.error('--sync-holidays operates on the bundled data only')
+        core = data / 'features.json'
+        features = json.loads(core.read_bytes())
+        features['holidays'] = holidays
+        core.write_bytes(dump_compact(features))
+        print(f'Synced {len(holidays)} public holidays')
+        return
+    if not args.input or not args.out_dir:
+        parser.error('compression requires --input and --out-dir')
 
     raw_in = open(args.input, 'rb').read()
     src = json.loads(raw_in)
@@ -253,7 +271,7 @@ def main():
         'meta': src.get('meta', {}),
         'zones': src.get('zones', {}),
         'zoneAnchors': anchors_out,
-        'holidays': src.get('holidays', []),
+        'holidays': holidays,
         'campusOutline': outline_out,
         'roads': roads_out,
         'waters': waters_out,

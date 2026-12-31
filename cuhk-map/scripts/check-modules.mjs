@@ -1,7 +1,17 @@
 // Link the entry point and lazy packs without executing browser or WebGL code.
-// Run with node --experimental-vm-modules scripts/check-modules.mjs
+// Run with node scripts/check-modules.mjs
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { SourceTextModule } from 'node:vm';
+import * as vm from 'node:vm';
+
+// A named import would fail before we can check the runtime on Node 22.
+const flag = '--experimental-vm-modules';
+if (typeof vm.SourceTextModule !== 'function') {
+  if (process.execArgv.includes(flag)) throw new Error(`This Node build lacks vm.SourceTextModule even with ${flag}`);
+  const result = spawnSync(process.execPath, [flag, ...process.argv.slice(1)], { stdio: 'inherit' });
+  if (result.error) throw result.error;
+  process.exit(result.status ?? 1);
+}
 
 const root = new URL('../', import.meta.url);
 const html = readFileSync(new URL('index.html', root), 'utf8');
@@ -11,7 +21,7 @@ const modules = new Map();
 function load(url) {
   const id = url.href;
   if (!modules.has(id)) {
-    modules.set(id, new SourceTextModule(readFileSync(url, 'utf8'), { identifier: id }));
+    modules.set(id, new vm.SourceTextModule(readFileSync(url, 'utf8'), { identifier: id }));
   }
   return modules.get(id);
 }

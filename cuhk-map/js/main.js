@@ -13,7 +13,7 @@ import { createLightingController } from './lightingController.js';
 import { createLocationUI } from './locationUI.js';
 import { createRouteController } from './routeController.js';
 
-const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || '0.10.13';
+const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || '0.10.15';
 const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
 const DEBUG_NOW_PARAM = DEBUG_MODE ? new URLSearchParams(window.location.search).get('now') : null;
 if (DEBUG_NOW_PARAM) {
