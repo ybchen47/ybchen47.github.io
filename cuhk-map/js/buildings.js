@@ -406,6 +406,23 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
     applyContextExaggeration(exag);
   }
 
+  // Reveal from the centre outwards. Lower each roof just below the lowest
+  // point of its own footprint, without rebuilding any geometry or materials.
+  function setOpeningProgress(progress) {
+    for (const mesh of campusMeshes) {
+      const { site, building: b } = mesh.userData;
+      const delay = Math.min(.46, Math.hypot(b.cx, b.cz) / 2400);
+      const rise = THREE.MathUtils.smoothstep(progress, delay, delay + .54);
+      mesh.visible = rise > 0;
+      const offset = (rise - 1) * (b.topY + lift(site, 1) - site.low + 1);
+      if (offset !== mesh.position.y) {
+        mesh.position.y = offset;
+        mesh.updateMatrix();
+      }
+    }
+    if (contextMesh) contextMesh.material.opacity = .78 * THREE.MathUtils.smoothstep(progress, .18, .93);
+  }
+
   // Conservative roof clearance with a gradual approach to the walls.
   function cameraFloor(x, z, exag) {
     let floor = 0;
@@ -444,6 +461,7 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
     setContextVisible,
     loadContextBuildings,
     setExaggeration,
+    setOpeningProgress,
     setNightFactor,
     getSelectedBuilding: () => (selectedMesh ? selectedMesh.userData.building : null),
   };

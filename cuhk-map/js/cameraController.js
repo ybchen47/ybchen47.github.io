@@ -107,6 +107,23 @@ export class AppleMapController {
     return new THREE.Vector3(this.current.x, this.current.y, this.current.z);
   }
 
+  // The approach can start beyond the normal zoom limit. Keep the original
+  // target intact so the last frame exactly matches a direct page load.
+  setOpeningPose(distance, pitch, azimuth) {
+    Object.assign(this.current, { distance, pitch, azimuth });
+    this._applyCamera();
+  }
+
+  finishOpening(takeOver) {
+    if (takeOver) {
+      this.current.distance = Math.min(MAX_DIST, this.current.distance);
+      Object.assign(this.target, this.current);
+    } else {
+      Object.assign(this.current, this.target);
+    }
+    this._applyCamera();
+  }
+
   cancelFlight() {
     if (this._anim) this.target = { ...this.current };
     this._anim = null;

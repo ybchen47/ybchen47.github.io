@@ -72,72 +72,121 @@ button { -webkit-tap-highlight-color: transparent; }
   display: none !important;
 }
 
-/* Loading screen */
+/* The distant terrain and the campus share the same WebGL canvas. */
+.approaching :is(.top-left-bar, .map-controls-dock, .bottom-right-meta, #map-stage > :not(#canvas-wrap)) {
+  visibility: hidden;
+}
+
+#flight-focus {
+  display: none;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, calc(-100% - 17px));
+  pointer-events: none;
+  z-index: 6;
+  font-size: 18px;
+  font-weight: 680;
+  letter-spacing: .1em;
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 1px 3px #152b39, 0 0 8px #0e213abb;
+}
+.approaching #flight-focus { display: block; }
+#flight-focus span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: .2em;
+  margin-top: 2px;
+}
+#flight-focus::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -17px;
+  transform: translate(-50%, 50%);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #822e6b;
+  box-shadow: 0 0 0 5px #ffffff42, 0 1px 5px #26102280;
+}
+
 .loading-screen {
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(circle at 50% 40%, #f4f6f9 0%, #dde4ec 100%);
-  transition: opacity 0.45s ease;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #f7f9fa, #e4ebf1 75%);
 }
 
-.loading-screen.fade-out {
-  opacity: 0;
-  pointer-events: none;
+.loading-content {
+  width: min(240px, 80vw);
 }
 
-.loading-card {
-  width: 340px;
-  padding: 28px 26px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(30, 41, 59, 0.08);
-  box-shadow: var(--shadow-lg);
-  text-align: center;
-}
-
-.loading-crest {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 5px 14px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #702e62, #90577f);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  margin-bottom: 12px;
-}
-
-.loading-title {
-  font-size: 17px;
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-
-.loading-sub {
-  font-size: 12.5px;
-  color: var(--text-sub);
-  margin-bottom: 16px;
+.campus-mini {
+  display: block;
+  width: min(290px, 84vw, 86vh);
+  position: relative;
+  left: 50%;
+  transform: translateX(-50%);
+  overflow: visible;
 }
 
 .loading-bar {
-  height: 5px;
-  border-radius: 999px;
-  background: #e5eaf0;
+  height: 4px;
+  margin-top: min(30px, 4vh);
+  border-radius: 4px;
+  background: #dce0e8;
   overflow: hidden;
 }
 
 .loading-fill {
   height: 100%;
-  width: 15%;
-  background: linear-gradient(90deg, var(--cuhk-purple), var(--cuhk-gold));
-  border-radius: 999px;
-  transition: width 0.25s ease;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #702e62 10%, #a45478 64%, #df9b34);
+  border-radius: inherit;
+}
+
+.loading-details {
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #686374;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+#loading-percent { font-variant-numeric: tabular-nums; }
+.loading-screen.failed .loading-fill { background: #b03b33; }
+.loading-screen.failed .loading-details { color: #a13730; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-fill { transition: transform 200ms cubic-bezier(.22,.65,.32,1); }
+  .campus-mini > g {
+    animation: mini-assemble 330ms cubic-bezier(.2,.74,.26,1) backwards;
+  }
+  .campus-mini .mini-land { --offset: 17px; }
+  .campus-mini .mini-roads { --offset: -9px; animation-delay: 140ms; }
+  .campus-mini .mini-buildings { --offset: -19px; animation-delay: 280ms; }
+  .campus-mini .mini-pin { animation: mini-drop 360ms 460ms backwards; }
+}
+
+@keyframes mini-assemble {
+  from { opacity: 0; transform: translateY(var(--offset)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mini-drop {
+  0% { opacity: 0; transform: translateY(-36px); }
+  60% { opacity: 1; transform: translateY(3px); }
+  80% { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
 }
 
 /* Move projected labels immediately. Animate only the local hover offset/scale. */
@@ -2900,6 +2949,8 @@ button { -webkit-tap-highlight-color: transparent; }
   white-space: nowrap;
 }
 
+.attribution a { color: inherit; }
+
 .attr-sep {
   margin: 0 5px;
   opacity: 0.45;
@@ -2929,8 +2980,14 @@ button:focus-visible { outline: 2px solid var(--cuhk-purple); outline-offset: 2p
   background: #516172;
   border-radius: 1px;
 }
-.road-key span:nth-child(2)::before { background: #eee1c8; box-shadow: inset 0 0 0 1px #bbac91; }
-.road-key span:nth-child(3)::before { background: #c3955e; }
+.road-key span:nth-child(2)::before {
+  background: repeating-linear-gradient(90deg, #ecdac0 0 5px, #cbb598 5px 6px);
+  box-shadow: inset 0 0 0 1px #bbac91;
+}
+.road-key span:nth-child(3)::before {
+  background: repeating-linear-gradient(90deg, #927b63 0 1px, #d2bb9e 1px 3px, #f8ead3 3px 4px);
+  box-shadow: inset 0 0 0 1px #ab9b82;
+}
 .road-key span:nth-child(4)::before {
   background: #53677c;
   border-block: 2px solid #65caff;

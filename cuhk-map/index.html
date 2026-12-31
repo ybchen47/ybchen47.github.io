@@ -4,51 +4,66 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>香港中文大學 3D 校園沙盤 · CUHK 3D Campus Map</title>
-  <link id="map-icon" rel="icon" type="image/svg+xml" href="./assets/map-icon.svg?v=r1" />
-  <link rel="icon" type="image/png" sizes="256x256" href="./assets/map-icon.png?v=r1" />
-  <link rel="apple-touch-icon" sizes="256x256" href="./assets/map-icon.png?v=r1" />
-  <link rel="stylesheet" href="./css/style.css?v=atlas-30" />
+  <link id="map-icon" rel="icon" type="image/svg+xml" href="./assets/map-icon.svg?v=0.8" />
+  <link rel="icon" type="image/png" sizes="256x256" href="./assets/map-icon.png?v=0.8" />
+  <link rel="apple-touch-icon" sizes="256x256" href="./assets/map-icon.png?v=0.8" />
+  <link rel="stylesheet" href="./css/style.css?v=0.10.13" />
   <link rel="modulepreload" href="./vendor/three/three.module.min.js" />
   <link rel="preload" href="./data/terrain.json" as="fetch" crossorigin="anonymous" />
-  <link rel="preload" href="./data/features.json?v=atlas-30" as="fetch" crossorigin="anonymous" />
-  <link rel="preload" href="./data/buildingMeta.json?v=atlas-30" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="./data/features.json?v=0.10.13" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="./data/buildingMeta.json?v=0.10.13" as="fetch" crossorigin="anonymous" />
   <script type="importmap">
     {
       "imports": {
-        "./js/geo.js": "./js/geo.js?v=atlas-30",
-        "./js/locate.js": "./js/locate.js?v=atlas-30",
-        "./js/lighting.js": "./js/lighting.js?v=atlas-30",
-        "./js/eastRail.js": "./js/eastRail.js?v=atlas-30",
-        "./js/arrivals.js": "./js/arrivals.js?v=atlas-30",
-        "./js/terrain.js": "./js/terrain.js?v=atlas-30",
-        "./js/buildings.js": "./js/buildings.js?v=atlas-30",
-        "./js/roads.js": "./js/roads.js?v=atlas-30",
-        "./js/landmarks.js": "./js/landmarks.js?v=atlas-30",
-        "./js/stopSign.js": "./js/stopSign.js?v=atlas-30",
-        "./js/transitModels.js": "./js/transitModels.js?v=atlas-30",
-        "./js/buses.js": "./js/buses.js?v=atlas-30",
-        "./js/liveSchedule.js": "./js/liveSchedule.js?v=atlas-30",
-        "./js/driverView.js": "./js/driverView.js?v=atlas-30",
-        "./js/cameraController.js": "./js/cameraController.js?v=atlas-30",
-        "./js/routing.js": "./js/routing.js?v=atlas-30",
-        "./js/routeRenderer.js": "./js/routeRenderer.js?v=atlas-30",
-        "./js/transitPlanner.js": "./js/transitPlanner.js?v=atlas-30",
-        "./js/ui/codeQuery.js": "./js/ui/codeQuery.js?v=atlas-30",
-        "./js/ui/diningPanel.js": "./js/ui/diningPanel.js?v=atlas-30",
-        "./js/ui/sportsPanel.js": "./js/ui/sportsPanel.js?v=atlas-30",
-        "./js/ui/dom.js": "./js/ui/dom.js?v=atlas-30",
-        "./js/ui/index.js": "./js/ui/index.js?v=atlas-30",
-        "./js/ui/inspector.js": "./js/ui/inspector.js?v=atlas-30",
-        "./js/ui/mapControls.js": "./js/ui/mapControls.js?v=atlas-30",
-        "./js/ui/openHours.js": "./js/ui/openHours.js?v=atlas-30",
-        "./js/ui/routeDiagram.js": "./js/ui/routeDiagram.js?v=atlas-30",
-        "./js/ui/routePanel.js": "./js/ui/routePanel.js?v=atlas-30",
-        "./js/ui/transitPanel.js": "./js/ui/transitPanel.js?v=atlas-30",
-        "./js/ui/search.js": "./js/ui/search.js?v=atlas-30",
-        "./js/ui/shuttlePanel.js": "./js/ui/shuttlePanel.js?v=atlas-30",
-        "./js/ui/stopPanel.js": "./js/ui/stopPanel.js?v=atlas-30",
-        "./js/routeSurface.js": "./js/routeSurface.js?v=atlas-30",
-        "./js/surface.js": "./js/surface.js?v=atlas-30",
+        "./js/mapPerformance.js": "./js/mapPerformance.js?v=0.10.13",
+        "./js/campusScene.js": "./js/campusScene.js?v=0.10.13",
+        "./js/mapPicking.js": "./js/mapPicking.js?v=0.10.13",
+        "./js/locationUI.js": "./js/locationUI.js?v=0.10.13",
+        "./js/lightingController.js": "./js/lightingController.js?v=0.10.13",
+        "./js/mapLayout.js": "./js/mapLayout.js?v=0.10.13",
+        "./js/routeController.js": "./js/routeController.js?v=0.10.13",
+        "./js/renderLoop.js": "./js/renderLoop.js?v=0.10.13",
+        "./js/openHours.js": "./js/openHours.js?v=0.10.13",
+        "./js/geo.js": "./js/geo.js?v=0.10.13",
+        "./js/locate.js": "./js/locate.js?v=0.10.13",
+        "./js/lighting.js": "./js/lighting.js?v=0.10.13",
+        "./js/eastRail.js": "./js/eastRail.js?v=0.10.13",
+        "./js/arrivals.js": "./js/arrivals.js?v=0.10.13",
+        "./js/terrain.js": "./js/terrain.js?v=0.10.13",
+        "./js/buildings.js": "./js/buildings.js?v=0.10.13",
+        "./js/fkhLoop.js": "./js/fkhLoop.js?v=0.10.13",
+        "./js/eastBridge.js": "./js/eastBridge.js?v=0.10.13",
+        "./js/yiaBridge.js": "./js/yiaBridge.js?v=0.10.13",
+        "./js/stairUV.js": "./js/stairUV.js?v=0.10.13",
+        "./js/roads.js": "./js/roads.js?v=0.10.13",
+        "./js/landmarks.js": "./js/landmarks.js?v=0.10.13",
+        "./js/stopSign.js": "./js/stopSign.js?v=0.10.13",
+        "./js/transitModels.js": "./js/transitModels.js?v=0.10.13",
+        "./js/buses.js": "./js/buses.js?v=0.10.13",
+        "./js/liveSchedule.js": "./js/liveSchedule.js?v=0.10.13",
+        "./js/driverView.js": "./js/driverView.js?v=0.10.13",
+        "./js/cameraController.js": "./js/cameraController.js?v=0.10.13",
+        "./js/routing.js": "./js/routing.js?v=0.10.13",
+        "./js/routeRenderer.js": "./js/routeRenderer.js?v=0.10.13",
+        "./js/transitPlanner.js": "./js/transitPlanner.js?v=0.10.13",
+        "./js/ui/codeQuery.js": "./js/ui/codeQuery.js?v=0.10.13",
+        "./js/ui/diningPanel.js": "./js/ui/diningPanel.js?v=0.10.13",
+        "./js/ui/sportsPanel.js": "./js/ui/sportsPanel.js?v=0.10.13",
+        "./js/ui/dom.js": "./js/ui/dom.js?v=0.10.13",
+        "./js/ui/index.js": "./js/ui/index.js?v=0.10.13",
+        "./js/openingFlight.js": "./js/openingFlight.js?v=0.10.13",
+        "./js/ui/startup.js": "./js/ui/startup.js?v=0.10.14",
+        "./js/ui/inspector.js": "./js/ui/inspector.js?v=0.10.13",
+        "./js/ui/mapControls.js": "./js/ui/mapControls.js?v=0.10.13",
+        "./js/ui/openHours.js": "./js/ui/openHours.js?v=0.10.13",
+        "./js/ui/routeDiagram.js": "./js/ui/routeDiagram.js?v=0.10.13",
+        "./js/ui/routePanel.js": "./js/ui/routePanel.js?v=0.10.13",
+        "./js/ui/transitPanel.js": "./js/ui/transitPanel.js?v=0.10.13",
+        "./js/ui/search.js": "./js/ui/search.js?v=0.10.13",
+        "./js/ui/shuttlePanel.js": "./js/ui/shuttlePanel.js?v=0.10.13",
+        "./js/ui/stopPanel.js": "./js/ui/stopPanel.js?v=0.10.13",
+        "./js/routeSurface.js": "./js/routeSurface.js?v=0.10.13",
+        "./js/surface.js": "./js/surface.js?v=0.10.13",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -78,13 +93,89 @@
     <div class="tt-meta" id="tt-meta"></div>
   </div>
 
+  <div id="flight-focus" aria-hidden="true">香港中文大學<span>CUHK</span></div>
   <!-- Loading overlay -->
   <div id="loading-screen" class="loading-screen">
-    <div class="loading-card">
-      <div class="loading-crest">CUHK</div>
-      <div class="loading-title">香港中文大學三維校園沙盤</div>
-      <div class="loading-sub" id="loading-status">正在載入 5 米官方地形與建築數據…</div>
-      <div class="loading-bar"><div class="loading-fill" id="loading-fill"></div></div>
+    <div class="loading-content">
+      <svg class="campus-mini" viewBox="0 0 320 236" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="mini-grass" x2="0.8" y2="1">
+            <stop stop-color="#d5e6b5"/><stop offset="1" stop-color="#9ac8a3"/>
+          </linearGradient>
+          <linearGradient id="mini-marker" x2=".85" y2="1">
+            <stop stop-color="#b04d83"/><stop offset="1" stop-color="#652052"/>
+          </linearGradient>
+          <g id="mini-tree">
+            <ellipse cx="3" rx="7" ry="2.6" fill="#47765d" opacity=".27"/>
+            <path d="M0 0v-9" stroke="#806349" stroke-width="2"/>
+            <path d="M0-22C-3-22-7-12-7-9a7 6 0 0 0 14 0C7-12 3-22 0-22" fill="#48876e"/>
+            <path d="M0-22C-3-22-7-12-7-9Q-7-5-2-4Q2-11 0-22" fill="#77ad7e"/>
+          </g>
+          <path id="mini-road" d="M55 152L96 132Q105 127 116 132L196 172Q205 177 215 172L257 151M144 146L185 125Q195 120 204 125L241 143Q248 147 256 143L284 129M97 132L76 121Q68 117 77 113L136 84"/>
+        </defs>
+        <g class="mini-land">
+          <path d="M16 144L160 72L304 144L160 220Z" fill="#79899e" opacity=".14" transform="translate(0 7)"/>
+          <path d="M16 132L160 203L304 132V145L160 217L16 145Z" fill="#8baf92"/>
+          <path d="M160 203L304 132V145L160 217Z" fill="#649786"/>
+          <path d="M16 132L160 60L304 132L160 204Z" fill="url(#mini-grass)"/>
+          <path d="M16 132L160 60L209 84Q190 99 149 106T68 158Z" fill="#83b590"/>
+          <path d="M34 123L160 60L197 79Q181 91 145 99T54 133Z" fill="#bcd7a0"/>
+          <path d="M48 116L160 60L180 70Q141 89 113 92T52 118Z" fill="#91be92"/>
+          <path d="M251 106L304 132L208 180Q218 162 242 159C287 153 232 131 251 106Z" fill="#83c4d2"/>
+          <path d="M304 132V145L208 193V180Z" fill="#629fac"/>
+          <path d="M251 106C232 131 287 153 242 159Q218 162 208 180M269 128l10-5M276 136l12-6M235 169l9-4" stroke="#dcf2eb" stroke-width="2.5" fill="none"/>
+        </g>
+        <g class="mini-roads" fill="none" stroke-linejoin="round">
+          <use href="#mini-road" stroke="#f9eed7" stroke-width="11"/>
+          <use href="#mini-road" stroke="#718492" stroke-width="7"/>
+          <use href="#mini-road" stroke="#fffbef" stroke-width="1.2" stroke-dasharray="5 4"/>
+        </g>
+        <g class="mini-buildings">
+          <use href="#mini-tree" x="121" y="85"/><use href="#mini-tree" x="132" y="90"/>
+          <use href="#mini-tree" x="56" y="128"/><use href="#mini-tree" x="70" y="137"/>
+          <use href="#mini-tree" x="232" y="121"/><use href="#mini-tree" x="243" y="126"/>
+          <!-- Hilltop water tower -->
+          <ellipse cx="108" cy="116" rx="21" ry="7" fill="#467761" opacity=".24"/>
+          <path d="M95 69L91 114Q101 120 111 114L107 69" fill="#fff1d8"/>
+          <path d="M103 73L102 117Q108 117 111 114L107 73" fill="#bea8a2"/>
+          <path d="M83 64Q101 76 119 64L111 80Q101 89 91 80Z" fill="#e3c097"/>
+          <path d="M102 70L119 64L111 80Q107 84 102 84Z" fill="#b57e68"/>
+          <ellipse cx="101" cy="64" rx="18" ry="7" fill="#fff1da"/>
+          <ellipse cx="101" cy="63" rx="13" ry="4.5" fill="#d9a66f"/>
+          <!-- Terraced teaching block -->
+          <g transform="matrix(1 .5 0 1 186 69)">
+            <path d="M0 0h33v34H0Z" fill="#f9e6c7"/>
+            <path d="M33 0l20-20v34L33 34Z" fill="#bc967b"/>
+            <path d="M0 0l20-20h33L33 0Z" fill="#ffdaa6"/>
+            <path d="M8-3l13-13h24L32-3Z" fill="#d29b72"/>
+            <path d="M3 7h27M3 15h27M3 23h27" stroke="#8a8388" stroke-width="4"/>
+            <path d="M36 4l14-14M36 12l14-14M36 20l14-14" stroke="#80626a" stroke-width="4"/>
+          </g>
+          <use href="#mini-tree" x="114" y="124"/><use href="#mini-tree" x="129" y="123"/>
+          <use href="#mini-tree" x="205" y="158"/><use href="#mini-tree" x="217" y="162"/>
+          <!-- Library colonnade -->
+          <path d="M98 158L148 183L197 159L147 134Z" fill="#527b68" opacity=".27"/>
+          <path d="M100 132L147 155.5L182 138V162L147 179.5L100 156Z" fill="#75627f"/>
+          <path d="M100 132L147 155.5V179.5L100 156Z" fill="#ad96b6"/>
+          <path d="M101 132v25m9-20v25m9-20.5v25m9-20.5v25m9-20.5v25m10-20v25" stroke="#fff2da" stroke-width="4"/>
+          <path d="M156 151v25m8-29v25m8-29v25m8-29v25" stroke="#ddc6bd" stroke-width="3.5"/>
+          <path d="M96 128L147 153.5L186 134V140L147 159.5L96 134Z" fill="#89678e"/>
+          <path d="M96 128L135 108.5L186 134L147 153.5Z" fill="#f7e8df"/>
+          <path d="M105 128L135 113L177 134L147 149Z" fill="#b99ac0"/>
+          <path d="M118 126L135 117.5L157 128.5L140 137Z" fill="#d5bada"/>
+          <use href="#mini-tree" x="86" y="159"/><use href="#mini-tree" x="173" y="185"/>
+        </g>
+        <g class="mini-pin">
+          <ellipse cx="160" cy="116" rx="13" ry="5" fill="#643356" opacity=".2"/>
+          <path d="M160 115C153 105 137 89 137 74a23 23 0 0 1 46 0C183 89 167 105 160 115Z" fill="url(#mini-marker)" stroke="#fff" stroke-width="3"/>
+          <circle cx="160" cy="74" r="10" fill="#fff"/><circle cx="160" cy="74" r="6" fill="#efb449"/>
+        </g>
+      </svg>
+      <div class="loading-bar" aria-hidden="true"><div class="loading-fill" id="loading-fill"></div></div>
+      <div class="loading-details">
+        <span id="loading-status" role="status">載入校園資料…</span>
+        <span id="loading-percent" aria-hidden="true"></span>
+      </div>
     </div>
   </div>
 
@@ -745,10 +836,10 @@
     <div class="attribution glass">
       拖動平移 · 捏合或 ± 縮放 · 右鍵拖動旋轉
       <span class="attr-sep">|</span>
-      香港地政總署 5m DTM · © OpenStreetMap contributors · 中大今天吃什麼
+      香港地政總署 5m DTM · <a href="./data/approach.txt" target="_blank" rel="noopener">Copernicus DEM</a> · © OpenStreetMap contributors · 中大今天吃什麼
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=atlas-30"></script>
+  <script type="module" src="./js/main.js?v=0.10.13"></script>
 </body>
 </html>

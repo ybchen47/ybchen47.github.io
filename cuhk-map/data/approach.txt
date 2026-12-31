@@ -1,0 +1,10 @@
+香港中文大學 3D 校園地圖 · 開場遠景地形
+
+遠景以 Copernicus GLO-30 高程資料重新取樣，在校園範圍內與香港地政總署的數碼地形模型銜接。
+
+Opening relief (approach.bin) produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+依法或受委託負責哥白尼計劃的機構，對使用 Copernicus WorldDEM-30 所產生的任何後果概不承擔責任。
+
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf

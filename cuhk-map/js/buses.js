@@ -1,3 +1,4 @@
+import { FKH_RADIUS, onFkhLoop } from './fkhLoop.js';
 import * as THREE from 'three';
 import { createFleet, createSigns } from './transitModels.js';
 import { surfaceBuilder, densifyPathWithWidths } from './surface.js';
@@ -1193,10 +1194,11 @@ function buildLeftOffsetPolyline(pts, pathHalfWidth, slotOffset, isLoop = false,
   const hws = new Float32Array(n);
   const rawOffs = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    const hw = pathHalfWidth && pathHalfWidth[i] !== undefined ? pathHalfWidth[i] : 3.4;
+    const singleLane = onFkhLoop(pts[i]);
+    const hw = singleLane ? FKH_RADIUS : (pathHalfWidth?.[i] ?? 3.4);
     hws[i] = hw;
     const o = Math.min(slotOffset, hw - 1.3);
-    rawOffs[i] = o < 0.3 ? 0.0 : o;
+    rawOffs[i] = singleLane || o < 0.3 ? 0.0 : o;
   }
 
   // 2. Smooth offset transitions linearly over a 15m window (±7.5m along arc length)

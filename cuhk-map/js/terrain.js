@@ -1,3 +1,4 @@
+import { trimYiaApproaches } from './yiaBridge.js';
 import * as THREE from 'three';
 import { densifyLine } from './surface.js';
 import { hexToRgb01 } from './lighting.js';
@@ -404,26 +405,26 @@ function updateSkirtHeights(skirtMesh, cols, rows, terrainPos) {
 }
 
 /**
- * Identify the elevated CUHK overpass bridge crossing East Rail & Tolo Highway
- * (Campus Circuit East ↔ Science Park / Marine Science Lab side), both vehicular
- * carriageway and adjacent pedestrian walkway.
+ * Identify elevated CUHK overpass bridges crossing East Rail (& Tolo Highway):
+ *  - 'east': Campus Circuit East ↔ Science Park / Marine Science Lab vehicular & pedestrian viaduct
+ *  - 'yia' : Yasumoto / Lee Shau Kee Architecture ↔ East Rail service road & adjacent footbridge
  */
 export function isOverpassSpan(tier, line) {
   if (!line || line.length < 2) return false;
   const a = line[0];
   const b = line[line.length - 1];
   const near = (p, tx, tz, tol = 6.0) => Math.hypot(p[0] - tx, p[1] - tz) <= tol;
+  const ends = (x1, z1, x2, z2) =>
+    (near(a, x1, z1) && near(b, x2, z2)) || (near(b, x1, z1) && near(a, x2, z2));
   if (tier === 'campus') {
-    return (
-      (near(a, 610.9, -6.2) && near(b, 724.9, -22.1)) ||
-      (near(b, 610.9, -6.2) && near(a, 724.9, -22.1))
-    );
+    if (ends(610.9, -6.2, 724.9, -22.1)) return 'east';
+  }
+  if (tier === 'service') {
+    if (ends(449.1, 415.9, 494.7, 517.8)) return 'yia';
   }
   if (tier === 'footpath') {
-    return (
-      (near(a, 611.3, -1.1) && near(b, 728.0, -19.1)) ||
-      (near(b, 611.3, -1.1) && near(a, 728.0, -19.1))
-    );
+    if (ends(611.3, -1.1, 728.0, -19.1)) return 'east';
+    if (ends(492.9, 502.0, 460.9, 426.3)) return 'yia';
   }
   return false;
 }
@@ -434,8 +435,8 @@ export function isOverpassSpan(tier, line) {
 // (16 m converted via step), on a separate display grid.
 export function gradeRoadCorridors(data, roads, radiusMeters = 16.0, maxDeltaM = 4.0) {
   const { cols, rows, xMin, zMin, step, scale } = data;
-  // Remove the aerial LiDAR bridge-deck hump baked into the 10m DTM over East Rail
-  // & Tolo Highway (x in [638, 704], z in [-35, +15]) so trains & highway run flat beneath.
+  // 1. Remove the aerial LiDAR bridge-deck hump baked into the 10m DTM over East Rail
+  //    & Tolo Highway (x in [638, 704], z in [-35, +15]) so trains & highway run flat beneath.
   const heights = Float32Array.from(data.heights);
   const rNorth = Math.max(0, Math.min(rows - 1, Math.round((-40 - zMin) / step)));
   const rSouth = Math.max(0, Math.min(rows - 1, Math.round((20 - zMin) / step)));
@@ -450,6 +451,36 @@ export function gradeRoadCorridors(data, roads, radiusMeters = 16.0, maxDeltaM =
         const interp = hN + (hS - hN) * t;
         const idx = r * cols + c;
         if (heights[idx] > interp) heights[idx] = interp;
+      }
+    }
+  }
+  // 2. Remove the aerial LiDAR bridge-deck hump over the East Rail cutting beneath the
+  //    YIA / Lee Shau Kee Architecture overpass (rail midline (503,436) -> (444,491)).
+  {
+    const rawSampler = createTerrainSampler({ ...data, heights });
+    const ax = 503.0, az = 436.0, bx = 444.0, bz = 491.0;
+    const vx = bx - ax, vz = bz - az;
+    const len = Math.hypot(vx, vz);
+    const ux = vx / len, uz = vz / len;
+    const nx = -uz, nz = ux;
+    const hA = rawSampler.sampleRaw(ax, az) / scale;
+    const hB = rawSampler.sampleRaw(bx, bz) / scale;
+    const r0 = Math.max(0, Math.floor((425 - zMin) / step));
+    const r1 = Math.min(rows - 1, Math.ceil((505 - zMin) / step));
+    const c0 = Math.max(0, Math.floor((435 - xMin) / step));
+    const c1 = Math.min(cols - 1, Math.ceil((515 - xMin) / step));
+    for (let r = r0; r <= r1; r++) {
+      const z = zMin + r * step;
+      for (let c = c0; c <= c1; c++) {
+        const x = xMin + c * step;
+        const dx = x - ax, dz = z - az;
+        const s = dx * ux + dz * uz;
+        const d = dx * nx + dz * nz;
+        if (s > 0 && s < len && Math.abs(d) <= 8.5) {
+          const interp = hA + (hB - hA) * (s / len);
+          const idx = r * cols + c;
+          if (heights[idx] > interp) heights[idx] = interp;
+        }
       }
     }
   }
@@ -809,6 +840,7 @@ export function benchRoadCarriageways(terrain5m, raw10m, roadsData, buildings = 
     out[i] = newH;
   }
 
+  trimYiaApproaches(terrain5m, out);
   return {
     ...terrain5m,
     heights: out,

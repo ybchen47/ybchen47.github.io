@@ -415,7 +415,7 @@ function pointInRing(x, z, ring) {
  * Build single-draw-call warm streetlamp halo point cloud along campus & main footpath roads.
  * Skips points falling inside building footprints. Lazy-initialized only when nightFactor > 0.05.
  */
-export function createStreetLampLayer(THREE, roadsData, sampler, buildings = []) {
+export function createStreetLampLayer(THREE, roadsData, sampler, buildings = [], sampleBridgeY = null) {
   const coords = [];
   const spacing = 35.0;
   const minGapSq = 22.0 * 22.0;
@@ -464,7 +464,9 @@ export function createStreetLampLayer(THREE, roadsData, sampler, buildings = [])
     const k = `${cx},${cz}`;
     if (!buckets.has(k)) buckets.set(k, []);
     buckets.get(k).push([x, z]);
-    coords.push(x, sampler.sampleRaw(x, z), z);
+    const bridgeY = sampleBridgeY ? sampleBridgeY(x, z) : null;
+    const ySurf = bridgeY !== null ? Math.max(sampler.sampleRaw(x, z), bridgeY) : sampler.sampleRaw(x, z);
+    coords.push(x, ySurf, z);
   }
 
   for (const tier of ['campus', 'footpath']) {

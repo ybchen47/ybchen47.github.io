@@ -7,13 +7,23 @@ const halfPi = Math.PI / 2;
 
 // Bake the small mouldings, panels and wheel assemblies into one shared
 // mesh per vehicle type. Only the route-coloured roof needs separate paint.
-export function parts() {
+export function parts(withGlow = false) {
   const positions = [], normals = [], colors = [], indices = [];
+  const glows = withGlow ? [] : null;
   const up = new THREE.Vector3(0, 1, 0);
-  function add(geo, color, x = 0, y = 0, z = 0) {
+  function add(geo, color, x = 0, y = 0, z = 0, glow = null) {
     geo.translate(x, y, z);
     const { position, normal } = geo.attributes;
     const c = new THREE.Color(color);
+    let gr = 0, gg = 0, gb = 0;
+    if (glows && glow) {
+      if (Array.isArray(glow)) {
+        gr = glow[0]; gg = glow[1]; gb = glow[2];
+      } else {
+        const gc = new THREE.Color(glow);
+        gr = gc.r; gg = gc.g; gb = gc.b;
+      }
+    }
     const start = positions.length / 3;
     const count = geo.index ? geo.index.count : position.count;
     for (let i = 0; i < count; i++) indices.push(start + (geo.index ? geo.index.getX(i) : i));
@@ -21,11 +31,12 @@ export function parts() {
       positions.push(position.getX(k), position.getY(k), position.getZ(k));
       normals.push(normal.getX(k), normal.getY(k), normal.getZ(k));
       colors.push(c.r, c.g, c.b);
+      if (glows) glows.push(gr, gg, gb);
     }
     geo.dispose();
   }
-  function box(color, x, y, z, w, h, l, tilt = 0) {
-    add(new THREE.BoxGeometry(w, h, l).rotateX(tilt), color, x, y, z);
+  function box(color, x, y, z, w, h, l, tilt = 0, glow = null) {
+    add(new THREE.BoxGeometry(w, h, l).rotateX(tilt), color, x, y, z, glow);
   }
   function rod(color, a, b, radius, sides = 8) {
     const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b);
@@ -40,6 +51,7 @@ export function parts() {
     for (const [key, values] of Object.entries({position: positions, normal: normals, color: colors})) {
       geo.setAttribute(key, new THREE.Float32BufferAttribute(values, 3));
     }
+    if (glows) geo.setAttribute('aGlow', new THREE.Float32BufferAttribute(glows, 3));
     geo.setIndex(indices);
     return geo;
   }

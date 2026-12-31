@@ -1,3 +1,7 @@
+import { stairUV } from './stairUV.js';
+import { drawEastApproach } from './eastBridge.js';
+import { FKH_RADIUS, fkhLane, mainRoadEnds, drawLaneTaper } from './fkhLoop.js';
+import { trimYiaApproaches, yiaContinuation } from './yiaBridge.js';
 /**
  * Off-main-thread Web Worker for CUHK 3D Campus Map heavy geometry construction:
  *  Stage 1: gradeRoadCorridors (16m) -> upsampleTerrain (5m) -> benchRoadCarriageways -> Terrain buffers
@@ -53,17 +57,17 @@ function isOverpassSpan(tier, line) {
   const a = line[0];
   const b = line[line.length - 1];
   const near = (p, tx, tz, tol = 6.0) => Math.hypot(p[0] - tx, p[1] - tz) <= tol;
+  const ends = (x1, z1, x2, z2) =>
+    (near(a, x1, z1) && near(b, x2, z2)) || (near(b, x1, z1) && near(a, x2, z2));
   if (tier === 'campus') {
-    return (
-      (near(a, 610.9, -6.2) && near(b, 724.9, -22.1)) ||
-      (near(b, 610.9, -6.2) && near(a, 724.9, -22.1))
-    );
+    if (ends(610.9, -6.2, 724.9, -22.1)) return 'east';
+  }
+  if (tier === 'service') {
+    if (ends(449.1, 415.9, 494.7, 517.8)) return 'yia';
   }
   if (tier === 'footpath') {
-    return (
-      (near(a, 611.3, -1.1) && near(b, 728.0, -19.1)) ||
-      (near(b, 611.3, -1.1) && near(a, 728.0, -19.1))
-    );
+    if (ends(611.3, -1.1, 728.0, -19.1)) return 'east';
+    if (ends(492.9, 502.0, 460.9, 426.3)) return 'yia';
   }
   return false;
 }
@@ -123,6 +127,35 @@ function gradeRoadCorridors(data, roads, radiusMeters = 16.0, maxDeltaM = 4.0) {
         const interp = hN + (hS - hN) * ((r - rNorth) / (rSouth - rNorth));
         const idx = r * cols + c;
         if (heights[idx] > interp) heights[idx] = interp;
+      }
+    }
+  }
+  // Clear LiDAR bridge-deck hump over the East Rail cutting beneath the YIA overpass
+  {
+    const rawSample = makeSampler({ ...data, heights });
+    const ax = 503.0, az = 436.0, bx = 444.0, bz = 491.0;
+    const vx = bx - ax, vz = bz - az;
+    const len = Math.hypot(vx, vz);
+    const ux = vx / len, uz = vz / len;
+    const nx = -uz, nz = ux;
+    const hA = rawSample(ax, az) / scale;
+    const hB = rawSample(bx, bz) / scale;
+    const r0 = Math.max(0, Math.floor((425 - zMin) / step));
+    const r1 = Math.min(rows - 1, Math.ceil((505 - zMin) / step));
+    const c0 = Math.max(0, Math.floor((435 - xMin) / step));
+    const c1 = Math.min(cols - 1, Math.ceil((515 - xMin) / step));
+    for (let r = r0; r <= r1; r++) {
+      const z = zMin + r * step;
+      for (let c = c0; c <= c1; c++) {
+        const x = xMin + c * step;
+        const dx = x - ax, dz = z - az;
+        const s = dx * ux + dz * uz;
+        const d = dx * nx + dz * nz;
+        if (s > 0 && s < len && Math.abs(d) <= 8.5) {
+          const interp = hA + (hB - hA) * (s / len);
+          const idx = r * cols + c;
+          if (heights[idx] > interp) heights[idx] = interp;
+        }
       }
     }
   }
@@ -433,6 +466,7 @@ function benchRoadCarriageways(terrain5m, raw10m, roadsData, buildings) {
     }
     out[i] = newH;
   }
+  trimYiaApproaches(terrain5m, out);
   return { ...terrain5m, heights: out };
 }
 
@@ -624,13 +658,14 @@ function shareCorners(vertices, indices) {
   return vertices.slice(0, end);
 }
 
-function makeRawSurface(sampleRaw, grid) {
+function makeRawSurface(sampleRaw, grid, onVertex) {
   const positions = [], indices = [];
   function emit(poly) {
     const start = positions.length / 3;
     for (let i = 0; i < poly.length; i++) {
       const x = poly[i][0], z = poly[i][1];
       positions.push(x, sampleRaw(x, z), z);
+      onVertex?.(x, z);
     }
     for (let i = 2; i < poly.length; i++) {
       indices.push(start, start + i - 1, start + i);
@@ -652,7 +687,7 @@ function makeRawSurface(sampleRaw, grid) {
   function finish() {
     const verts = new Float32Array(positions);
     const idxArr = new Uint32Array(indices);
-    const points = verts.length > 4096 ? shareCorners(verts, idxArr) : verts;
+    const points = !onVertex && verts.length > 4096 ? shareCorners(verts, idxArr) : verts;
     return { positions: points, indices: idxArr };
   }
   return { add, quad, finish };
@@ -761,6 +796,7 @@ function dashes(surface, pts, dash, gap, width, startDistance = 0) {
 }
 
 function buildRoadBuffers(roadsData, campusOutline, displayGrid) {
+  const bend = yiaContinuation(roadsData);
   const sampleRaw = makeSampler(displayGrid);
   const grid = { xMin: displayGrid.xMin, zMin: displayGrid.zMin, step: displayGrid.step };
   const layers = {};
@@ -769,31 +805,39 @@ function buildRoadBuffers(roadsData, campusOutline, displayGrid) {
   for (const [tier, spec] of Object.entries(ROAD_TIERS)) {
     const lines = roadsData[tier];
     if (!lines?.length) continue;
-    const deck = makeRawSurface(sampleRaw, grid);
+    const stairs = tier === 'steps' ? stairUV(spec.width, sampleRaw) : null;
+    const deck = makeRawSurface(sampleRaw, grid, stairs?.onVertex);
     const edge = makeRawSurface(sampleRaw, grid);
     const marks = (spec.dash || tier === 'rail') ? makeRawSurface(sampleRaw, grid) : null;
     const radius = spec.width / 2;
     const border = radius + (radius < 1.5 ? 0.18 : 0.38);
+    const mainEnds = tier === 'campus' && mainRoadEnds(lines);
     const ends = new Set();
 
     for (let li = 0; li < lines.length; li++) {
       const line = lines[li];
-      if (isOverpassSpan(tier, line)) continue;
-      const chains = splitSharpCorners(line);
+      if (bend?.segments.has(line) || isOverpassSpan(tier, line)) continue;
+      if (tier === 'campus' && drawEastApproach(line, deck, edge, radius, border)) continue;
+      const lane = tier === 'campus' && fkhLane(line);
+      if (lane && drawLaneTaper(lane, mainEnds, radius, border, deck, edge, stations, cap)) continue;
+      const halfWidth = lane ? FKH_RADIUS : radius;
+      const curb = lane ? halfWidth + .38 : border;
+      const chains = splitSharpCorners(lane || line);
       let dashOffset = 0;
       for (let ci = 0; ci < chains.length; ci++) {
         const pts = stations(chains[ci]);
         if (pts.length < 2) continue;
-        strip(deck, pts, radius);
-        strip(edge, pts, border);
+        if (stairs) stairs.draw(deck, pts);
+        else strip(deck, pts, halfWidth);
+        strip(edge, pts, curb);
         for (const p of [pts[0], pts[pts.length - 1]]) {
-          const key = p.x.toFixed(2) + ',' + p.z.toFixed(2);
+          const key = p.x.toFixed(2) + ',' + p.z.toFixed(2) + ',' + halfWidth;
           if (ends.has(key)) continue;
           ends.add(key);
-          cap(deck, p, radius);
-          cap(edge, p, border);
+          cap(deck, p, halfWidth);
+          cap(edge, p, curb);
         }
-        if (spec.dash && marks) dashOffset = dashes(marks, pts, ...spec.dash, dashOffset);
+        if (!lane && spec.dash && marks) dashOffset = dashes(marks, pts, ...spec.dash, dashOffset);
         if (tier === 'rail' && marks) {
           strip(marks, pts, 0.36, 1.15);
           strip(marks, pts, 0.36, -1.15);
@@ -803,6 +847,10 @@ function buildRoadBuffers(roadsData, campusOutline, displayGrid) {
 
     const edgeBuf = edge.finish();
     const deckBuf = deck.finish();
+    if (stairs) {
+      deckBuf.uv = stairs.finish();
+      transfer.push(deckBuf.uv.buffer);
+    }
     const marksBuf = marks ? marks.finish() : null;
     layers[tier] = { edge: edgeBuf, deck: deckBuf, marks: marksBuf };
     transfer.push(edgeBuf.positions.buffer, edgeBuf.indices.buffer, deckBuf.positions.buffer, deckBuf.indices.buffer);
@@ -827,7 +875,7 @@ self.onmessage = (e) => {
   try {
     const { terrainData, roads, campusOutline, campusBuildings } = e.data;
 
-    self.postMessage({ type: 'progress', pct: 44, text: '正在修整道路廊道並加密 5m 地形網格…' });
+    self.postMessage({ type: 'progress', pct: 44, text: '建立山坡地形…' });
     const t0 = performance.now();
     const graded10m = gradeRoadCorridors(terrainData, roads, 16.0, 4.0);
     const t1 = performance.now();
@@ -865,7 +913,7 @@ self.onmessage = (e) => {
       ]
     );
 
-    self.postMessage({ type: 'progress', pct: 74, text: '正在生成貼地路網與高架橋…' });
+    self.postMessage({ type: 'progress', pct: 74, text: '連接道路與天橋…' });
     const t5 = performance.now();
     const roadRes = buildRoadBuffers(roads, campusOutline, displayGrid);
     const t6 = performance.now();
