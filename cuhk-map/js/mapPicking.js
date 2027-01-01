@@ -162,7 +162,7 @@ export function bindMapPicking({
   });
 
   renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && e.isPrimary) {
+    if (e.pointerType === 'touch' && e.isPrimary && !document.body.classList.contains('touring')) {
       clearTimeout(longPressTimer);
       longPressStart = { x: e.clientX, y: e.clientY };
       longPressTimer = setTimeout(() => {
@@ -188,7 +188,7 @@ export function bindMapPicking({
   const stage = document.getElementById('map-stage');
   stage.addEventListener('pointerdown', (e) => {
     pendingHover = null;
-    pointerDownPos = e.target === renderer.domElement && e.isPrimary && e.button === 0
+    pointerDownPos = !document.body.classList.contains('touring') && e.target === renderer.domElement && e.isPrimary && e.button === 0
       ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
   });
   stage.addEventListener('pointercancel', () => { pointerDownPos = null; });

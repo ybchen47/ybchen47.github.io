@@ -163,6 +163,7 @@ export function initUI(featuresData, callbacks, isRestaurantOpen) {
     setActiveRoute: shuttle.setActiveRoute,
     setLiveMode: shuttle.setLiveMode,
     setDrawerTab,
+    collapseDrawer,
     updateFollowHud: shuttle.updateFollowHud,
     updateLiveStatus: shuttle.updateLiveStatus,
     setDriverMode: shuttle.setDriverMode,

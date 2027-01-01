@@ -36,6 +36,17 @@ function pose(a,b,f,lift=0) {
   };
 }
 
+// Fly back from the actual pose, including a partially completed transfer.
+export function returnFlight(current, home) {
+  const from={...current};
+  const span=Math.hypot(home.x-from.x,home.z-from.z);
+  const turn=Math.abs(delta(home.azimuth-from.azimuth));
+  const zoom=Math.abs(Math.log(home.distance/from.distance));
+  const duration=Math.min(2.4, .9+span/900+turn*.23+zoom*.23);
+  const lift=Math.min(360,span*.42);
+  return { duration, at: fraction=>pose(from,home,fraction,lift) };
+}
+
 export function timeline(ids, initial, sampler, aspect, exag, reduced) {
   let end = 0, prev = initial;
   return ids.map(id => {

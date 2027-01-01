@@ -170,7 +170,7 @@ function main() {
     : 'js/main.js';
 
   // Include initial preloaded / eagerly fetched data & worker
-  for (const rel of ['data/terrain.json', 'data/features.json', 'data/buildingMeta.json', 'data/approach.bin', 'js/geoWorker.js']) {
+  for (const rel of ['data/terrain.json', 'data/features.json', 'data/buildingMeta.json', 'data/approach.bin', 'js/geoWorker.js', 'js/openingBands.js']) {
     if (fs.existsSync(path.join(MAP_ROOT, rel))) initialSeeds.add(rel);
   }
 

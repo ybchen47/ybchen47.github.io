@@ -1,3 +1,4 @@
+import { prepareCover, tint } from './cover.js';
 import { distantCrowns } from './distant.js';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/BufferGeometryUtils.js';
@@ -37,36 +38,29 @@ function readSites(buffer,sampler) {
 
 // A soft, static woodland footprint stays visible at overview scale. Restore
 // the exact source colors when disabled, without touching the contour shader.
-function groundCover(terrain,sites,grid) {
-  const {color,position} = terrain.terrainMesh.geometry.attributes;
-  const original = color.array.slice(), weights = new Float32Array(color.count);
+async function groundCover(terrain,sites,grid,initialSeason) {
+  const {color,position}=terrain.terrainMesh.geometry.attributes;
+  const original=color.array.slice();
   const cols=Math.round((position.getX(position.count-1)-grid.xMin)/grid.step)+1;
-  for (const {x,z,h} of sites) {
-    const c=Math.round((x-grid.xMin)/grid.step),r=Math.round((z-grid.zMin)/grid.step);
-    const radius=5+h*1.02;
-    for (let j=r-3;j<=r+3;j++) for (let k=c-3;k<=c+3;k++) {
-      const i=j*cols+k;
-      const squared=(position.getX(i)-x)**2+(position.getZ(i)-z)**2;
-      const weight=Math.max(0,1-squared/(radius*radius));
-      weights[i]=Math.min(.73,weights[i]+weight*weight*.59);
-    }
-  }
-  const tint=new THREE.Color();
+  const initial=new THREE.Color(palette[initialSeason][4]);
+  const cover=await prepareCover(sites,original,grid,cols,initial.toArray());
   return shade=>{
-    color.array.set(original);
-    if (shade) for (let i=0;i<weights.length;i++) {
-      if (!weights[i]) continue;
-      tint.fromArray(original,3*i).lerp(shade,weights[i]).toArray(color.array,3*i);
+    if (shade && cover.colors && initial.equals(shade)) {
+      color.array.set(cover.colors);
+    } else {
+      color.array.set(original);
+      if (shade) tint(color.array,cover.weights,shade.toArray());
     }
+    cover.colors=null;
     color.needsUpdate=true;
   };
 }
 
-export async function createVegetation(campus,invalidate) {
+export async function createVegetation(campus,invalidate,season="auto") {
   const response = await fetch(new URL('../../data/trees.bin?v=2',import.meta.url));
   if (!response.ok) throw new Error('Tree plan '+response.status);
   const sites = readSites(await response.arrayBuffer(),campus.sampler);
-  const tintGround = groundCover(campus.terrain,sites,campus.sampler.grid);
+  const tintGround = await groundCover(campus.terrain,sites,campus.sampler.grid,season==='auto'?hkSeason():season);
   const group = new THREE.Group();
   group.name = 'CampusVegetation';
   campus.scene.add(group);

@@ -1,7 +1,9 @@
 // Use the same terrain and Three.js resolver as test-landmarks.mjs.
 import assert from 'node:assert/strict';
 import { routes, stops } from '../js/tour/routes.js';
-import { timeline } from '../js/tour/flight.js';
+import { timeline, returnFlight } from '../js/tour/flight.js';
+import { AppleMapController } from '../js/cameraController.js';
+import { PerspectiveCamera } from 'three';
 import { hkSeason } from '../js/vegetation/scene.js';
 
 export function checkExperiences(sampler,bldgs) {
@@ -13,6 +15,33 @@ export function checkExperiences(sampler,bldgs) {
   assert.equal(new Set(routes.colleges.ids).size,9);
   assert.equal(routes.campus.ids.at(-1),'harbour');
   const initial={x:40,z:40,y:sampler.sampleRaw(40,40),pitch:.0005,azimuth:0,distance:2150};
+  // A tap during a high crossing must not pull the camera down to the ground.
+  class TestController extends AppleMapController { _bindEvents() {} }
+  const ctrl=new TestController(new PerspectiveCamera(42,1.5,2,12000),null,sampler);
+  const flight=timeline(['station'],initial,sampler,1.5,1,false)[0];
+  const pose=flight.at(flight.arrival/2);
+  ctrl.setTourPose(pose);
+  for(let i=0;i<60;i++) ctrl.update(i*1000/60,1/60);
+  assert.deepEqual(ctrl.current,pose,'tap retains the in-flight view');
+  const back=returnFlight(ctrl.current,initial);
+  assert.deepEqual(back.at(0),pose);
+  assert.ok(back.duration>0 && back.duration<=2.4);
+  for (let i=1;i<=60;i++) {
+    const p=back.at(i/60);
+    assert.ok(Math.abs(p.x-initial.x)<Math.abs(ctrl.current.x-initial.x));
+    ctrl.setTourPose(p);
+  }
+  for (const key of Object.keys(initial)) {
+    assert.ok(Math.abs(ctrl.current[key]-initial[key])<1e-6,'return flight: '+key);
+  }
+  const wrap=returnFlight({...pose,azimuth:Math.PI-.1},{...initial,azimuth:-Math.PI+.1});
+  assert.ok(Math.abs(wrap.at(.5).azimuth-Math.PI)<1e-6,'shortest turn across north');
+  ctrl.setTourPose(pose);
+  ctrl.flyTo({...initial,pitchRad:initial.pitch,durationMs:0});
+  ctrl.update(performance.now(),1/60);
+  for (const key of Object.keys(initial)) {
+    assert.ok(Math.abs(ctrl.current[key]-initial[key])<1e-6,'navigation resumes: '+key);
+  }
   let samples=0, closest=Infinity;
   for (const {ids} of Object.values(routes)) {
     for (const id of ids) {

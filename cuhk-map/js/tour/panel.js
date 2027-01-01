@@ -26,14 +26,16 @@ export function createPanel(actions) {
   dock.hidden = true;
   dock.tabIndex = -1;
   dock.className='tour-dock';
-  dock.innerHTML='<div class="tour-caption" aria-live="polite"><h2></h2><small lang="en"></small></div>'+
+  dock.innerHTML='<div class="tour-caption" aria-live="polite" aria-atomic="true"><h2></h2><small lang="en"></small></div>'+
     '<button data-do="exit">'+icon('close')+'退出</button>';
   document.body.append(menu,dock);
   const select=menu.querySelector('select'), choices=menu.querySelectorAll('.tour-choice');
   const exit=dock.querySelector('[data-do=exit]');
   installLens(exit);
   const status=menu.querySelector('output');
-  let selected, opener, last;
+  const caption=dock.querySelector('.tour-caption');
+  const title=caption.querySelector('h2'), subtitle=caption.querySelector('small');
+  let selected, last, fade;
   menu.querySelector('[data-do=share]').onclick=async()=>{
     const url=new URL(location.href);
     url.search=url.hash='';
@@ -60,17 +62,44 @@ export function createPanel(actions) {
     actions.start(selected,select.selectedIndex);
   };
   exit.onclick=()=>actions.exit();
-  function paint(i){
-    if (i===last) return;
+  function cancelFade(){
+    if (!fade) return;
+    fade.onfinish=null;
+    fade.cancel();
+    fade=null;
+  }
+  function paint(i,reduced){
+    if (i===last && !(reduced && fade)) return;
+    const first=last==null;
     last=i;
-    const stop=stops[routes[selected].ids[i]];
-    dock.querySelector('h2').textContent=stop.zh;
-    dock.querySelector('small').textContent=stop.en;
-    dock.querySelector('h2').setAttribute('aria-description',stop.description);
+    // Resume from the visible opacity if another skip interrupts a transition.
+    const opacity=fade ? Number(getComputedStyle(caption).opacity) : 1;
+    cancelFade();
+    const animate=!reduced && typeof caption.animate==='function';
+    function reveal(){
+      cancelFade();
+      if (i===null) {
+        clearCaption();
+        return;
+      }
+      const stop=stops[routes[selected].ids[i]];
+      title.textContent=stop.zh;
+      subtitle.textContent=stop.en;
+      title.setAttribute('aria-description',stop.description);
+      if (!animate) return;
+      fade=caption.animate({opacity:[0,1]},{duration:480,easing:'ease-out'});
+      fade.onfinish=cancelFade;
+    }
+    if (first || !animate || opacity===0) return reveal();
+    fade=caption.animate({opacity:[opacity,0]},{duration:280*opacity,easing:'ease-in',fill:'forwards'});
+    fade.onfinish=reveal;
+  }
+  function clearCaption(){
+    title.textContent=subtitle.textContent='';
+    title.removeAttribute('aria-description');
   }
   return {
     open(id,stop) {
-      opener=document.activeElement;
       choose(Object.hasOwn(routes,id)?id:'campus',stop);
       menu.showModal();
     },
@@ -82,9 +111,11 @@ export function createPanel(actions) {
     },
     paint,
     leave(takeOver) {
+      cancelFade();
       document.body.classList.remove('touring');
       dock.hidden=true;
-      if (!takeOver) opener?.focus({preventScroll:true});
+      clearCaption();
+      if (!takeOver) document.getElementById('drawer-launcher').focus({preventScroll:true});
     },
     get offset(){ return -Math.min(48,innerHeight*.06); },
   };

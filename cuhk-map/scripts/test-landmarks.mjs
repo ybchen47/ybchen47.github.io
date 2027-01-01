@@ -150,3 +150,8 @@ assert.equal(remaining,0);
 trim([[0,50],[2,50],[2,65],[0,65]]);
 assert.ok(Math.abs(remaining-2*(65-avenue[3]))<1e-5);
 console.log('University Mall passed: continuous paving, crossing paths and exterior stair ends.');
+
+delete globalThis.document;
+const {checkStartup,checkTransitStartup} = await import('./startup-assertions.mjs');
+checkStartup(THREE);
+await checkTransitStartup(THREE,{...json('data/shuttle.json'),buildings:features.buildings},sampler);

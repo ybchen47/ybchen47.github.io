@@ -151,6 +151,7 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
   function wrapBuf(buf) {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(buf.positions, 3));
+    geom.userData.openingBands = buf.openingBands;
     if (buf.uv) geom.setAttribute('uv', new THREE.BufferAttribute(buf.uv, 2));
     geom.setIndex(new THREE.BufferAttribute(buf.indices, 1));
     return geom;

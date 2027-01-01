@@ -52,7 +52,7 @@ export function createRenderLoop() {
       const driving = Boolean(driverView?.isActive());
       const {tour,vegetation} = experiences;
       if (driving && tour?.active) tour.exit(true);
-      const touring = tour?.active;
+      let touring = tour?.active;
       flushHover(driving || approaching() || touring);
       if (now < nextFrame - .75) return;
       const interval = 1000 / (campus.saving ? 30 : 60);
@@ -68,6 +68,7 @@ export function createRenderLoop() {
         sceneDirty = true;
       } else if (touring) {
         tour.update(now);
+        touring = tour.active;
       } else if (tracking) {
         shuttle?.update(dt);
         if (driving) driverView.update(dt);
@@ -113,6 +114,7 @@ export function createRenderLoop() {
         rail?.update(elapsed);
         walkRouting?.renderer.update(elapsed);
         if (arrived && (moved || labelsDirty)) shuttle?.orientSigns(camera, driving);
+        const pendingFleet = arrived && shuttle?.updateBatches(camera, moved || labelsDirty);
         // Skip paving samples when the joints become subpixel at map scale.
         campus.roads.setPathDetail(driving || mapCtrl.current.distance < innerHeight * (campus.saving ? .4 : .65));
         details?.update(camera, campus.saving || (touring && tour.moving), lighting.current.nightFactor);
@@ -146,7 +148,7 @@ export function createRenderLoop() {
         }
         world.copy(camera.matrixWorld);
         projection.copy(camera.projectionMatrix);
-        sceneDirty = false;
+        sceneDirty = Boolean(pendingFleet);
       }
       if (!arrived) return;
       if (!touring && !layers.labelsSuppressed && (moved || labelsDirty)) {
@@ -162,6 +164,7 @@ export function createRenderLoop() {
   return {
     start, invalidateScene, invalidateLayers, invalidateLayout,
     approaching,
+    get buildingShadowsPending() { return !!opening?.buildingShadowsPending; },
     takeOverOpening() { opening?.takeOver(); },
     invalidateLabels() { labelsDirty = true; },
     resetFrameTime() { nextFrame = 0; },

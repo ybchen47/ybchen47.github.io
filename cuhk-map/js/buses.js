@@ -1,3 +1,5 @@
+import { stopRings } from './transitBatches.js';
+import { yieldTask } from './startupTasks.js';
 import { FKH_RADIUS, onFkhLoop } from './fkhLoop.js';
 import * as THREE from 'three';
 import { createFleet, createSigns } from './transitModels.js';
@@ -27,7 +29,7 @@ import {
 // Strictly positive LEFT-lane offsets (meters left of dashed road centerline, within 3.4m half-width)
 const LEFT_LANE_SLOTS = [1.30, 1.56, 1.82, 2.08, 2.34, 1.43, 1.69, 1.95, 2.21, 2.45];
 
-export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelectStop) {
+export async function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelectStop) {
   // Expand compressed straight segments back to <=4.5m spacing so lane offsets,
   // wall clearance, 5-point smoothing, and conditional detour detection match dense paths.
   const routesData = (featuresData.shuttleRoutes || []).map((route) => {
@@ -79,8 +81,8 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const viewHeight = { value: 800 };
   const routeMaterials = [];
   let drawnRoute = null;
-  const vehicle = createFleet();
-  const makeSign = createSigns();
+  const vehicle = createFleet(busesGroup);
+  const makeSign = createSigns(stopsGroup);
   const busHitGeo = new THREE.BoxGeometry(7.2, 6.2, 14);
   const hitMat = new THREE.MeshBasicMaterial({visible:false});
 
@@ -335,7 +337,12 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   // --- 1. Build All 14 Official Route Ribbons, Directional Chevrons & Vehicles ---
   // Only the selected route is drawn. Keep its overlays just above the markings.
-  routesData.forEach((route, idx) => {
+  let sliceStart = performance.now();
+  for (const [idx, route] of routesData.entries()) {
+    if (performance.now() - sliceStart >= 4) {
+      await yieldTask();
+      sliceStart = performance.now();
+    }
     const leftLaneOffset = LEFT_LANE_SLOTS[idx % LEFT_LANE_SLOTS.length];
     const routeColor = new THREE.Color(route.color);
     // Dynamic road-width LEFT-lane offset (15m ramp + miter cap 2 + inner-loop trim + clearWalls + 5-pt smooth)
@@ -431,24 +438,23 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     }
 
     routeObjects.set(route.code, routeObj);
-  });
+  }
 
   // --- 2. Build 51 Distinct Official Stop Markers (校巴站 vs 小巴站, zero overlap) ---
   const stopHitGeo = new THREE.SphereGeometry(5.6, 10, 8);
 
+  // Attach labels together so a partially built stop list never flashes.
+  const labels = stopLabelsEl?.ownerDocument.createDocumentFragment();
   for (const stop of stopsData) {
+    if (performance.now() - sliceStart >= 4) {
+      await yieldTask();
+      sliceStart = performance.now();
+    }
     const isMinibusStop = stop.kind === 'minibus';
     const pin = makeSign(stop);
     const rawH = sampler.sampleRaw(stop.x, stop.z);
     pin.position.set(stop.x, rawH + 0.22, stop.z);
 
-    const baseRingMat = new THREE.MeshBasicMaterial({
-      color: isMinibusStop ? '#159960' : '#6b3fa0',
-      transparent: true,
-      opacity: 0.56,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
     const ring = surfaceBuilder(sampler);
     const rim = (i, radius) => [
       stop.x + Math.cos(i * Math.PI / 12) * radius,
@@ -457,11 +463,6 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     for (let i = 0; i < 24; i++) {
       ring.quad(rim(i, 0.7), rim(i, 1.4), rim(i + 1, 1.4), rim(i + 1, 0.7));
     }
-    const baseRing = new THREE.Mesh(ring.geometry(), baseRingMat);
-    baseRing.position.y = 0.48;
-    baseRing.renderOrder = 10;
-    stopsGroup.add(baseRing);
-
     const hitbox = new THREE.Mesh(stopHitGeo, hitMat);
     hitbox.position.y = 5.0;
     hitbox.userData = { kind: 'stop', stop };
@@ -483,7 +484,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         e.stopPropagation();
         if (onSelectStop) onSelectStop(stop);
       });
-      stopLabelsEl.appendChild(labelEl);
+      labels.appendChild(labelEl);
     }
 
     stopsGroup.add(pin);
@@ -492,11 +493,12 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
       isMinibusStop,
       pin,
       rawH,
-      baseRingMat,
-      baseRing,
+      ring: ring.geometry(),
       labelEl,
     });
   }
+
+  if (labels) stopLabelsEl.appendChild(labels);
 
   // --- Stop Arrival Ripple Effect ---
   const rippleGeo = new THREE.RingGeometry(2.5, 4.0, 24);
@@ -558,7 +560,9 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   const tmpBack = new THREE.Vector3();
   const tmpTargetFwd = new THREE.Vector3();
 
-  const shadows = createBusShadows(group, sampler);
+  let signsDirty = true;
+  const rings = stopRings(stopsGroup, stopObjects);
+  const shadows = createBusShadows(busesGroup, sampler);
   applyVisibility();
   update(0.016);
 
@@ -769,6 +773,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
   }
 
   function applyVisibility() {
+    signsDirty = true;
     // All routes share a single active highlight. Reuse the compiled
     // material programs, and release the previous route's vertex buffers.
     if (activeRouteCode !== drawnRoute) {
@@ -833,18 +838,32 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
         (activeRouteCode === '8' && (stObj.stop.id === 'piazza' || stObj.stop.id === 'cct'));
       const enabled = stObj.isMinibusStop ? miniStopsVisible : busStopsVisible;
       stObj.pin.visible = enabled && servesVisible;
-      stObj.baseRing.visible = stObj.pin.visible;
       if (stObj.labelEl) {
         stObj.labelEl.classList.toggle('on-route', !!activeRouteObj && servesVisible);
       }
-      const col = stObj.isMinibusStop ? miniAccent : busAccent;
-      stObj.baseRingMat.color.copy(col);
-      stObj.baseRingMat.opacity = activeRouteCode && servesVisible ? 0.94 : 0.52;
       if (stObj.labelEl && !stObj.pin.visible) {
         stObj.labelEl.style.display = 'none';
       }
     }
+    for (const ring of rings) ring.show(ring.mini ? miniAccent : busAccent, !!activeRouteCode);
     for (const r of activeRipples) r.mesh.visible = visible && r.pin.visible;
+  }
+
+  const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
+  let firstBatch = true;
+  function updateBatches(camera, cameraChanged) {
+    if (!group.visible) return;
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    // Split first-use GPU uploads for the fleet and stop atlases.
+    const deferFleet = firstBatch && visible && stopsGroup.visible && !activeRouteCode;
+    firstBatch = false;
+    busesGroup.visible = !deferFleet;
+    if (!deferFleet) vehicle.update(frustum);
+    if ((cameraChanged || signsDirty) && stopsGroup.visible) {
+      makeSign.update(frustum);
+      signsDirty = false;
+    }
+    return deferFleet;
   }
 
   const dotSize = [8, 8];
@@ -999,11 +1018,12 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
 
   function setExaggeration(exag) {
     exaggeration = exag;
+    signsDirty = true;
     routesGroup.traverse(child => { if (child.isMesh) child.scale.y = exag; });
     for (const stObj of stopObjects.values()) {
       stObj.pin.position.y = stObj.rawH * exag + 0.22;
-      stObj.baseRing.scale.y = exag;
     }
+    for (const ring of rings) ring.mesh.scale.y = exag;
     update(0);
   }
 
@@ -1147,6 +1167,7 @@ export function buildShuttleSystem(featuresData, sampler, stopLabelsEl, onSelect
     stopPickMeshes,
     update,
     orientSigns,
+    updateBatches,
     updateStopLabels,
     setViewHeight(height) { viewHeight.value = Math.max(1, height); },
     hasSelection() { return visible && !!activeRouteCode; },

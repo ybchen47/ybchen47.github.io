@@ -1,10 +1,11 @@
 import { routes } from './routes.js';
-import { timeline } from './flight.js';
+import { timeline, returnFlight } from './flight.js';
 import { createPanel } from './panel.js';
 
-export function createTour({campus,mapCtrl,layout,layers,loop,stopFollowBus}) {
+export function createTour({campus,mapCtrl,layout,layers,loop,stopFollowBus,collapseDrawer}) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let saved, id, shots, index, time, playing, frameTime, listeners, entry;
+  let returning, homeOffset;
   const panel = createPanel({start,exit});
   const total = () => shots.at(-1).end;
 
@@ -18,6 +19,10 @@ export function createTour({campus,mapCtrl,layout,layers,loop,stopFollowBus}) {
     } : null;
   }
   function reframe() {
+    if (returning) {
+      if (reduced.matches) exit();
+      return;
+    }
     const shot = shots[index];
     const flying = time<shot.arrival;
     const fraction = flying ? (time-shot.start)/(shot.arrival-shot.start)
@@ -31,14 +36,20 @@ export function createTour({campus,mapCtrl,layout,layers,loop,stopFollowBus}) {
     loop.takeOverOpening();
     id = route;
     saved = {...mapCtrl.current};
+    homeOffset = campus.camera.view?.offsetY ?? 0;
     plan(first);
     campus.bldgs.setHovered(null);
     listeners = new AbortController();
     const opts = {signal:listeners.signal,capture:true};
     const take = () => exit(true);
     const stage = document.querySelector('#map-stage');
+    function takeView() {
+      layout.retainOffset();
+      take();
+    }
     for (const event of ['pointerdown','wheel','touchstart','gesturestart']) {
-      stage.addEventListener(event,take,{...opts,passive:true});
+      // Let picking see that this press began in a tour before taking over.
+      stage.addEventListener(event,takeView,{...opts,capture:event!=='pointerdown',passive:true});
     }
     window.addEventListener('hashchange',take,opts);
     window.addEventListener('resize',reframe,{signal:listeners.signal});
@@ -51,6 +62,8 @@ export function createTour({campus,mapCtrl,layout,layers,loop,stopFollowBus}) {
         e.preventDefault();
         e.stopImmediatePropagation();
         exit();
+      } else if (returning) {
+        return;
       } else if (e.code==='Space' && e.target.tagName!=='BUTTON') {
         e.preventDefault();
         if (!e.repeat) toggle();
@@ -60,13 +73,30 @@ export function createTour({campus,mapCtrl,layout,layers,loop,stopFollowBus}) {
       }
     },opts);
     panel.enter();
+    collapseDrawer(true);
     playing = true;
     seek(shots[first].start);
     loop.invalidateLayout();
   }
   function exit(takeOver=false) {
     if (!saved) return;
+    if (!takeOver && !reduced.matches) {
+      if (returning) return;
+      returning = {
+        ...returnFlight(mapCtrl.current,saved),
+        offset:campus.camera.view?.offsetY ?? 0, progress:0,
+      };
+      playing=true;
+      frameTime=null;
+      panel.paint(null,false);
+      return;
+    }
+    finish(takeOver);
+  }
+  function finish(takeOver=false) {
     listeners.abort();
+    playing=false;
+    returning=null;
     if (!takeOver) mapCtrl.setTourPose(saved);
     else {
       if (layers.followedBus && !layers.driverView?.isActive()) stopFollowBus();
@@ -77,19 +107,21 @@ export function createTour({campus,mapCtrl,layout,layers,loop,stopFollowBus}) {
     if (!takeOver) layout.resetOffset();
     loop.invalidateLayout();
   }
-  function draw() {
+  function draw(t) {
+    // Hold the last frame with the caption and takeover controls still active.
+    time = Math.min(total(),Math.max(0,t));
+    if (time>=total()) playing=false;
     const i = shots.findIndex(s=>time<s.end);
     index = i<0 ? shots.length-1 : i;
     const s = shots[index];
     if (entry && (index!==entry.first || time>=s.arrival)) entry=null;
     mapCtrl.setTourPose(entry ? entry.shot.at(entry.shot.arrival*(time-s.start)/(s.arrival-s.start)) : s.at(time));
-    panel.paint(index);
+    // The arrival pose frames the subject, including on a shared start or skip.
+    panel.paint(time >= s.arrival ? index : null, reduced.matches);
   }
   function seek(t) {
-    time = Math.min(total(),Math.max(0,t));
-    if (time>=total()) playing = false;
     frameTime = null;
-    draw();
+    draw(t);
     loop.invalidateScene();
   }
   function skip(step) {
@@ -98,19 +130,28 @@ export function createTour({campus,mapCtrl,layout,layers,loop,stopFollowBus}) {
   }
   function toggle() {
     playing = !playing;
-    seek(time>=total() ? 0 : time);
+    seek(time);
   }
   function update(now) {
     if (!playing || document.hidden) return;
-    if (frameTime!=null) time = Math.min(total(),time+(now-frameTime)/1000);
+    const elapsed=frameTime==null ? 0 : (now-frameTime)/1000;
     frameTime = now;
-    if (time>=total()) playing=false;
-    draw();
+    if (returning) {
+      returning.progress+=Math.min(elapsed,.1)/returning.duration;
+      if (returning.progress>=1) return finish();
+      mapCtrl.setTourPose(returning.at(returning.progress));
+      return;
+    }
+    draw(time+elapsed);
   }
   return {
     open:panel.open, update, exit,
     get active() { return !!saved; },
-    get moving() { return playing && time<shots[index].arrival; },
-    get offset() { return panel.offset; },
+    get moving() { return playing && (!!returning || time<shots[index].arrival); },
+    get offset() {
+      if (!returning) return panel.offset;
+      const {offset,progress:t}=returning;
+      return offset+(homeOffset-offset)*t*t*(3-2*t);
+    },
   };
 }

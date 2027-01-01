@@ -56,6 +56,7 @@ export class AppleMapController {
 
     // Flight animation state
     this._anim = null;
+    this._holdTourHeight = false;
 
     // Pointer / gesture tracking
     this.enabled = true;
@@ -71,6 +72,7 @@ export class AppleMapController {
   }
 
   setExaggeration(exag) {
+    this._holdTourHeight = false;
     this._releaseAnchor();
     this.exaggeration = exag;
   }
@@ -131,6 +133,7 @@ export class AppleMapController {
     this._releaseAnchor();
     Object.assign(this.current,pose);
     Object.assign(this.target,pose);
+    this._holdTourHeight = true;
     this._applyCamera();
   }
 
@@ -454,6 +457,15 @@ export class AppleMapController {
 
   update(now, dt) {
     if (!this.enabled) return;
+    // A tour can frame a roof or a point above the valley. Keep that height
+    // until the next camera movement instead of settling onto the terrain.
+    if (this._holdTourHeight) {
+      const c = this.current, t = this.target;
+      if (this._anim || this._anchor || c.x !== t.x || c.y !== t.y || c.z !== t.z ||
+          c.distance !== t.distance || c.azimuth !== t.azimuth || c.pitch !== t.pitch) {
+        this._holdTourHeight = false;
+      }
+    }
     if (this._anim) {
       const t = this._anim.duration <= 0
         ? 1
@@ -474,7 +486,7 @@ export class AppleMapController {
       const kY = 1 - Math.exp(-10 * safeDt);
 
       // Keep focus height gently tracking terrain relief beneath focus point
-      if (this.sampler) {
+      if (this.sampler && !this._holdTourHeight) {
         this.target.y = this.sampler.sample(this.target.x, this.target.z, this.exaggeration);
       }
 

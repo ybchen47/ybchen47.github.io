@@ -8,22 +8,27 @@
   <link rel="icon" type="image/png" sizes="256x256" href="./assets/map-icon.png?v=0.8" />
   <link rel="apple-touch-icon" sizes="256x256" href="./assets/map-icon.png?v=0.8" />
   <link rel="stylesheet" href="./css/style.css?v=0.10.18" />
-  <link rel="stylesheet" href="./css/tour.css?v=0.10.20" />
+  <link rel="stylesheet" href="./css/tour.css?v=0.10.26" />
   <link rel="modulepreload" href="./vendor/three/three.module.min.js" />
   <link rel="preload" href="./data/terrain.json" as="fetch" crossorigin="anonymous" />
-  <link rel="preload" href="./data/features.json?v=0.10.20" as="fetch" crossorigin="anonymous" />
-  <link rel="preload" href="./data/buildingMeta.json?v=0.10.20" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="./data/features.json?v=0.10.27" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="./data/buildingMeta.json?v=0.10.27" as="fetch" crossorigin="anonymous" />
   <script type="importmap">
     {
       "imports": {
+        "./js/openingBands.js": "./js/openingBands.js?v=0.10.27",
+        "./js/openingWork.js": "./js/openingWork.js?v=0.10.27",
+        "./js/startupTasks.js": "./js/startupTasks.js?v=0.10.27",
+        "./js/vegetation/cover.js": "./js/vegetation/cover.js?v=0.10.27",
+        "./js/transitBatches.js": "./js/transitBatches.js?v=0.10.27",
         "./js/mapPerformance.js": "./js/mapPerformance.js?v=0.10.13",
-        "./js/campusScene.js": "./js/campusScene.js?v=0.10.17",
-        "./js/mapPicking.js": "./js/mapPicking.js?v=0.10.13",
+        "./js/campusScene.js": "./js/campusScene.js?v=0.10.27",
+        "./js/mapPicking.js": "./js/mapPicking.js?v=0.10.23",
         "./js/locationUI.js": "./js/locationUI.js?v=0.10.13",
         "./js/lightingController.js": "./js/lightingController.js?v=0.10.13",
         "./js/mapLayout.js": "./js/mapLayout.js?v=0.10.18",
         "./js/routeController.js": "./js/routeController.js?v=0.10.13",
-        "./js/renderLoop.js": "./js/renderLoop.js?v=0.10.18",
+        "./js/renderLoop.js": "./js/renderLoop.js?v=0.10.27",
         "./js/openHours.js": "./js/openHours.js?v=0.10.13",
         "./js/geo.js": "./js/geo.js?v=0.10.13",
         "./js/locate.js": "./js/locate.js?v=0.10.13",
@@ -33,14 +38,14 @@
         "./js/water.js": "./js/water.js?v=0.10.20",
         "./js/waterGrid.js": "./js/waterGrid.js?v=0.10.17",
         "./js/waterSurface.js": "./js/waterSurface.js?v=0.10.19",
-        "./js/terrain.js": "./js/terrain.js?v=0.10.19",
-        "./js/buildings.js": "./js/buildings.js?v=0.10.17",
+        "./js/terrain.js": "./js/terrain.js?v=0.10.27",
+        "./js/buildings.js": "./js/buildings.js?v=0.10.27",
         "./js/fkhLoop.js": "./js/fkhLoop.js?v=0.10.13",
         "./js/eastBridge.js": "./js/eastBridge.js?v=0.10.13",
         "./js/yiaBridge.js": "./js/yiaBridge.js?v=0.10.13",
         "./js/stairUV.js": "./js/stairUV.js?v=0.10.13",
         "./js/mallPaving.js": "./js/mallPaving.js?v=0.10.20",
-        "./js/roads.js": "./js/roads.js?v=0.10.20",
+        "./js/roads.js": "./js/roads.js?v=0.10.27",
         "./js/landmarks/overview.js": "./js/landmarks/overview.js?v=0.10.20",
         "./js/landmarks/manager.js": "./js/landmarks/manager.js?v=0.10.17",
         "./js/landmarks/kit.js": "./js/landmarks/kit.js?v=0.10.18",
@@ -51,11 +56,11 @@
         "./js/landmarks/east.js": "./js/landmarks/east.js?v=0.10.16",
         "./js/landmarks.js": "./js/landmarks.js?v=0.10.17",
         "./js/stopSign.js": "./js/stopSign.js?v=0.10.13",
-        "./js/transitModels.js": "./js/transitModels.js?v=0.10.13",
-        "./js/buses.js": "./js/buses.js?v=0.10.13",
+        "./js/transitModels.js": "./js/transitModels.js?v=0.10.27",
+        "./js/buses.js": "./js/buses.js?v=0.10.27",
         "./js/liveSchedule.js": "./js/liveSchedule.js?v=0.10.13",
         "./js/driverView.js": "./js/driverView.js?v=0.10.13",
-        "./js/cameraController.js": "./js/cameraController.js?v=0.10.18",
+        "./js/cameraController.js": "./js/cameraController.js?v=0.10.23",
         "./js/routing.js": "./js/routing.js?v=0.10.13",
         "./js/routeRenderer.js": "./js/routeRenderer.js?v=0.10.13",
         "./js/transitPlanner.js": "./js/transitPlanner.js?v=0.10.13",
@@ -63,8 +68,8 @@
         "./js/ui/diningPanel.js": "./js/ui/diningPanel.js?v=0.10.13",
         "./js/ui/sportsPanel.js": "./js/ui/sportsPanel.js?v=0.10.13",
         "./js/ui/dom.js": "./js/ui/dom.js?v=0.10.13",
-        "./js/ui/index.js": "./js/ui/index.js?v=0.10.13",
-        "./js/openingFlight.js": "./js/openingFlight.js?v=0.10.20",
+        "./js/ui/index.js": "./js/ui/index.js?v=0.10.23",
+        "./js/openingFlight.js": "./js/openingFlight.js?v=0.10.27",
         "./js/ui/startup.js": "./js/ui/startup.js?v=0.10.14",
         "./js/ui/inspector.js": "./js/ui/inspector.js?v=0.10.13",
         "./js/ui/mapControls.js": "./js/ui/mapControls.js?v=0.10.13",
@@ -77,13 +82,13 @@
         "./js/ui/stopPanel.js": "./js/ui/stopPanel.js?v=0.10.13",
         "./js/routeSurface.js": "./js/routeSurface.js?v=0.10.13",
         "./js/surface.js": "./js/surface.js?v=0.10.20",
-        "./js/experiences.js": "./js/experiences.js?v=0.10.18",
+        "./js/experiences.js": "./js/experiences.js?v=0.10.27",
         "./js/tour/routes.js": "./js/tour/routes.js?v=0.10.20",
-        "./js/tour/controller.js": "./js/tour/controller.js?v=0.10.20",
-        "./js/tour/flight.js": "./js/tour/flight.js?v=0.10.18",
-        "./js/tour/panel.js": "./js/tour/panel.js?v=0.10.20",
+        "./js/tour/controller.js": "./js/tour/controller.js?v=0.10.25",
+        "./js/tour/flight.js": "./js/tour/flight.js?v=0.10.24",
+        "./js/tour/panel.js": "./js/tour/panel.js?v=0.10.23",
         "./js/vegetation/distant.js": "./js/vegetation/distant.js?v=0.10.20",
-        "./js/vegetation/scene.js": "./js/vegetation/scene.js?v=0.10.20",
+        "./js/vegetation/scene.js": "./js/vegetation/scene.js?v=0.10.27",
         "three": "./vendor/three/three.module.min.js",
         "three/addons/": "./vendor/three/"
       }
@@ -872,6 +877,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=0.10.20"></script>
+  <script type="module" src="./js/main.js?v=0.10.27"></script>
 </body>
 </html>

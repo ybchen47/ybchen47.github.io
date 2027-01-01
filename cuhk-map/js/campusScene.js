@@ -21,7 +21,7 @@ function initialPowerMode() {
 // Spawn geoWorker.js off the main thread for Stage 1 (terrain grid + mesh buffers)
 // and Stage 2 (ground road buffers), returning two separate promises so main thread
 // can build campus buildings + UI in parallel while the worker generates roads.
-function startGeoWorker(terrainData, featuresData, assetVersion, setProgress) {
+function startGeoWorker(terrainData, featuresData, assetVersion, setProgress, approach) {
   if (typeof Worker === 'undefined') return null;
   try {
     const workerUrl = new URL(`./geoWorker.js?v=${encodeURIComponent(assetVersion)}`, import.meta.url);
@@ -58,6 +58,7 @@ function startGeoWorker(terrainData, featuresData, assetVersion, setProgress) {
       roads: featuresData.roads,
       campusOutline: featuresData.campusOutline,
       campusBuildings,
+      approach,
       basins: waterFeatures(featuresData),
     });
     return { terrainPromise, roadsPromise };
@@ -67,7 +68,7 @@ function startGeoWorker(terrainData, featuresData, assetVersion, setProgress) {
 }
 
 export async function buildCampusScene({
-  terrainData, featuresData, assetVersion, setProgress, invalidateScene, onPowerChange,
+  terrainData, featuresData, assetVersion, setProgress, invalidateScene, onPowerChange, approach,
 }) {
   perfMark('cuhk:scene:start');
   const tBuildStart = performance.now();
@@ -86,7 +87,7 @@ export async function buildCampusScene({
   // Kick off off-thread terrain + road geometry pipeline immediately so it runs
   // in parallel with WebGL context init and scene setup on the main thread.
   perfMark('cuhk:workerTerrain:start');
-  const geoJob = startGeoWorker(terrainData, featuresData, assetVersion, setProgress);
+  const geoJob = startGeoWorker(terrainData, featuresData, assetVersion, setProgress, approach);
 
   const wrap = document.getElementById('canvas-wrap');
 

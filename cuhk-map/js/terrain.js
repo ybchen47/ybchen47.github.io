@@ -84,6 +84,7 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
     geom.setIndex(new THREE.BufferAttribute(prebuilt.indices, 1));
     pos = geom.attributes.position;
     count = pos.count;
+    geom.userData.openingBands = prebuilt.openingBands;
     baseY = prebuilt.baseY;
   } else {
     geom = new THREE.PlaneGeometry(width, depth, cols - 1, rows - 1);

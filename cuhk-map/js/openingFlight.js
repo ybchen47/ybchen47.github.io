@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { openingWork } from './openingWork.js';
 import { distantWater } from './water.js';
 
 const SIZE = 129; // scripts/build-approach.py
@@ -123,10 +124,8 @@ function buildRelief(heights, lighting, sea) {
         float edge = mix(.38,1.,reach);
         float detail = smoothstep(.22,.48,progress) * (1. - smoothstep(edge - .42,edge,radius));
         float mist = smoothstep(.64,.94,progress) * smoothstep(.65,1.35,radius);
-        // Reveal the local shelf with its sky fade before the highlands.
-        float bay = smoothstep(230.,820.,world.x)*(1.-smoothstep(.4,.75,shore));
-        detail = max(detail,bay*smoothstep(.31,.79,progress));
-        color = mix(color, backdrop, mist*(1.-bay));
+        // The harbour and land share the same centre-out reveal.
+        color = mix(color, backdrop, mist);
         float alpha = (1. - detail) * (1. - smoothstep(.90,1.,progress));
         gl_FragColor = vec4(color, alpha);
       }`,
@@ -142,6 +141,7 @@ const smooth = THREE.MathUtils.smoothstep;
 function startFlight({ campus, mapCtrl, lighting }, heights) {
   const { camera, scene, terrain, bldgs, roads, landmarks, saving } = campus;
   const relief = heights ? buildRelief(heights, lighting.current, campus.water.sea) : null;
+  const prepareFrame = relief && openingWork(campus);
   const far = camera.far;
   const density = scene.fog.density;
   const lamp = scene.getObjectByName('StreetLamps');
@@ -163,6 +163,7 @@ function startFlight({ campus, mapCtrl, lighting }, heights) {
   document.body.classList.add('approaching');
 
   function setDetails(t) {
+    prepareFrame?.(t);
     terrain.group.visible = !relief || t >= .21;
     landmarks.group.visible = t >= .29;
     roads.group.visible = t >= .35;
@@ -224,5 +225,10 @@ function startFlight({ campus, mapCtrl, lighting }, heights) {
     ready = t >= .84;
   }
 
-  return { update, takeOver, get active() { return active; }, get ready() { return ready; } };
+  return {
+    update, takeOver,
+    get active() { return active; },
+    get ready() { return ready; },
+    get buildingShadowsPending() { return active && !built; },
+  };
 }

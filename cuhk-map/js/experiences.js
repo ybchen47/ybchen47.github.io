@@ -17,7 +17,7 @@ export function bindExperiences(options) {
   async function loadTrees() {
     perfMark('cuhk:vegetation:start');
     const {createVegetation} = await import('./vegetation/scene.js');
-    const scene = await createVegetation(campus,loop.invalidateScene);
+    const scene = await createVegetation(campus,loop.invalidateScene,season.value);
     perfMark('cuhk:vegetation:end');
     perfMeasure('cuhk:vegetation','cuhk:vegetation:start','cuhk:vegetation:end');
     return scene;
@@ -63,7 +63,8 @@ export function bindExperiences(options) {
       ready=true;
       const q = new URLSearchParams(location.search);
       if (q.has('tour') && !/^#(route|q)=/.test(location.hash)) open(q.get('tour'),q.get('stop'));
-      if (plants.checked) configure();
+      // Let the overview landmarks get the first landing frame.
+      if (plants.checked) requestAnimationFrame(()=>{ if (plants.checked && !loading) configure(); });
     },
     get tour(){ return tour; },
     get vegetation(){ return vegetation; },

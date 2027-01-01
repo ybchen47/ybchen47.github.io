@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { paintSign, SIGN_HEIGHT, SIGN_WIDTH, STOP_COLORS } from './stopSign.js';
+import { batch, signPages } from './transitBatches.js';
+import { STOP_COLORS } from './stopSign.js';
 
 const glass = '#1e293b', white = '#ffffff', cream = '#fcfaf2';
 const purple = '#6b3fa0', green = '#1b8a5a';
@@ -215,61 +216,52 @@ export function getSharedHeadlightMaterial() {
   return getHeadlightMaterial();
 }
 
-export function createFleet() {
+export function createFleet(parent) {
   const bodyMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.49, metalness:.08});
   const beamMat = getHeadlightMaterial();
-  const coachBeamGeo = createHeadlightBeamGeometry(4.8, 13.5, 5.9, 0.26);
-  const miniBeamGeo = createHeadlightBeamGeometry(4.4, 11.5, 4.75, 0.26);
-  const roofMats = [];
-  const beamMeshes = [];
-  let currentNight = 0;
-
   const models = [false,true].map(mini => {
     const length = mini ? 3.35 : 5.22;
     const roof = shell([[4.014,1.62,-length,length,.41],[4.14,1.58,-length,length,.42],
       [4.26,1.42,-length+.17,length-.17,.43],[4.31,1.30,-length+.31,length-.31,.42]]);
-    return {body:buildBody(mini),roof};
+    const roofMat = new THREE.MeshStandardMaterial({emissive:0xffffff,roughness:.35});
+    // Three applies the instance tint to diffuse but not to the roof glow.
+    roofMat.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor.rgb;');
+    };
+    const cone = mini ? createHeadlightBeamGeometry(4.4,11.5,4.75,.26) : createHeadlightBeamGeometry(4.8,13.5,5.9,.26);
+    return {items:[],roofMat,base:mini ? .45 : .42,
+      body:batch(parent,buildBody(mini),bodyMat,'Vehicle bodies'),
+      roof:batch(parent,roof,roofMat,'Route roofs'),
+      beam:batch(parent,cone,beamMat,'HeadlightCone',10)};
   });
-
-  const makeVehicle = (mini, color) => {
+  const vehicle = (mini,color)=>{
     const root = new THREE.Group();
     root.name = mini ? 'LightBus' : 'Coach';
-    const model = models[Number(mini)];
-    const body = new THREE.Mesh(model.body,bodyMat);
-    body.castShadow = false;
-    const baseEmissive = mini ? .45 : .42;
-    const roofMat = new THREE.MeshStandardMaterial({
-      color, emissive:color, emissiveIntensity: baseEmissive + currentNight * 0.48, roughness:.35,
-    });
-    roofMats.push({ mat: roofMat, base: baseEmissive });
-    const roof = new THREE.Mesh(model.roof, roofMat);
-
-    const beam = new THREE.Mesh(mini ? miniBeamGeo : coachBeamGeo, beamMat);
-    beam.name = 'HeadlightCone';
-    beam.renderOrder = 10;
-    beam.visible = currentNight > 0.15;
-    beamMeshes.push(beam);
-
-    root.add(body, roof, beam);
     if (mini) root.scale.set(.805,.84,.82);
+    models[Number(mini)].items.push({root,color});
     return root;
   };
-
-  makeVehicle.setNightFactor = (t) => {
-    const f = Math.max(0, Math.min(1, t || 0));
-    currentNight = f;
-    const showBeams = f > 0.15;
-    beamMat.opacity = showBeams ? ((f - 0.15) / 0.85) * 0.68 : 0.0;
-    for (const b of beamMeshes) b.visible = showBeams;
-    for (const item of roofMats) item.mat.emissiveIntensity = item.base + f * 0.48;
+  const setColor=(mesh,i,item)=>mesh.setColorAt(i,item.color);
+  vehicle.update=frustum=>{
+    for (const m of models) {
+      m.body(m.items,frustum,10);
+      m.roof(m.items,frustum,10,setColor);
+      m.beam(beamMat.opacity>0 ? m.items : [],frustum,22);
+    }
   };
-
-  return makeVehicle;
+  vehicle.setNightFactor=t=>{
+    const f = Math.max(0,Math.min(1,t||0));
+    beamMat.opacity=f>.15 ? (f-.15)/.85*.68 : 0;
+    for (const m of models) m.roofMat.emissiveIntensity=m.base+f*.48;
+  };
+  vehicle.setNightFactor(0);
+  return vehicle;
 }
 
 // Model the disc and enamel name board as solids. Both faces use the
 // same sign artwork as the enlarged, accessible stop detail.
-export function createSigns() {
+export function createSigns(parent) {
   const hardware = [false, true].map(mini => {
     const { add, box, rod, finish } = parts();
     const pole = mini ? '#147a4d' : '#424d5c';
@@ -290,27 +282,20 @@ export function createSigns() {
     // The plate centres are 180 artwork units apart.
     box(glass,0,5.38,0,4.65,1.26,.32);
     add(new THREE.CylinderGeometry(1.83,1.83,.32,48).rotateX(halfPi),trim,0,8.08,0);
-    return new THREE.Mesh(finish(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.54}));
+    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.54});
+    return {items:[],draw:batch(parent,finish(),material,'Stop hardware')};
   });
-  const faces = new THREE.PlaneGeometry(SIGN_WIDTH*.015, SIGN_HEIGHT*.015);
-  return stop => {
-    const root = new THREE.Group();
-    root.name = 'Sign_' + stop.id;
-    root.add(hardware[Number(stop.kind === 'minibus')].clone());
-    const canvas = globalThis.document?.createElement('canvas');
-    if (canvas?.getContext) {
-      paintSign(canvas,stop,1);
-      const map = new THREE.CanvasTexture(canvas);
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.anisotropy = 4;
-      const material = new THREE.MeshBasicMaterial({map,alphaTest:.5,toneMapped:false});
-      for (const side of [1,-1]) {
-        const face = new THREE.Mesh(faces,material);
-        face.position.set(0,8.08-(SIGN_HEIGHT/2-126)*.015,side*.17);
-        if (side < 0) face.rotation.y = Math.PI;
-        root.add(face);
-      }
-    }
+  const plates=signPages(parent);
+  const sign=stop=>{
+    const root=new THREE.Group();
+    root.name='Sign_'+stop.id;
+    hardware[Number(stop.kind==='minibus')].items.push({root});
+    plates.add(root,stop);
     return root;
   };
+  sign.update=frustum=>{
+    for (const type of hardware) type.draw(type.items,frustum,12);
+    plates.update(frustum);
+  };
+  return sign;
 }

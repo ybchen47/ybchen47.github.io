@@ -1,3 +1,4 @@
+import { prepareBands } from './openingBands.js';
 import { outsideMall } from './mallPaving.js';
 import { gradeWater } from './waterGrid.js';
 import { stairUV } from './stairUV.js';
@@ -888,6 +889,7 @@ self.onmessage = (e) => {
     gradeWater(displayGrid, basins, roads);
     const waterEnd = performance.now();
     const terrainBufs = buildTerrainBuffers(displayGrid, graded10m);
+    if (e.data.approach) prepareBands(terrainBufs);
     const t4 = performance.now();
 
     const gradedCopy = new Float32Array(graded10m.heights);
@@ -921,6 +923,11 @@ self.onmessage = (e) => {
     self.postMessage({ type: 'progress', pct: 74, text: '連接道路與天橋…' });
     const t5 = performance.now();
     const roadRes = buildRoadBuffers(roads, campusOutline, displayGrid);
+    if (e.data.approach) {
+      for (const layer of Object.values(roadRes.layers)) {
+        for (const part of Object.values(layer)) if (part) prepareBands(part);
+      }
+    }
     const t6 = performance.now();
     self.postMessage(
       {

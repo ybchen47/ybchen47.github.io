@@ -1,3 +1,4 @@
+import { yieldTask } from './startupTasks.js';
 import * as THREE from 'three';
 import { footprintTriangles, splitOnTerrain } from './surface.js';
 import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
@@ -220,11 +221,17 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
   }
   buildMergedContext(contextGeos);
 
-  function loadContextBuildings(extraBuildings, exag = currentExagState) {
+  async function loadContextBuildings(extraBuildings, exag = currentExagState) {
     if (contextMesh || !extraBuildings?.length) return false;
     currentExagState = exag;
     const geos = [];
+    const started = performance.now();
+    let sliceStart = started;
     for (const b of extraBuildings) {
+      if (performance.now() - sliceStart >= (sliceStart - started < 120 ? 4 : 8)) {
+        await yieldTask();
+        sliceStart = performance.now();
+      }
       if (b.campus || !b.o || b.o.length < 3) continue;
       const site = measureSite(b, sampler);
       const bottom = Math.min(b.baseY, site.low * maxExag - lift(site, maxExag)) - 1;

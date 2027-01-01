@@ -14,7 +14,7 @@ import { createLightingController } from './lightingController.js';
 import { createLocationUI } from './locationUI.js';
 import { createRouteController } from './routeController.js';
 
-const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || '0.10.20';
+const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || '0.10.27';
 const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
 const DEBUG_NOW_PARAM = DEBUG_MODE ? new URLSearchParams(window.location.search).get('now') : null;
 if (DEBUG_NOW_PARAM) {
@@ -103,7 +103,7 @@ async function startScene(terrainData, featuresData, startOpening) {
   const loop = createRenderLoop();
   const { invalidateScene, invalidateLayout, invalidateLayers } = loop;
   const campus = await buildCampusScene({
-    terrainData, featuresData, assetVersion: ASSET_VER, setProgress, invalidateScene,
+    terrainData, featuresData, assetVersion: ASSET_VER, setProgress, invalidateScene, approach: Boolean(startOpening),
     onPowerChange: loop.resetFrameTime,
   });
   const { scene, camera, renderer, sunLight, terrain, roads, bldgs, landmarks, sampler } = campus;
@@ -569,13 +569,13 @@ async function startScene(terrainData, featuresData, startOpening) {
         import('./buses.js'),
         DEBUG_NOW_PARAM ? import('./liveSchedule.js') : Promise.resolve(null),
       ])
-        .then(([shuttleData, { buildShuttleSystem }, liveMod]) => {
+        .then(async ([shuttleData, { buildShuttleSystem }, liveMod]) => {
           if (liveMod && DEBUG_NOW_PARAM) {
             const ms = liveMod.parseHKDateTimeMs(DEBUG_NOW_PARAM);
             if (Number.isFinite(ms)) liveMod.setDebugNowOverride(ms);
           }
           perfMark('cuhk:deferredShuttle:start');
-          shuttle = buildShuttleSystem(
+          shuttle = await buildShuttleSystem(
             {
               shuttleRoutes: shuttleData.shuttleRoutes || [],
               shuttleStops: shuttleData.shuttleStops || [],
@@ -920,11 +920,15 @@ async function startScene(terrainData, featuresData, startOpening) {
         perfMark('cuhk:deferredContext:start');
         fetch(`./data/context.json?v=${encodeURIComponent(ASSET_VER)}`)
           .then((r) => (r.ok ? r.json() : null))
-          .then((ctxData) => {
+          .then(async (ctxData) => {
             if (ctxData?.buildings?.length) {
-              bldgs.loadContextBuildings(ctxData.buildings, currentExag);
+              // Fetch the next batch while the context yields. Leave construction
+              // to the scheduled task, or to an explicit request from the UI.
+              Promise.all([loadShuttleData(), import('./buses.js')]).catch(() => {});
+              await bldgs.loadContextBuildings(ctxData.buildings, currentExag);
               bldgs.setContextVisible(contextPref);
-              lighting.requestShadowUpdate();
+              // The approach already refreshes shadows as the roofs settle.
+              if (!loop.buildingShadowsPending) lighting.requestShadowUpdate();
               invalidateScene();
             }
           })
@@ -993,7 +997,7 @@ async function startScene(terrainData, featuresData, startOpening) {
       }
     }
   }
-  const experiences = bindExperiences({ campus, mapCtrl, layout, layers, loop, stopFollowBus });
+  const experiences = bindExperiences({ campus, mapCtrl, layout, layers, loop, stopFollowBus, collapseDrawer: ui.collapseDrawer });
   loop.start({
     experiences,
     campus, layers, mapCtrl, ui, shuttlePref, layout, lighting, flushHover, onFirstFrame,
