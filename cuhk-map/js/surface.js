@@ -96,7 +96,7 @@ export function splitOnTerrain(points, grid, emit, axis = 0) {
 
 // Store unexaggerated elevation in geometry. Scale the mesh about world
 // zero, then translate by the layer's fixed clearance in metres.
-export function surfaceBuilder(sampler, onVertex) {
+export function surfaceBuilder(sampler, onVertex, clip) {
   const positions = [], indices = [];
   function emit(poly) {
     const start = positions.length / 3;
@@ -108,9 +108,8 @@ export function surfaceBuilder(sampler, onVertex) {
       indices.push(start, start + i - 1, start + i);
     }
   }
-  function add(poly) {
-    splitOnTerrain(poly, sampler.grid, emit);
-  }
+  const split = poly => splitOnTerrain(poly, sampler.grid, emit);
+  const add = clip ? clip(split) : split;
   // Clip an entire strip segment in one pass unless it folds at a
   // hairpin. Avoid introducing a diagonal across every grid boundary.
   function quad(a, b, c, d) {

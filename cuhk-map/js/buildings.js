@@ -51,13 +51,21 @@ function applyWindowShader(mat, sharedUniforms, cacheKey, litThreshold, maxInten
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        if (uNightFactor > 0.01 && abs(vWinNormal.y) < 0.5) {
+        #ifdef USE_COLOR
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(.025,.041,.074) * uNightFactor;
+        #endif
+        if (uNightFactor > 0.01 && abs(vWinNormal.y) < 0.5 && vRoofGap > 0.0) {
           vec2 hNorm = normalize(vWinNormal.xz + vec2(1e-5, 0.0));
           vec2 wallTan = vec2(-hNorm.y, hNorm.x);
           float uCoord = dot(vWinPos.xz, wallTan);
           float faceBucket = floor(dot(vWinPos.xz, hNorm) * 0.25);
 
-          float floorF = vWinPos.y / 3.4;
+          #ifdef USE_COLOR
+            // Modeled glazing stores its floor coordinate in the roof mask.
+            float floorF = vRoofGap - 2.0;
+          #else
+            float floorF = vWinPos.y / 3.4;
+          #endif
           float bayF = uCoord / 2.6;
           float floorIdx = floor(floorF);
           float bayIdx = floor(bayF);
@@ -247,6 +255,30 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
   const SPORTS_HIGHLIGHT = new THREE.Color('#0d9488');
 
   function applyVisualState(mesh) {
+    updateMaterial(mesh);
+    // Detailed surfaces carry their own zone tint and architectural joints.
+    if (mesh.material.vertexColors) {
+      mesh.userData.edgeLine.visible = false;
+      if (!mesh.material.emissiveIntensity && !mesh.material.transparent) mesh.material.color.set(0xffffff);
+    }
+  }
+
+  // Keep the actual pick target, metadata, world transform and material alive.
+  // The original shell also gives a clean selection outline at every LOD.
+  const shells = new Map();
+  function setDetail(mesh, geometry) {
+    if (!shells.has(mesh)) shells.set(mesh, mesh.geometry);
+    mesh.geometry = geometry || shells.get(mesh);
+    const colored = Boolean(geometry);
+    if (mesh.material.vertexColors !== colored) {
+      mesh.material.vertexColors = colored;
+      mesh.material.needsUpdate = true;
+    }
+    mesh.userData.edgeLine.visible = !colored;
+    applyVisualState(mesh);
+  }
+
+  function updateMaterial(mesh) {
     const { building, collegeColor } = mesh.userData;
     const mat = mesh.material;
 
@@ -367,7 +399,7 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
     if (prev) applyVisualState(prev);
     if (selectedMesh) {
       applyVisualState(selectedMesh);
-      const haloGeo = new THREE.EdgesGeometry(selectedMesh.geometry, 20);
+      const haloGeo = new THREE.EdgesGeometry(shells.get(selectedMesh) || selectedMesh.geometry, 20);
       selectionHalo = new THREE.LineSegments(haloGeo, selectEdgeMat);
       // Geometry uses world coordinates. Scaling would offset the outline from the walls.
       selectionHalo.raycast = () => {};
@@ -423,9 +455,14 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
     if (contextMesh) contextMesh.material.opacity = .78 * THREE.MathUtils.smoothstep(progress, .18, .93);
   }
 
+  // Standalone landmarks can extend camera clearance without introducing
+  // synthetic buildings into search, routing, labels or the pick list.
+  let landmarkFloor;
+  function setLandmarkFloor(sample) { landmarkFloor = sample; }
+
   // Conservative roof clearance with a gradual approach to the walls.
   function cameraFloor(x, z, exag) {
-    let floor = 0;
+    let floor = landmarkFloor?.(x, z, exag) ?? 0;
     for (const site of footprints) {
       if (!site.b.campus && !contextMesh?.visible) continue;
       const dx = Math.max(0, site.xMin - x, x - site.xMax);
@@ -447,12 +484,14 @@ export function buildBuildings(featuresData, sampler, maxExag, invalidate = () =
   return {
     group,
     cameraFloor,
+    setLandmarkFloor,
     roofHeight(b, exag) {
       const site = campusById.get(b.id)?.userData.site;
       return site ? b.topY + lift(site, exag) : b.gElev * exag + b.h;
     },
     campusMeshes,
     campusById,
+    setDetail,
     setZoneFilter,
     setDiningOnly,
     setSportsOnly,
@@ -504,8 +543,14 @@ function createBuildingGeometry(b, bottom) {
     }
     shape.closePath();
 
-    if (b.i && b.i.length) {
-      for (const holeRing of b.i) {
+    // The aggregate WS Pavilion outline covers the entire slim pool
+    // beside the west wing. Leave a small light well around its bank.
+    // Keep the feature object, route entrances and selection ID intact.
+    const holes = b.id === 'r10266054' && b.i?.length === 1
+      ? [...b.i, [[-270.4,-267.6],[-263.6,-267.6],[-263.6,-252.6],[-270.4,-252.6]]]
+      : b.i;
+    if (holes?.length) {
+      for (const holeRing of holes) {
         if (holeRing.length < 3) continue;
         const hole = new THREE.Path();
         hole.moveTo(holeRing[0][0], -holeRing[0][1]);

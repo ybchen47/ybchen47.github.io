@@ -94,11 +94,11 @@ export function createMapLayout({
     targetRise = retainedRise || rise;
   }
 
-  function positionSheet(dt) {
-    if (lastRise === targetRise) return;
-    const gap = targetRise - lastRise;
+  function positionSheet(dt, rise = targetRise) {
+    if (lastRise === rise) return;
+    const gap = rise - lastRise;
     lastRise = lastRise === undefined || Math.abs(gap) < .25
-      ? targetRise : targetRise - gap * Math.exp(-20 * dt);
+      ? rise : rise - gap * Math.exp(-20 * dt);
     camera.setViewOffset(innerWidth, innerHeight, 0, lastRise, innerWidth, innerHeight);
   }
 

@@ -124,6 +124,16 @@ export class AppleMapController {
     this._applyCamera();
   }
 
+  // Tours and manual input share one state, including projection and
+  // building clearance. A gesture can take over from any interpolated pose.
+  setTourPose(pose) {
+    this.cancelFlight();
+    this._releaseAnchor();
+    Object.assign(this.current,pose);
+    Object.assign(this.target,pose);
+    this._applyCamera();
+  }
+
   cancelFlight() {
     if (this._anim) this.target = { ...this.current };
     this._anim = null;

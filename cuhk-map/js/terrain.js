@@ -1,6 +1,7 @@
 import { trimYiaApproaches } from './yiaBridge.js';
 import * as THREE from 'three';
 import { densifyLine } from './surface.js';
+import { harbourSurface } from './waterSurface.js';
 import { hexToRgb01 } from './lighting.js';
 
 /**
@@ -65,10 +66,10 @@ function createBicubicHeightTexture(srcData, prebuiltHalf = null) {
  * Builds the stylized architectural terrain diorama from Hong Kong 5m DTM data:
  * - Upsampled 5m smooth elevation- & slope-tinted limestone/sage terrain surface
  * - Scheme C 4-tap bicubic DataTexture contour lines (10m minor / 50m major) via shader injection
- * - Architectural geological plinth skirt walls around all 4 edges
- * - Tolo Harbour shoreline blended directly on the terrain surface
+ * - Architectural geological plinth skirt walls along exposed edges
+ * - Level Tolo Harbour surface above the graded seaward cells
  */
-export function buildTerrain(terrainData, contourSourceData = null, prebuilt = null) {
+export function buildTerrain(terrainData, contourSourceData = null, prebuilt = null, water) {
   const { cols, rows, width, depth, xMin, zMin, heights, scale, elevMax } = terrainData;
   const group = new THREE.Group();
   group.name = 'TerrainGroup';
@@ -149,7 +150,6 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
     uHeightTexSize: { value: new THREE.Vector2(texSrc.cols, texSrc.rows) },
     uTerrainOrigin: { value: new THREE.Vector2(xMin, zMin) },
     uTerrainStep: { value: texSrc.step },
-    uSeaColor: { value: new THREE.Vector3(0.51, 0.68, 0.76) },
     uContourColor: { value: new THREE.Vector3(0.24, 0.28, 0.30) },
     uContourAlpha: { value: 1.0 },
   };
@@ -162,7 +162,6 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
   });
 
   // Inject Scheme C 4-tap bilinear bicubic anti-aliased world-elevation contours (10m minor, 50m major)
-  // while keeping shoreline colouring directly on the terrain surface.
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uContourVisible = contourUniforms.uContourVisible;
     shader.uniforms.uExaggeration = contourUniforms.uExaggeration;
@@ -170,7 +169,6 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
     shader.uniforms.uHeightTexSize = contourUniforms.uHeightTexSize;
     shader.uniforms.uTerrainOrigin = contourUniforms.uTerrainOrigin;
     shader.uniforms.uTerrainStep = contourUniforms.uTerrainStep;
-    shader.uniforms.uSeaColor = contourUniforms.uSeaColor;
     shader.uniforms.uContourColor = contourUniforms.uContourColor;
     shader.uniforms.uContourAlpha = contourUniforms.uContourAlpha;
 
@@ -200,7 +198,6 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
         uniform vec2 uHeightTexSize;
         uniform vec2 uTerrainOrigin;
         uniform float uTerrainStep;
-        uniform vec3 uSeaColor;
         uniform vec3 uContourColor;
         uniform float uContourAlpha;
 
@@ -237,10 +234,6 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
       .replace(
         '#include <dithering_fragment>',
         `float meshElev = vRawElev / max(0.01, uExaggeration);
-        // Colour the sea on the same surface so a second water plane
-        // cannot flicker at grazing angles or cover the waterfront path.
-        float shore = smoothstep(0.4, 0.9, meshElev);
-        gl_FragColor.rgb = mix(uSeaColor, gl_FragColor.rgb, shore);
         if (uContourVisible > 0.5 && meshElev > 1.2) {
           float trueElev = sampleBicubicHeight(vTerrainXZ);
           if (trueElev > 1.2) {
@@ -266,8 +259,9 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
   terrainMesh.castShadow = false;
   terrainMesh.name = 'TerrainSurface';
   group.add(terrainMesh);
+  if (water && terrainData.coast) group.add(harbourSurface(water, terrainData));
 
-  // 2. Architectural Diorama Plinth Skirt (4 geological cross-section walls)
+  // 2. Architectural Diorama Plinth Skirt
   const skirtBottom = -34.0;
   const skirtMesh = buildSkirtMesh(cols, rows, pos, skirtBottom);
   group.add(skirtMesh);
@@ -312,14 +306,12 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
 
   function setLighting(state) {
     if (!state) return;
+    water?.setLighting(state);
     if (state.isClassic) {
-      contourUniforms.uSeaColor.value.set(0.51, 0.68, 0.76);
       contourUniforms.uContourColor.value.set(0.24, 0.28, 0.30);
       contourUniforms.uContourAlpha.value = 1.0;
     } else {
-      const [sr, sg, sb] = hexToRgb01(state.seaColor);
       const [cr, cg, cb] = hexToRgb01(state.contourColor);
-      contourUniforms.uSeaColor.value.set(sr, sg, sb);
       contourUniforms.uContourColor.value.set(cr, cg, cb);
       contourUniforms.uContourAlpha.value = state.contourAlpha ?? 1.0;
     }

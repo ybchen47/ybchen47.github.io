@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain, benchRoadCarriageways } from './terrain.js';
 import { buildBuildings } from './buildings.js';
 import { buildRoads } from './roads.js';
+import { createWater } from './water.js';
+import { gradeWater, waterFeatures } from './waterGrid.js';
 import { buildLandmarks } from './landmarks.js';
 import { perfMark, perfMeasure } from './mapPerformance.js';
 
@@ -56,6 +58,7 @@ function startGeoWorker(terrainData, featuresData, assetVersion, setProgress) {
       roads: featuresData.roads,
       campusOutline: featuresData.campusOutline,
       campusBuildings,
+      basins: waterFeatures(featuresData),
     });
     return { terrainPromise, roadsPromise };
   } catch {
@@ -174,6 +177,7 @@ export async function buildCampusScene({
     perfMeasure('cuhk:upsampleTerrain', 'cuhk:upsample:start', 'cuhk:upsample:end');
     perfMark('cuhk:bench:start');
     displayGrid = benchRoadCarriageways(upsampled5m, terrainData, featuresData.roads, featuresData.buildings);
+    gradeWater(displayGrid, waterFeatures(featuresData), featuresData.roads);
     perfMark('cuhk:bench:end');
     perfMeasure('cuhk:benchRoadCarriageways', 'cuhk:bench:start', 'cuhk:bench:end');
   }
@@ -183,7 +187,8 @@ export async function buildCampusScene({
 
   setProgress(62, '加入建築與地標…');
   perfMark('cuhk:buildTerrain:start');
-  const terrain = buildTerrain(displayGrid, graded10m, terrainBufs);
+  const water = createWater();
+  const terrain = buildTerrain(displayGrid, graded10m, terrainBufs, water);
   scene.add(terrain.group);
   perfMark('cuhk:buildTerrain:end');
   perfMeasure('cuhk:buildTerrain', 'cuhk:buildTerrain:start', 'cuhk:buildTerrain:end');
@@ -191,7 +196,7 @@ export async function buildCampusScene({
   // Build landmarks & campus-only buildings on main thread IN PARALLEL while
   // geoWorker finishes Stage 2 (ground road buffers) off-thread!
   perfMark('cuhk:buildLandmarks:start');
-  const landmarks = buildLandmarks(featuresData, sampler);
+  const landmarks = buildLandmarks(featuresData, sampler, water);
   scene.add(landmarks.group);
   perfMark('cuhk:buildLandmarks:end');
   perfMeasure('cuhk:buildLandmarks', 'cuhk:buildLandmarks:start', 'cuhk:buildLandmarks:end');
@@ -267,7 +272,7 @@ export async function buildCampusScene({
 
   return {
     scene, camera, renderer, hemiLight, sunLight, fillLight,
-    terrain, roads, bldgs, landmarks, sampler, workerTimings, publishMetrics,
+    terrain, roads, bldgs, landmarks, water, sampler, workerTimings, publishMetrics,
     get saving() { return saving; },
   };
 }

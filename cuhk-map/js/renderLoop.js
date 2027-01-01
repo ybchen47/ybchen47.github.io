@@ -14,7 +14,7 @@ export function createRenderLoop() {
 
   function start({
     campus, layers, mapCtrl, ui, shuttlePref, layout, lighting, flushHover, onFirstFrame, debugMode,
-    opening: flight, onArrive,
+    opening: flight, onArrive, experiences,
   }) {
     opening = flight;
     const { scene, camera, renderer } = campus;
@@ -34,6 +34,7 @@ export function createRenderLoop() {
 
     const world = new THREE.Matrix4(), projection = new THREE.Matrix4();
     let lastTime = performance.now(), lastDraw = lastTime;
+    let details, loadingDetails = false;
     let firstFrameDone = false, arrived = false;
     const SHOW_STATS = debugMode && new URLSearchParams(window.location.search).get('stats') === '1';
     let statsEl = null;
@@ -49,19 +50,24 @@ export function createRenderLoop() {
       requestAnimationFrame(animate);
       const { driverView, followedBus, shuttle, rail, walkRouting, locate } = layers;
       const driving = Boolean(driverView?.isActive());
-      flushHover(driving || approaching());
+      const {tour,vegetation} = experiences;
+      if (driving && tour?.active) tour.exit(true);
+      const touring = tour?.active;
+      flushHover(driving || approaching() || touring);
       if (now < nextFrame - .75) return;
       const interval = 1000 / (campus.saving ? 30 : 60);
       nextFrame = (now - nextFrame >= interval ? now : nextFrame) + interval;
 
       const dt = (now - lastTime) * .001;
       lastTime = now;
-      const tracking = driving || !!followedBus;
+      const tracking = !touring && (driving || !!followedBus);
       if (opening && !opening.active) opening = null;
       if (opening) {
         opening.update(now);
         // The edge blend continues briefly after the camera settles.
         sceneDirty = true;
+      } else if (touring) {
+        tour.update(now);
       } else if (tracking) {
         shuttle?.update(dt);
         if (driving) driverView.update(dt);
@@ -86,9 +92,19 @@ export function createRenderLoop() {
           panelsDirty = false;
           measurePanels();
         }
-        positionSheet(dt);
+        positionSheet(dt,touring ? tour.offset : undefined);
       }
       camera.updateMatrixWorld();
+      // Arrival precedes the end of the terrain fade. Wait for both the
+      // first render and the complete flight, including manual takeover.
+      if (!loadingDetails && firstFrameDone && !opening?.active) {
+        loadingDetails = true;
+        experiences.ready();
+        import('./landmarks/manager.js').then(({ createDetails }) => {
+          details = createDetails(campus, invalidateScene, lighting.requestShadowUpdate);
+          invalidateScene();
+        }).catch(err => console.warn('Using base campus geometry', err));
+      }
       const moved = !world.equals(camera.matrixWorld) || !projection.equals(camera.projectionMatrix);
       if (moved || tracking || sceneDirty || shuttle?.isAnimating() || Boolean(rail && !shuttlePref.paused) || walkRouting?.renderer.hasRoute()) {
         const elapsed = (now - lastDraw) * .001;
@@ -99,6 +115,9 @@ export function createRenderLoop() {
         if (arrived && (moved || labelsDirty)) shuttle?.orientSigns(camera, driving);
         // Skip paving samples when the joints become subpixel at map scale.
         campus.roads.setPathDetail(driving || mapCtrl.current.distance < innerHeight * (campus.saving ? .4 : .65));
+        details?.update(camera, campus.saving || (touring && tour.moving), lighting.current.nightFactor);
+        vegetation?.update(camera,campus.saving,lighting.current.nightFactor,layers.exaggeration);
+        campus.water.update(elapsed, campus.saving);
         if (!firstFrameDone) perfMark('cuhk:firstRender:start');
         const tRender0 = SHOW_STATS ? performance.now() : 0;
         renderer.render(scene, camera);
@@ -130,7 +149,7 @@ export function createRenderLoop() {
         sceneDirty = false;
       }
       if (!arrived) return;
-      if (!layers.labelsSuppressed && (moved || labelsDirty)) {
+      if (!touring && !layers.labelsSuppressed && (moved || labelsDirty)) {
         layoutLabels();
         labelsDirty = false;
       }

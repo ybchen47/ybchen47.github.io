@@ -1,33 +1,57 @@
 import { escapeHtml } from './ui/dom.js';
 import * as THREE from 'three';
+import { createWater } from './water.js';
+import { bedHeight, waterFeatures, waterKind } from './waterGrid.js';
+import { basinSurface } from './waterSurface.js';
 import { footprintTriangles, surfaceBuilder } from './surface.js';
 
 /**
  * Renders inland water bodies (Lake Ad Excellentiam / 未圓湖 & campus ponds),
  * campus sports stadiums / tracks / courts, and 3D-projected floating zone labels.
  */
-export function buildLandmarks(featuresData, sampler) {
+export function buildLandmarks(featuresData, sampler, water = createWater()) {
   const group = new THREE.Group();
   group.name = 'LandmarksGroup';
   const nightTintTargets = [];
+  let lakeMesh;
+  const basins = waterFeatures(featuresData).map(f => {
+    const kind = waterKind(f);
+    const mesh = basinSurface(water,kind,f.o,bedHeight(f)+.09,f.i);
+    mesh.userData.bed = bedHeight(f);
+    if (kind === 'lake') lakeMesh = mesh;
+    // The western pool shares DTM samples with the service lane. Close its
+    // exposed side with a stone retaining lip instead of raising the road.
+    if (kind === 'pond' && f.o.some(([x,z]) => sampler.sampleRaw(x,z) < mesh.userData.bed-.1)) {
+      const shape = new THREE.Shape(f.o.map(([x,z]) => new THREE.Vector2(x,-z)));
+      const rim = new THREE.ExtrudeGeometry(shape, {
+        depth:1, bevelSegments:1, bevelSize:.15, bevelThickness:.04,
+      });
+      rim.rotateX(-Math.PI/2).translate(0,-1.1,0);
+      const wall = new THREE.Mesh(rim,new THREE.MeshStandardMaterial({color:'#b6b4a7'}));
+      wall.raycast = mesh.raycast;
+      mesh.add(wall);
+    }
+    group.add(mesh);
+    return mesh;
+  });
 
-  function computeNightColor(hex, isWater) {
+  function computeNightColor(hex) {
     const n = parseInt(String(hex).replace('#', ''), 16);
     const sr = ((n >> 16) & 255) / 255;
     const sg = ((n >> 8) & 255) / 255;
     const sb = (n & 255) / 255;
-    const scale = isWater ? 0.26 : 0.34;
-    const mix = isWater ? 0.42 : 0.28;
-    const tr = isWater ? 0.068 : 0.095;
-    const tg = isWater ? 0.145 : 0.145;
-    const tb = isWater ? 0.240 : 0.230;
+    const scale = 0.34;
+    const mix = 0.28;
+    const tr = 0.095;
+    const tg = 0.145;
+    const tb = 0.230;
     const r = Math.min(1, sr * scale * (1 - mix) + tr * mix);
     const g = Math.min(1, sg * scale * (1 - mix) + tg * mix);
     const b = Math.min(1, sb * scale * (1 - mix) + tb * mix);
     return new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
   }
 
-  function addArea(feature, color, height, isWater = false) {
+  function addArea(feature, color, height) {
     const surface = surfaceBuilder(sampler);
     for (const triangle of footprintTriangles(feature.o, feature.i)) surface.add(triangle);
     const mat = new THREE.MeshBasicMaterial({
@@ -38,24 +62,24 @@ export function buildLandmarks(featuresData, sampler) {
     nightTintTargets.push({
       mat,
       orig: mat.color.clone(),
-      night: computeNightColor(color, isWater),
+      night: computeNightColor(color),
     });
     const mesh = new THREE.Mesh(surface.geometry(), mat);
     mesh.position.y = height;
     group.add(mesh);
   }
 
-  for (const lake of featuresData.waters || []) addArea(lake, '#69b4cd', 0.09, true);
   for (const p of featuresData.pitches || []) {
-    if (p.kind === 'swimming_pool') addArea(p, '#67c6db', 0.15, true);
-    else if (p.kind === 'track' || p.sport === 'running' || p.sport === 'athletics') {
-      addArea(p, '#ce9079', 0.11, false);
-    } else if (p.sport === 'tennis' || p.sport === 'basketball') addArea(p, '#76a9a0', 0.14, false);
-    else addArea(p, '#92be8d', 0.16, false);
+    if (p.kind === 'swimming_pool') continue;
+    if (p.kind === 'track' || p.sport === 'running' || p.sport === 'athletics') {
+      addArea(p, '#ce9079', 0.11);
+    } else if (p.sport === 'tennis' || p.sport === 'basketball') addArea(p, '#76a9a0', 0.14);
+    else addArea(p, '#92be8d', 0.16);
   }
 
   function setExaggeration(exag) {
     for (const mesh of group.children) mesh.scale.y = exag;
+    for (const mesh of basins) mesh.position.y = mesh.userData.bed * exag + .09;
   }
 
   function setNightFactor(t) {
@@ -66,7 +90,7 @@ export function buildLandmarks(featuresData, sampler) {
     }
   }
 
-  return { group, setExaggeration, setNightFactor };
+  return { group, water, lakeMesh, setExaggeration, setNightFactor };
 }
 
 /**

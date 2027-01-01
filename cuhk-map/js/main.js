@@ -1,3 +1,4 @@
+import { bindExperiences } from './experiences.js';
 import * as THREE from 'three';
 import { createZoneLabels, createDiningLabels, createSportsLabels } from './landmarks.js';
 import { AppleMapController } from './cameraController.js';
@@ -13,7 +14,7 @@ import { createLightingController } from './lightingController.js';
 import { createLocationUI } from './locationUI.js';
 import { createRouteController } from './routeController.js';
 
-const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || '0.10.15';
+const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || '0.10.20';
 const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
 const DEBUG_NOW_PARAM = DEBUG_MODE ? new URLSearchParams(window.location.search).get('now') : null;
 if (DEBUG_NOW_PARAM) {
@@ -992,7 +993,9 @@ async function startScene(terrainData, featuresData, startOpening) {
       }
     }
   }
+  const experiences = bindExperiences({ campus, mapCtrl, layout, layers, loop, stopFollowBus });
   loop.start({
+    experiences,
     campus, layers, mapCtrl, ui, shuttlePref, layout, lighting, flushHover, onFirstFrame,
     debugMode: DEBUG_MODE, opening: startOpening?.({ campus, mapCtrl, lighting }), onArrive: showInterface,
   });

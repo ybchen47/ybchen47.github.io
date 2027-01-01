@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { distantWater } from './water.js';
 
 const SIZE = 129; // scripts/build-approach.py
 const motionOff = matchMedia('(prefers-reduced-motion: reduce)');
@@ -26,7 +27,7 @@ export function prepareOpening(assetVersion) {
 // A single temporary mesh for Tolo Harbour and the surrounding ridgelines.
 // Project both resolutions with the same camera. Crossfade in world coordinates
 // so a coarser peak can never poke through a campus building.
-function buildRelief(heights, lighting) {
+function buildRelief(heights, lighting, sea) {
   const geo = new THREE.PlaneGeometry(1, 1, SIZE - 1, SIZE - 1);
   const pos = geo.attributes.position;
   const axis = Array.from({ length: SIZE }, (_, i) => {
@@ -49,11 +50,15 @@ function buildRelief(heights, lighting) {
       coast: { value: coast },
       progress: { value: 0 },
       night: { value: lighting.nightFactor },
-      seaTint: { value: new THREE.Color(lighting.seaColor).convertLinearToSRGB() },
+      twilight: { value: 1-THREE.MathUtils.smoothstep(lighting.altDeg,-4,18) },
+      ...sea.shared,
+      seaTint: sea.uDeep,
+      seaShelf: sea.uShallow,
       backdrop: { value: new THREE.Color(lighting.bgColor).convertLinearToSRGB() },
     },
     vertexShader: `
       uniform vec3 seaTint;
+      uniform float twilight;
       uniform float night;
       uniform float progress;
       varying vec2 coastUV;
@@ -77,13 +82,17 @@ function buildRelief(heights, lighting) {
         land *= .79 + .39 * sun;
         float haze = .75 * smoothstep(1650.,11500.,length(world)) + .08 * (1. - rise);
         land = mix(land, vec3(.87,.91,.94), haze);
+        // Match the warm dimming of the local terrain during the reveal.
+        land = mix(land, land*vec3(.52,.40,.44)+vec3(.035,.014,.018), twilight*(1.-night));
         sea = seaTint + vec3(.045,.035,.025) * (haze - .6 * (1. - rise)) * (1. - night);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x, h * relief, position.z, 1.);
       }`,
     fragmentShader: `
+      ${distantWater}
       uniform float progress;
       uniform float night;
       uniform sampler2D coast;
+      uniform vec3 seaShelf;
       uniform vec3 backdrop;
       varying vec2 coastUV;
       varying vec2 world;
@@ -92,9 +101,13 @@ function buildRelief(heights, lighting) {
       varying vec3 sea;
       void main() {
         float shore = texture2D(coast, coastUV).r;
-        float aa = max(.026, fwidth(shore));
-        float shallows = smoothstep(.06,.54,shore) * (1. - night) * (1. - smoothstep(.28,.64,progress));
-        vec3 water = sea + vec3(.103,.079,.045) * shallows;
+        float aa = max(.036, fwidth(shore));
+        float shallows = smoothstep(.02,.55,shore);
+        vec3 water = mix(sea,seaShelf,.85*shallows);
+        if (shore < .54+aa && uStill < .5) {
+          vec3 eye = cameraPosition-vec3(world.x,0.,world.y);
+          water += offshore(world,normalize(eye),length(eye),shallows);
+        }
         vec3 ground = mix(land, land * vec3(.10,.16,.24) + vec3(.01,.024,.055), night);
         vec3 color = mix(water, ground, smoothstep(.54-aa,.54+aa,shore));
         // Thin ink contours fade out where the projected spacing gets too tight.
@@ -110,7 +123,10 @@ function buildRelief(heights, lighting) {
         float edge = mix(.38,1.,reach);
         float detail = smoothstep(.22,.48,progress) * (1. - smoothstep(edge - .42,edge,radius));
         float mist = smoothstep(.64,.94,progress) * smoothstep(.65,1.35,radius);
-        color = mix(color, backdrop, mist);
+        // Reveal the local shelf with its sky fade before the highlands.
+        float bay = smoothstep(230.,820.,world.x)*(1.-smoothstep(.4,.75,shore));
+        detail = max(detail,bay*smoothstep(.31,.79,progress));
+        color = mix(color, backdrop, mist*(1.-bay));
         float alpha = (1. - detail) * (1. - smoothstep(.90,1.,progress));
         gl_FragColor = vec4(color, alpha);
       }`,
@@ -125,7 +141,7 @@ const smooth = THREE.MathUtils.smoothstep;
 
 function startFlight({ campus, mapCtrl, lighting }, heights) {
   const { camera, scene, terrain, bldgs, roads, landmarks, saving } = campus;
-  const relief = heights ? buildRelief(heights, lighting.current) : null;
+  const relief = heights ? buildRelief(heights, lighting.current, campus.water.sea) : null;
   const far = camera.far;
   const density = scene.fog.density;
   const lamp = scene.getObjectByName('StreetLamps');

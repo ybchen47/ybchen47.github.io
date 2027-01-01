@@ -1,3 +1,5 @@
+import { outsideMall } from './mallPaving.js';
+import { gradeWater } from './waterGrid.js';
 import { stairUV } from './stairUV.js';
 import { drawEastApproach } from './eastBridge.js';
 import { FKH_RADIUS, fkhLane, mainRoadEnds, drawLaneTaper } from './fkhLoop.js';
@@ -658,7 +660,7 @@ function shareCorners(vertices, indices) {
   return vertices.slice(0, end);
 }
 
-function makeRawSurface(sampleRaw, grid, onVertex) {
+function makeRawSurface(sampleRaw, grid, onVertex, clip) {
   const positions = [], indices = [];
   function emit(poly) {
     const start = positions.length / 3;
@@ -671,9 +673,8 @@ function makeRawSurface(sampleRaw, grid, onVertex) {
       indices.push(start, start + i - 1, start + i);
     }
   }
-  function add(poly) {
-    splitOnTerrain(poly, grid, emit);
-  }
+  const split = poly => splitOnTerrain(poly, grid, emit);
+  const add = clip ? clip(split) : split;
   function quad(a, b, c, d) {
     const cross = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
     const sign = Math.sign(cross(a, b, c));
@@ -806,8 +807,9 @@ function buildRoadBuffers(roadsData, campusOutline, displayGrid) {
     const lines = roadsData[tier];
     if (!lines?.length) continue;
     const stairs = tier === 'steps' ? stairUV(spec.width, sampleRaw) : null;
-    const deck = makeRawSurface(sampleRaw, grid, stairs?.onVertex);
-    const edge = makeRawSurface(sampleRaw, grid);
+    const clip = tier === 'footpath' || tier === 'steps' ? outsideMall : null;
+    const deck = makeRawSurface(sampleRaw, grid, stairs?.onVertex, clip);
+    const edge = makeRawSurface(sampleRaw, grid, null, clip);
     const marks = (spec.dash || tier === 'rail') ? makeRawSurface(sampleRaw, grid) : null;
     const radius = spec.width / 2;
     const border = radius + (radius < 1.5 ? 0.18 : 0.38);
@@ -873,7 +875,7 @@ function buildRoadBuffers(roadsData, campusOutline, displayGrid) {
 
 self.onmessage = (e) => {
   try {
-    const { terrainData, roads, campusOutline, campusBuildings } = e.data;
+    const { terrainData, roads, campusOutline, campusBuildings, basins } = e.data;
 
     self.postMessage({ type: 'progress', pct: 44, text: '建立山坡地形…' });
     const t0 = performance.now();
@@ -883,6 +885,8 @@ self.onmessage = (e) => {
     const t2 = performance.now();
     const displayGrid = benchRoadCarriageways(upsampled5m, terrainData, roads, campusBuildings);
     const t3 = performance.now();
+    gradeWater(displayGrid, basins, roads);
+    const waterEnd = performance.now();
     const terrainBufs = buildTerrainBuffers(displayGrid, graded10m);
     const t4 = performance.now();
 
@@ -898,7 +902,8 @@ self.onmessage = (e) => {
           gradeMs: +(t1 - t0).toFixed(1),
           upsampleMs: +(t2 - t1).toFixed(1),
           benchMs: +(t3 - t2).toFixed(1),
-          terrainBufMs: +(t4 - t3).toFixed(1),
+          waterGradeMs: +(waterEnd - t3).toFixed(1),
+          terrainBufMs: +(t4 - waterEnd).toFixed(1),
         },
       },
       [

@@ -5693,3 +5693,10 @@ html[data-theme="night"] .sd-season-group.is-current {
   .drawer-tab { font-size: 11px; gap: 2.5px; }
   .drawer-tab svg { width: 13.5px; height: 13.5px; }
 }
+
+.tree-settings { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.tree-settings select {
+  font:inherit; font-size:12px; color:var(--text-main); background:var(--surface-solid);
+  padding:6px; max-width:55%; border:1px solid var(--border); border-radius:9px;
+}
+.tree-settings select:disabled { opacity:.5; }

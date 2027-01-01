@@ -1,3 +1,4 @@
+import { outsideMall } from './mallPaving.js';
 import { stairUV } from './stairUV.js';
 import { drawEastApproach } from './eastBridge.js';
 import { FKH_RADIUS, fkhLane, mainRoadEnds, drawLaneTaper } from './fkhLoop.js';
@@ -192,8 +193,9 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
       layers[tier] = layer;
       group.add(layer);
       const stairs = tier === 'steps' ? stairUV(spec.width, sampler.sampleRaw) : null;
-      const deck = surfaceBuilder(sampler, stairs?.onVertex);
-      const edge = surfaceBuilder(sampler);
+      const clip = tier === 'footpath' || tier === 'steps' ? outsideMall : null;
+      const deck = surfaceBuilder(sampler, stairs?.onVertex, clip);
+      const edge = surfaceBuilder(sampler, null, clip);
       const marks = surfaceBuilder(sampler);
       const radius = spec.width / 2;
       const border = radius + (radius < 1.5 ? 0.18 : 0.38);
