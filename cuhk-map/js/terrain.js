@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { densifyLine } from './surface.js';
 import { harbourSurface } from './waterSurface.js';
 import { hexToRgb01 } from './lighting.js';
+import { computeTerrainSurface } from './terrainSurface.js';
 
 /**
  * Exact O(1) height sampler matching Three.js PlaneGeometry triangulation.
@@ -63,14 +64,73 @@ function createBicubicHeightTexture(srcData, prebuiltHalf = null) {
 }
 
 /**
+ * Generates a compact, seamless tileable 128x128 RGBA mipmapped noise texture
+ * (~85 KB VRAM including mipmaps) for distance-attenuated close-up terrain surface
+ * nuance (meadow variation, matte foliage grain, limestone/rock speckle).
+ */
+function createTerrainNoiseTexture() {
+  const N = 128;
+  const data = new Uint8Array(N * N * 4);
+  const hashP = (ix, iz, period, seed) => {
+    const wx = ((ix % period) + period) % period;
+    const wz = ((iz % period) + period) % period;
+    let h = (Math.imul(wx, 374761393) + Math.imul(wz, 668265263) + Math.imul(seed, 1442695041)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const periodicNoise = (x, z, period, seed) => {
+    const sx = (x / N) * period;
+    const sz = (z / N) * period;
+    const ix = Math.floor(sx), iz = Math.floor(sz);
+    const fx = sx - ix, fz = sz - iz;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uz = fz * fz * (3 - 2 * fz);
+    const a = hashP(ix, iz, period, seed);
+    const b = hashP(ix + 1, iz, period, seed);
+    const c = hashP(ix, iz + 1, period, seed);
+    const d = hashP(ix + 1, iz + 1, period, seed);
+    return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uz;
+  };
+
+  for (let z = 0; z < N; z++) {
+    for (let x = 0; x < N; x++) {
+      const idx = (z * N + x) * 4;
+      // R: smooth macro organic blotch (meadow / shrub patch modulation)
+      const r = periodicNoise(x, z, 6, 1) * 0.62 + periodicNoise(x, z, 12, 2) * 0.38;
+      // G: fine soft botanical / sand-table matte grain
+      const g = periodicNoise(x, z, 18, 3) * 0.52 + periodicNoise(x, z, 36, 4) * 0.48;
+      // B: crisp mineral / granite / architectural stone micro-grain
+      const b = periodicNoise(x, z, 28, 5) * 0.45 + periodicNoise(x, z, 56, 6) * 0.55;
+      // A: phase-offset secondary organic variation to break periodicity
+      const a = periodicNoise(x, z, 10, 7) * 0.55 + periodicNoise(x, z, 24, 8) * 0.45;
+      data[idx]     = Math.round(r * 255);
+      data[idx + 1] = Math.round(g * 255);
+      data[idx + 2] = Math.round(b * 255);
+      data[idx + 3] = Math.round(a * 255);
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 2;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
  * Builds the stylized architectural terrain diorama from Hong Kong 5m DTM data:
- * - Upsampled 5m smooth elevation- & slope-tinted limestone/sage terrain surface
- * - Scheme C 4-tap bicubic DataTexture contour lines (10m minor / 50m major) via shader injection
+ * - Upsampled 5m smooth elevation-, slope-, aspect-, and transition-shaded terrain surface
+ * - Mipmapped low-intensity distance-attenuated surface texture (uniform far, refined near)
+ * - Scheme C 4-tap bicubic DataTexture contour lines with Nyquist anti-moiré & zoom adaptation
  * - Architectural geological plinth skirt walls along exposed edges
  * - Level Tolo Harbour surface above the graded seaward cells
  */
-export function buildTerrain(terrainData, contourSourceData = null, prebuilt = null, water) {
-  const { cols, rows, width, depth, xMin, zMin, heights, scale, elevMax } = terrainData;
+export function buildTerrain(terrainData, contourSourceData = null, prebuilt = null, water = null, surfaceCtx = null) {
+  const { cols, rows, width, depth, xMin, zMin, heights, scale } = terrainData;
   const group = new THREE.Group();
   group.name = 'TerrainGroup';
 
@@ -81,6 +141,9 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
     geom.setAttribute('position', new THREE.BufferAttribute(prebuilt.positions, 3));
     geom.setAttribute('normal', new THREE.BufferAttribute(prebuilt.normals, 3));
     geom.setAttribute('color', new THREE.BufferAttribute(prebuilt.colors, 3));
+    if (prebuilt.surfaceInfo) {
+      geom.setAttribute('aTerrainInfo', new THREE.Uint8BufferAttribute(prebuilt.surfaceInfo, 4, true));
+    }
     geom.setIndex(new THREE.BufferAttribute(prebuilt.indices, 1));
     pos = geom.attributes.position;
     count = pos.count;
@@ -101,48 +164,22 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
     }
     geom.computeVertexNormals();
 
-    // Compute refined architectural elevation + slope tinting
-    const normals = geom.attributes.normal;
-    const colors = new Float32Array(count * 3);
-
-    const cSea = new THREE.Color('#c2d3dc');
-    const cCoast = new THREE.Color('#e4e4dc');
-    const cMidHill = new THREE.Color('#d2ddd0');
-    const cHighHill = new THREE.Color('#b4c7af');
-    const cRidge = new THREE.Color('#9db597');
-    const cSteepRock = new THREE.Color('#cfc9be');
-    const tmp = new THREE.Color();
-
-    for (let i = 0; i < count; i++) {
-      const h = baseY[i];
-      const ny = normals.getY(i);
-      const slope = Math.max(0, Math.min(1, 1.0 - ny));
-
-      if (h <= 0.15) {
-        tmp.copy(cSea);
-      } else if (h < 22) {
-        tmp.copy(cCoast).lerp(cMidHill, h / 22);
-      } else if (h < 105) {
-        tmp.copy(cMidHill).lerp(cHighHill, (h - 22) / 83);
-      } else {
-        const t = Math.min(1, (h - 105) / Math.max(1, elevMax - 105));
-        tmp.copy(cHighHill).lerp(cRidge, t);
-      }
-
-      // Subtle exposed limestone tone on steeper slopes
-      if (h > 1.0 && slope > 0.08) {
-        tmp.lerp(cSteepRock, Math.min(0.42, (slope - 0.08) * 1.4));
-      }
-
-      colors[i * 3] = tmp.r;
-      colors[i * 3 + 1] = tmp.g;
-      colors[i * 3 + 2] = tmp.b;
-    }
+    const { colors, surfaceInfo } = computeTerrainSurface({
+      terrainData,
+      baseY,
+      normals: geom.attributes.normal.array,
+      campusBuildings: surfaceCtx?.campusBuildings || null,
+      roads: surfaceCtx?.roads || null,
+      basins: surfaceCtx?.basins || null,
+      isOverpassSpan,
+    });
     geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geom.setAttribute('aTerrainInfo', new THREE.Uint8BufferAttribute(surfaceInfo, 4, true));
   }
 
   const texSrc = contourSourceData || terrainData;
   const heightTex = createBicubicHeightTexture(texSrc, prebuilt?.heightTexHalf || null);
+  const noiseTex = createTerrainNoiseTexture();
 
   const contourUniforms = {
     uContourVisible: { value: 1.0 },
@@ -153,16 +190,26 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
     uTerrainStep: { value: texSrc.step },
     uContourColor: { value: new THREE.Vector3(0.24, 0.28, 0.30) },
     uContourAlpha: { value: 1.0 },
+    uNoiseTex: { value: noiseTex },
+    uTerrainDetail: { value: 1.0 },
+    uNightFactor: { value: 0.0 },
   };
+
+  let aoShared = null;
+  function attachAO(shared) {
+    aoShared = shared;
+  }
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.9,
+    roughness: 0.91,
     metalness: 0.02,
     flatShading: false,
   });
 
-  // Inject Scheme C 4-tap bilinear bicubic anti-aliased world-elevation contours (10m minor, 50m major)
+  // Inject distance-attenuated surface nuance, adaptive anti-moiré bicubic contours,
+  // and lightweight world-space Ambient Occlusion & Contact Shadows (zero extra draw calls).
+  mat.customProgramCacheKey = () => 'cuhk-terrain-surface-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uContourVisible = contourUniforms.uContourVisible;
     shader.uniforms.uExaggeration = contourUniforms.uExaggeration;
@@ -172,19 +219,33 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
     shader.uniforms.uTerrainStep = contourUniforms.uTerrainStep;
     shader.uniforms.uContourColor = contourUniforms.uContourColor;
     shader.uniforms.uContourAlpha = contourUniforms.uContourAlpha;
+    shader.uniforms.uNoiseTex = contourUniforms.uNoiseTex;
+    shader.uniforms.uTerrainDetail = contourUniforms.uTerrainDetail;
+    shader.uniforms.uNightFactor = contourUniforms.uNightFactor;
+    shader.uniforms.uAoTex = aoShared ? aoShared.uAoTex : { value: heightTex };
+    shader.uniforms.uAoOrigin = aoShared ? aoShared.uAoOrigin : { value: new THREE.Vector2(xMin, zMin) };
+    shader.uniforms.uAoInvExtent = aoShared ? aoShared.uAoInvExtent : { value: new THREE.Vector2(1 / width, 1 / depth) };
+    shader.uniforms.uAoStrength = aoShared ? aoShared.uAoStrength : { value: 0.0 };
+    shader.uniforms.uAoReveal = aoShared ? aoShared.uAoReveal : { value: 0.0 };
+    shader.uniforms.uAoTint = aoShared ? aoShared.uAoTint : { value: new THREE.Color('#5a6d85') };
 
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
+        attribute vec4 aTerrainInfo;
         varying float vRawElev;
-        varying vec2 vTerrainXZ;`
+        varying vec2 vTerrainXZ;
+        varying vec3 vTerrainWorld;
+        varying vec4 vTerrainInfo;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vRawElev = position.y;
-        vTerrainXZ = vec2(position.x, position.z);`
+        vTerrainXZ = vec2(position.x, position.z);
+        vTerrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vTerrainInfo = aTerrainInfo;`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -193,6 +254,8 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
         `#include <common>
         varying float vRawElev;
         varying vec2 vTerrainXZ;
+        varying vec3 vTerrainWorld;
+        varying vec4 vTerrainInfo;
         uniform float uContourVisible;
         uniform float uExaggeration;
         uniform sampler2D uHeightTex;
@@ -201,6 +264,15 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
         uniform float uTerrainStep;
         uniform vec3 uContourColor;
         uniform float uContourAlpha;
+        uniform sampler2D uNoiseTex;
+        uniform float uTerrainDetail;
+        uniform float uNightFactor;
+        uniform sampler2D uAoTex;
+        uniform vec2 uAoOrigin;
+        uniform vec2 uAoInvExtent;
+        uniform float uAoStrength;
+        uniform float uAoReveal;
+        uniform vec3 uAoTint;
 
         // GPU Gems 2: 4 bilinear texture taps for smooth C2 bicubic B-spline elevation
         float sampleBicubicHeight(vec2 worldXZ) {
@@ -233,21 +305,100 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
         }`
       )
       .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          float elevRaw = vRawElev / max(0.01, uExaggeration);
+          float landM = smoothstep(0.25, 1.25, elevRaw);
+          if (landM > 0.005 && uTerrainDetail > 0.01) {
+            float camDistT = length(cameraPosition - vTerrainWorld);
+            float nightSoft = 1.0 - 0.55 * uNightFactor;
+            float midFade = (1.0 - smoothstep(520.0, 1480.0, camDistT)) * landM * uTerrainDetail * nightSoft;
+            float nearFade = (1.0 - smoothstep(130.0, 520.0, camDistT)) * landM * uTerrainDetail * nightSoft;
+
+            if (midFade > 0.005) {
+              // Dual non-commensurate rotated UV sampling eliminates any visible tiling
+              vec4 nA = texture2D(uNoiseTex, vTerrainXZ * 0.0112);
+              vec2 rotXZ = vec2(vTerrainXZ.x * 0.80 - vTerrainXZ.y * 0.60, vTerrainXZ.x * 0.60 + vTerrainXZ.y * 0.80);
+              vec4 nB = texture2D(uNoiseTex, rotXZ * 0.043);
+
+              float apronM = vTerrainInfo.r;
+              float rockM = vTerrainInfo.b;
+
+              // Subtle mid-range organic botanical hue/tone drift (suppressed on building aprons)
+              float patchV = ((nA.r * 0.62 + nB.a * 0.38) - 0.5) * 2.0;
+              vec3 warmCool = mix(vec3(0.968, 0.992, 1.005), vec3(1.028, 1.012, 0.978), clamp(patchV * 0.5 + 0.5, 0.0, 1.0));
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * warmCool, midFade * (1.0 - apronM * 0.78) * 0.75);
+
+              // Fine close-up architectural diorama matte grain (fades completely in far overview)
+              if (nearFade > 0.005) {
+                float grassGrain = (nB.g - 0.5) * 0.068;
+                float rockGrain  = (nB.b - 0.5) * 0.095;
+                float apronGrain = (nB.b - 0.5) * 0.032;
+                float micro = mix(mix(grassGrain, rockGrain, rockM), apronGrain, apronM);
+                diffuseColor.rgb *= (1.0 + micro * nearFade);
+              }
+            }
+          }
+        }`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(mix(mix(0.93, 0.88, vTerrainInfo.b), 0.83, vTerrainInfo.r), 0.78, 0.96);`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+        {
+          float aoEff = uAoStrength * uAoReveal;
+          if (aoEff > 0.005) {
+            float meshElevAo = vRawElev / max(0.01, uExaggeration);
+            float landMask = smoothstep(0.15, 0.85, meshElevAo);
+            vec2 aoUv = (vTerrainXZ - uAoOrigin) * uAoInvExtent;
+            float occ = texture2D(uAoTex, clamp(aoUv, 0.001, 0.999)).r * landMask;
+            reflectedLight.indirectDiffuse *= mix(vec3(1.0), uAoTint, clamp(occ * 0.78 * aoEff, 0.0, 0.62));
+            reflectedLight.directDiffuse *= mix(vec3(1.0), uAoTint, clamp(occ * 0.36 * aoEff, 0.0, 0.32));
+          }
+        }`
+      )
+      .replace(
         '#include <dithering_fragment>',
         `float meshElev = vRawElev / max(0.01, uExaggeration);
         if (uContourVisible > 0.5 && meshElev > 1.2) {
           float trueElev = sampleBicubicHeight(vTerrainXZ);
           if (trueElev > 1.2) {
+            float camDistC = length(cameraPosition - vTerrainWorld);
             float minorStep = 10.0;
             float majorStep = 50.0;
 
-            float fMinor = abs(fract(trueElev / minorStep - 0.5) - 0.5) / max(fwidth(trueElev / minorStep), 0.0005);
-            float lineMinor = 1.0 - smoothstep(0.0, 1.35, fMinor);
+            float fwMinor = max(fwidth(trueElev / minorStep), 0.0005);
+            float fwMajor = max(fwidth(trueElev / majorStep), 0.0005);
 
-            float fMajor = abs(fract(trueElev / majorStep - 0.5) - 0.5) / max(fwidth(trueElev / majorStep), 0.0005);
-            float lineMajor = 1.0 - smoothstep(0.0, 1.55, fMajor);
+            // Nyquist anti-moiré suppression on steep cliffs and far overviews
+            float nyqMinor = 1.0 - smoothstep(0.16, 0.38, fwMinor);
+            float nyqMajor = 1.0 - smoothstep(0.18, 0.44, fwMajor);
 
-            float alpha = max(lineMinor * 0.14, lineMajor * 0.30) * uContourAlpha;
+            // Zoom-adaptive line width: delicate drafting hairlines up close, crisp at mid-range
+            float closeFactor = smoothstep(140.0, 420.0, camDistC);
+            float wMinor = mix(1.05, 1.26, closeFactor);
+            float wMajor = mix(1.24, 1.46, closeFactor);
+
+            float fMinor = abs(fract(trueElev / minorStep - 0.5) - 0.5) / fwMinor;
+            float lineMinor = (1.0 - smoothstep(0.0, wMinor, fMinor)) * nyqMinor;
+
+            float fMajor = abs(fract(trueElev / majorStep - 0.5) - 0.5) / fwMajor;
+            float lineMajor = (1.0 - smoothstep(0.0, wMajor, fMajor)) * nyqMajor;
+
+            // Adaptive opacity: softer close-up, clean mid-range, minor lines fade smoothly afar
+            float closeSoften = mix(0.56, 1.0, closeFactor);
+            float farFadeMinor = 1.0 - smoothstep(1050.0, 2100.0, camDistC);
+            float farFadeMajor = 1.0 - smoothstep(2300.0, 4400.0, camDistC);
+            float apronAtten = 1.0 - 0.55 * vTerrainInfo.r;
+
+            float alphaMinor = lineMinor * 0.115 * closeSoften * farFadeMinor * apronAtten;
+            float alphaMajor = lineMajor * 0.245 * mix(0.68, 1.0, closeFactor) * farFadeMajor * (1.0 - 0.32 * vTerrainInfo.r);
+            float alpha = max(alphaMinor, alphaMajor) * uContourAlpha;
             gl_FragColor.rgb = mix(gl_FragColor.rgb, uContourColor, alpha);
           }
         }
@@ -317,18 +468,27 @@ export function buildTerrain(terrainData, contourSourceData = null, prebuilt = n
       contourUniforms.uContourAlpha.value = state.contourAlpha ?? 1.0;
     }
     const nf = state.nightFactor || 0;
+    contourUniforms.uNightFactor.value = nf;
     skirtMesh.material.color.copy(daySkirtCol).lerp(nightSkirtCol, nf);
     basePlateMat.color.copy(dayBaseCol).lerp(nightBaseCol, nf);
+  }
+
+  function setPowerSaving(saving) {
+    contourUniforms.uTerrainDetail.value = saving ? 0.55 : 1.0;
   }
 
   return {
     group,
     terrainMesh,
+    heightTex,
+    contourSource: texSrc,
+    attachAO,
     vertexCount: count,
     setExaggeration,
     setContoursVisible,
     setPlinthVisible,
     setLighting,
+    setPowerSaving,
   };
 }
 

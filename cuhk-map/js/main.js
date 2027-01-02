@@ -14,7 +14,7 @@ import { createLightingController } from './lightingController.js';
 import { createLocationUI } from './locationUI.js';
 import { createRouteController } from './routeController.js';
 
-const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || '0.10.27';
+const ASSET_VER = new URL(import.meta.url).searchParams.get('v') || '0.10.33';
 const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
 const DEBUG_NOW_PARAM = DEBUG_MODE ? new URLSearchParams(window.location.search).get('now') : null;
 if (DEBUG_NOW_PARAM) {
@@ -235,7 +235,9 @@ async function startScene(terrainData, featuresData, startOpening) {
     lighting.requestShadowUpdate();
     mapCtrl.setExaggeration(exag);
     terrain.setExaggeration(exag);
+    campus.ao?.setExaggeration(exag);
     roads.setExaggeration(exag);
+    campus.terraces?.setExaggeration(exag);
     railStationPos.y = sampler.sampleRaw(railStationPos.x, railStationPos.z) * exag + 6;
     rail?.setExaggeration(exag);
     landmarks.setExaggeration(exag);
@@ -273,10 +275,11 @@ async function startScene(terrainData, featuresData, startOpening) {
   const mapCtrl = new AppleMapController(camera, renderer.domElement, sampler, {
     cameraFloor: bldgs.cameraFloor,
     pickAnchor(raycaster) {
-      const hits = raycaster.intersectObjects(bldgs.campusMeshes, false);
+      const hits = bldgs.pickBuildings(raycaster);
       const context = bldgs.group.getObjectByName('ContextBuildings');
       if (context?.visible) raycaster.intersectObject(context, false, hits);
       raycaster.intersectObject(terrain.terrainMesh, false, hits);
+      hits.sort((a, b) => a.distance - b.distance);
       return hits[0]?.point;
     },
     onUserInteract: () => {
@@ -587,6 +590,7 @@ async function startScene(terrainData, featuresData, startOpening) {
             focusStop
           );
           if (!loop.approaching()) scene.add(shuttle.group);
+          roads.addShuttleStopMarkings(shuttleData);
           shuttle.setViewHeight(window.innerHeight);
           layout.measureBadgeElements(stopLabelsLayer.querySelectorAll('.stop-map-label'));
 
@@ -871,9 +875,18 @@ async function startScene(terrainData, featuresData, startOpening) {
     return routes.ensureRouting();
   }
 
+  function openSportsFacilityById(facilityId) {
+    if (!facilityId) return;
+    ui.setDrawerTab('sports');
+    ensureSportsPanel().then((sp) => {
+      const fac = sp?.getFacilities?.().find((f) => f.id === facilityId);
+      if (fac) sp.openDetail(fac, true);
+    });
+  }
+
   lighting.initialize();
   const flushHover = bindMapPicking({
-    campus, layers, ui, locationUI, ensureRouting, startFollowBus, stopFollowBus, focusStop, focusRail,
+    campus, layers, ui, locationUI, ensureRouting, startFollowBus, stopFollowBus, focusStop, focusRail, openSportsFacilityById,
   });
 
   if (DEBUG_MODE) {
@@ -885,6 +898,7 @@ async function startScene(terrainData, featuresData, startOpening) {
       rail: null,
       driverView: null,
       featuresMeta: featuresData.meta,
+      applyExaggeration,
     };
     campus.publishMetrics();
   }
@@ -926,6 +940,7 @@ async function startScene(terrainData, featuresData, startOpening) {
               // to the scheduled task, or to an explicit request from the UI.
               Promise.all([loadShuttleData(), import('./buses.js')]).catch(() => {});
               await bldgs.loadContextBuildings(ctxData.buildings, currentExag);
+              campus.ao?.addContextBuildings(ctxData.buildings);
               bldgs.setContextVisible(contextPref);
               // The approach already refreshes shadows as the roofs settle.
               if (!loop.buildingShadowsPending) lighting.requestShadowUpdate();
@@ -982,7 +997,12 @@ async function startScene(terrainData, featuresData, startOpening) {
   ui.applyHashQuery();
   applyInitialRouteHash();
   if (DEBUG_MODE) {
-    const camParam = new URLSearchParams(window.location.search).get('cam');
+    const sp = new URLSearchParams(window.location.search);
+    const exagParam = Number(sp.get('exag'));
+    if (Number.isFinite(exagParam) && exagParam >= 0.5 && exagParam <= 2.5 && exagParam !== 1.0) {
+      applyExaggeration(exagParam);
+    }
+    const camParam = sp.get('cam');
     if (camParam) {
       const [cx, cz, cdist, caz, cpitch] = camParam.split(',').map(Number);
       if (Number.isFinite(cx) && Number.isFinite(cz)) {

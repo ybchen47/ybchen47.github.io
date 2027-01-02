@@ -193,6 +193,8 @@ function main() {
     { name: 'campus-tour', entries: listJsFiles('js/tour'), required: true },
     { name: 'vegetation', entries: [...listJsFiles('js/vegetation'),'data/trees.bin'], required: true },
     { name: 'campus-landmarks', entries: listJsFiles('js/landmarks'), required: true },
+    { name: 'campus-building-details', entries: ['js/buildingDetails.js', 'js/buildingRoofKit.js'], required: true },
+    { name: 'campus-sports-details', entries: ['js/sportsDetails.js', 'js/sportsTextures.js'], required: true },
     { name: 'context-buildings', entries: ['data/context.json'], required: true },
     { name: 'shuttle-system', entries: ['data/shuttle.json', 'js/buses.js', 'js/ui/routeDiagram.js'], required: true },
     { name: 'east-rail-arrivals', entries: ['js/eastRail.js', 'js/arrivals.js'], required: true },
@@ -230,7 +232,7 @@ function main() {
   );
 
   // Verify deferred/on-demand modules did NOT leak into initial static graph
-  const forbiddenInitial = [...listJsFiles('js/tour'), ...listJsFiles('js/vegetation'), ...listJsFiles('js/landmarks'), 'js/driverView.js', 'js/eastRail.js', 'js/arrivals.js', 'js/buses.js', 'js/routeSurface.js', 'js/ui/routeDiagram.js', 'js/locate.js', 'js/geo.js', 'js/transitPlanner.js', 'js/ui/transitPanel.js', 'js/ui/sportsPanel.js', 'js/liveSchedule.js'];
+  const forbiddenInitial = [...listJsFiles('js/tour'), ...listJsFiles('js/vegetation'), ...listJsFiles('js/landmarks'), 'js/sportsDetails.js', 'js/sportsTextures.js', 'js/driverView.js', 'js/eastRail.js', 'js/arrivals.js', 'js/buses.js', 'js/routeSurface.js', 'js/ui/routeDiagram.js', 'js/locate.js', 'js/geo.js', 'js/transitPlanner.js', 'js/ui/transitPanel.js', 'js/ui/sportsPanel.js', 'js/liveSchedule.js'];
   const leaked = forbiddenInitial.filter((f) => initialSet.has(f));
   if (leaked.length) {
     failed = true;

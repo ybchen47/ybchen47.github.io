@@ -1,10 +1,11 @@
 import { prepareBands } from './openingBands.js';
-import { outsideMall } from './mallPaving.js';
+import { bakeGroundAoField } from './aoField.js';
+import { computeTerrainSurface } from './terrainSurface.js';
 import { gradeWater } from './waterGrid.js';
-import { stairUV } from './stairUV.js';
-import { drawEastApproach } from './eastBridge.js';
-import { FKH_RADIUS, fkhLane, mainRoadEnds, drawLaneTaper } from './fkhLoop.js';
-import { trimYiaApproaches, yiaContinuation } from './yiaBridge.js';
+import { gradeSportsTerraces } from './sportsGrid.js';
+import { trimYiaApproaches } from './yiaBridge.js';
+import { buildGroundRoadBuffers } from './roadGeometry.js';
+import { buildRetainingWallBuffers } from './retainingWalls.js';
 /**
  * Off-main-thread Web Worker for CUHK 3D Campus Map heavy geometry construction:
  *  Stage 1: gradeRoadCorridors (16m) -> upsampleTerrain (5m) -> benchRoadCarriageways -> Terrain buffers
@@ -473,13 +474,12 @@ function benchRoadCarriageways(terrain5m, raw10m, roadsData, buildings) {
   return { ...terrain5m, heights: out };
 }
 
-function buildTerrainBuffers(terrainData, contourSrc) {
-  const { cols, rows, step, xMin, zMin, heights, scale, elevMax } = terrainData;
+function buildTerrainBuffers(terrainData, contourSrc, campusBuildings, roads, basins) {
+  const { cols, rows, step, xMin, zMin, heights, scale } = terrainData;
   const count = cols * rows;
   const positions = new Float32Array(count * 3);
   const baseY = new Float32Array(count);
   const normals = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
   const indices = new Uint32Array((cols - 1) * (rows - 1) * 6);
 
   // 1. Positions & baseY
@@ -508,16 +508,7 @@ function buildTerrainBuffers(terrainData, contourSrc) {
     }
   }
 
-  // 3. Fast grid normals + architectural elevation/slope colors (linear RGB)
-  const cSea = hexToLinearRGB('#c2d3dc');
-  const cCoast = hexToLinearRGB('#e4e4dc');
-  const cMidHill = hexToLinearRGB('#d2ddd0');
-  const cHighHill = hexToLinearRGB('#b4c7af');
-  const cRidge = hexToLinearRGB('#9db597');
-  const cSteepRock = hexToLinearRGB('#cfc9be');
-  const ridgeSpan = Math.max(1, elevMax - 105);
-  const twoStep = 2.0 * step;
-
+  // 3. Fast grid normals
   for (let r = 0; r < rows; r++) {
     const rU = r > 0 ? r - 1 : 0;
     const rD = r < rows - 1 ? r + 1 : rows - 1;
@@ -533,46 +524,25 @@ function buildTerrainBuffers(terrainData, contourSrc) {
       const dHdz = (baseY[rD * cols + c] - baseY[rU * cols + c]) / dzSpan;
       const nx = -dHdx, ny = 1.0, nz = -dHdz;
       const invLen = 1.0 / Math.hypot(nx, ny, nz);
-      const nyUnit = ny * invLen;
       const n3 = idx * 3;
       normals[n3] = nx * invLen;
-      normals[n3 + 1] = nyUnit;
+      normals[n3 + 1] = ny * invLen;
       normals[n3 + 2] = nz * invLen;
-
-      const h = baseY[idx];
-      const slope = clamp(1.0 - nyUnit, 0, 1);
-      let cr, cg, cb;
-      if (h <= 0.15) {
-        cr = cSea[0]; cg = cSea[1]; cb = cSea[2];
-      } else if (h < 22) {
-        const t = h / 22;
-        cr = cCoast[0] + (cMidHill[0] - cCoast[0]) * t;
-        cg = cCoast[1] + (cMidHill[1] - cCoast[1]) * t;
-        cb = cCoast[2] + (cMidHill[2] - cCoast[2]) * t;
-      } else if (h < 105) {
-        const t = (h - 22) / 83;
-        cr = cMidHill[0] + (cHighHill[0] - cMidHill[0]) * t;
-        cg = cMidHill[1] + (cHighHill[1] - cMidHill[1]) * t;
-        cb = cMidHill[2] + (cHighHill[2] - cMidHill[2]) * t;
-      } else {
-        const t = Math.min(1, (h - 105) / ridgeSpan);
-        cr = cHighHill[0] + (cRidge[0] - cHighHill[0]) * t;
-        cg = cHighHill[1] + (cRidge[1] - cHighHill[1]) * t;
-        cb = cHighHill[2] + (cRidge[2] - cHighHill[2]) * t;
-      }
-      if (h > 1.0 && slope > 0.08) {
-        const st = Math.min(0.42, (slope - 0.08) * 1.4);
-        cr += (cSteepRock[0] - cr) * st;
-        cg += (cSteepRock[1] - cg) * st;
-        cb += (cSteepRock[2] - cb) * st;
-      }
-      colors[n3] = cr;
-      colors[n3 + 1] = cg;
-      colors[n3 + 2] = cb;
     }
   }
 
-  // 4. HalfFloat RedFormat height texture for bicubic contour shader
+  // 4. Multi-scale natural terrain surface colors + packed surface transition masks
+  const { colors, surfaceInfo } = computeTerrainSurface({
+    terrainData,
+    baseY,
+    normals,
+    campusBuildings,
+    roads,
+    basins,
+    isOverpassSpan,
+  });
+
+  // 5. HalfFloat RedFormat height texture for bicubic contour shader
   const srcH = contourSrc.heights;
   const srcScale = contourSrc.scale;
   const heightTexHalf = new Uint16Array(srcH.length);
@@ -580,303 +550,19 @@ function buildTerrainBuffers(terrainData, contourSrc) {
     heightTexHalf[i] = floatToHalf(srcH[i] * srcScale);
   }
 
-  return { positions, normals, colors, indices, baseY, heightTexHalf };
+  return { positions, normals, colors, surfaceInfo, indices, baseY, heightTexHalf };
 }
 
-// --- Ground road mesh builder (mirrors roads.js + surface.js without Three.js) ---
-const ROAD_TIERS = {
-  footpath: { width: 2.2, y: 0.23 },
-  steps:    { width: 2.4, y: 0.31 },
-  service:  { width: 3.8, y: 0.39 },
-  campus:   { width: 7.0, y: 0.47, dash: [4.8, 4.6, 0.42] },
-  highway:  { width: 11.4, y: 0.57, dash: [6.5, 6, 0.52] },
-  rail:     { width: 5.0, y: 0.67 },
-};
-const SHARP_COS = Math.cos((45 * Math.PI) / 180);
-
-function splitOnTerrain(points, grid, emit, axis = 0) {
-  if (axis === 3) {
-    emit(points);
-    return;
-  }
-  const step = grid.step;
-  const origin = axis === 0 ? grid.xMin : axis === 1 ? grid.zMin : grid.xMin + grid.zMin;
-  let min = Infinity, max = -Infinity;
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i];
-    const v = axis === 2 ? p[0] + p[1] : p[axis];
-    if (v < min) min = v;
-    if (v > max) max = v;
-  }
-  const first = Math.floor((min - origin) / step) + 1;
-  let cut = origin + first * step;
-  if (cut >= max - 1e-7) {
-    splitOnTerrain(points, grid, emit, axis + 1);
-    return;
-  }
-  for (; cut < max - 1e-7; cut += step) {
-    if (cut <= min + 1e-7) continue;
-    const low = [], high = [];
-    let a = points[points.length - 1];
-    let da = (axis === 2 ? a[0] + a[1] : a[axis]) - cut;
-    for (let i = 0; i < points.length; i++) {
-      const b = points[i];
-      const db = (axis === 2 ? b[0] + b[1] : b[axis]) - cut;
-      if (da * db < 0) {
-        const t = da / (da - db);
-        const p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-        low.push(p);
-        high.push(p);
-      }
-      if (db <= 0) low.push(b);
-      if (db >= 0) high.push(b);
-      a = b;
-      da = db;
-    }
-    splitOnTerrain(low, grid, emit, axis + 1);
-    points = high;
-  }
-  splitOnTerrain(points, grid, emit, axis + 1);
-}
-
-function shareCorners(vertices, indices) {
-  const bits = new Uint32Array(vertices.buffer);
-  const recent = new Int32Array(65536).fill(-1);
-  const remap = new Uint32Array(vertices.length / 3);
-  let end = 0;
-  for (let i = 0; i < vertices.length; i += 3) {
-    const key = (Math.imul(bits[i], 73856093) ^ Math.imul(bits[i + 2], 19349663)) >>> 16;
-    const j = recent[key];
-    if (j >= 0 && bits[i] === bits[j] && bits[i + 1] === bits[j + 1] && bits[i + 2] === bits[j + 2]) {
-      remap[i / 3] = j / 3;
-    } else {
-      recent[key] = end;
-      remap[i / 3] = end / 3;
-      vertices[end++] = vertices[i];
-      vertices[end++] = vertices[i + 1];
-      vertices[end++] = vertices[i + 2];
-    }
-  }
-  for (let i = 0; i < indices.length; i++) indices[i] = remap[indices[i]];
-  return vertices.slice(0, end);
-}
-
-function makeRawSurface(sampleRaw, grid, onVertex, clip) {
-  const positions = [], indices = [];
-  function emit(poly) {
-    const start = positions.length / 3;
-    for (let i = 0; i < poly.length; i++) {
-      const x = poly[i][0], z = poly[i][1];
-      positions.push(x, sampleRaw(x, z), z);
-      onVertex?.(x, z);
-    }
-    for (let i = 2; i < poly.length; i++) {
-      indices.push(start, start + i - 1, start + i);
-    }
-  }
-  const split = poly => splitOnTerrain(poly, grid, emit);
-  const add = clip ? clip(split) : split;
-  function quad(a, b, c, d) {
-    const cross = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-    const sign = Math.sign(cross(a, b, c));
-    if (sign && cross(b, c, d) * sign > 0 && cross(c, d, a) * sign > 0 && cross(d, a, b) * sign > 0) {
-      add([a, b, c, d]);
-    } else {
-      add([a, b, d]);
-      add([d, b, c]);
-    }
-  }
-  function finish() {
-    const verts = new Float32Array(positions);
-    const idxArr = new Uint32Array(indices);
-    const points = !onVertex && verts.length > 4096 ? shareCorners(verts, idxArr) : verts;
-    return { positions: points, indices: idxArr };
-  }
-  return { add, quad, finish };
-}
-
-function splitSharpCorners(line) {
-  const pts = [];
-  for (let i = 0; i < line.length; i++) {
-    if (!i || line[i][0] !== line[i - 1][0] || line[i][1] !== line[i - 1][1]) pts.push(line[i]);
-  }
-  if (pts.length < 3) return pts.length >= 2 ? [pts] : [];
-  const chains = [];
-  let start = 0;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const dx1 = pts[i][0] - pts[i - 1][0], dz1 = pts[i][1] - pts[i - 1][1];
-    const dx2 = pts[i + 1][0] - pts[i][0], dz2 = pts[i + 1][1] - pts[i][1];
-    const l1 = Math.hypot(dx1, dz1), l2 = Math.hypot(dx2, dz2);
-    if (l1 > 1e-6 && l2 > 1e-6 && (dx1 * dx2 + dz1 * dz2) / (l1 * l2) < SHARP_COS) {
-      chains.push(pts.slice(start, i + 1));
-      start = i;
-    }
-  }
-  chains.push(pts.slice(start));
-  return chains;
-}
-
-function computeMiterPerp(pts, i) {
-  const n = pts.length, p = pts[i];
-  let dx1 = 0, dz1 = 0, dx2 = 0, dz2 = 0;
-  if (i > 0) {
-    dx1 = p[0] - pts[i - 1][0]; dz1 = p[1] - pts[i - 1][1];
-    const l1 = Math.hypot(dx1, dz1) || 1;
-    dx1 /= l1; dz1 /= l1;
-  }
-  if (i < n - 1) {
-    dx2 = pts[i + 1][0] - p[0]; dz2 = pts[i + 1][1] - p[1];
-    const l2 = Math.hypot(dx2, dz2) || 1;
-    dx2 /= l2; dz2 /= l2;
-  }
-  if (i === 0) return [-dz2, dx2];
-  if (i === n - 1) return [-dz1, dx1];
-  const n1x = -dz1, n1z = dx1;
-  let mx = n1x - dz2, mz = n1z + dx2;
-  const mlen = Math.hypot(mx, mz);
-  if (mlen < 0.05) return [n1x, n1z];
-  mx /= mlen; mz /= mlen;
-  const miterScale = Math.min(1.45, 1.0 / Math.max(0.5, mx * n1x + mz * n1z));
-  return [mx * miterScale, mz * miterScale];
-}
-
-function stations(line) {
-  const pts = [];
-  for (let i = 0; i < line.length; i++) {
-    if (!i || line[i][0] !== line[i - 1][0] || line[i][1] !== line[i - 1][1]) pts.push(line[i]);
-  }
-  return pts.map(([x, z], i) => {
-    const [nx, nz] = computeMiterPerp(pts, i);
-    return { x, z, nx, nz };
-  });
-}
-
-function strip(surface, pts, radius, shift = 0) {
-  const left = shift + radius, right = shift - radius;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    surface.quad(
-      [a.x + a.nx * left, a.z + a.nz * left],
-      [b.x + b.nx * left, b.z + b.nz * left],
-      [b.x + b.nx * right, b.z + b.nz * right],
-      [a.x + a.nx * right, a.z + a.nz * right]
-    );
-  }
-}
-
-const CAP_COS = Array.from({ length: 12 }, (_, i) => Math.cos(i * Math.PI / 6));
-const CAP_SIN = Array.from({ length: 12 }, (_, i) => Math.sin(i * Math.PI / 6));
-function cap(surface, p, radius) {
-  const ring = new Array(12);
-  for (let i = 0; i < 12; i++) {
-    ring[i] = [p.x + radius * CAP_COS[i], p.z + radius * CAP_SIN[i]];
-  }
-  surface.add(ring);
-}
-
-function dashes(surface, pts, dash, gap, width, startDistance = 0) {
-  const cycle = dash + gap;
-  let distance = startDistance;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    if (len < 1e-6) continue;
-    const at = (d) => {
-      const t = (d - distance) / len;
-      return {
-        x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t,
-        nx: a.nx + (b.nx - a.nx) * t, nz: a.nz + (b.nz - a.nz) * t,
-      };
-    };
-    for (let d = Math.floor(distance / cycle) * cycle; d < distance + len; d += cycle) {
-      const from = Math.max(d, distance), to = Math.min(d + dash, distance + len);
-      if (to > from + 1e-5) strip(surface, [at(from), at(to)], width / 2);
-    }
-    distance += len;
-  }
-  return distance;
-}
-
+// --- Ground road mesh builder (shared with roads.js fallback via roadGeometry.js) ---
 function buildRoadBuffers(roadsData, campusOutline, displayGrid) {
-  const bend = yiaContinuation(roadsData);
   const sampleRaw = makeSampler(displayGrid);
   const grid = { xMin: displayGrid.xMin, zMin: displayGrid.zMin, step: displayGrid.step };
-  const layers = {};
-  const transfer = [];
-
-  for (const [tier, spec] of Object.entries(ROAD_TIERS)) {
-    const lines = roadsData[tier];
-    if (!lines?.length) continue;
-    const stairs = tier === 'steps' ? stairUV(spec.width, sampleRaw) : null;
-    const clip = tier === 'footpath' || tier === 'steps' ? outsideMall : null;
-    const deck = makeRawSurface(sampleRaw, grid, stairs?.onVertex, clip);
-    const edge = makeRawSurface(sampleRaw, grid, null, clip);
-    const marks = (spec.dash || tier === 'rail') ? makeRawSurface(sampleRaw, grid) : null;
-    const radius = spec.width / 2;
-    const border = radius + (radius < 1.5 ? 0.18 : 0.38);
-    const mainEnds = tier === 'campus' && mainRoadEnds(lines);
-    const ends = new Set();
-
-    for (let li = 0; li < lines.length; li++) {
-      const line = lines[li];
-      if (bend?.segments.has(line) || isOverpassSpan(tier, line)) continue;
-      if (tier === 'campus' && drawEastApproach(line, deck, edge, radius, border)) continue;
-      const lane = tier === 'campus' && fkhLane(line);
-      if (lane && drawLaneTaper(lane, mainEnds, radius, border, deck, edge, stations, cap)) continue;
-      const halfWidth = lane ? FKH_RADIUS : radius;
-      const curb = lane ? halfWidth + .38 : border;
-      const chains = splitSharpCorners(lane || line);
-      let dashOffset = 0;
-      for (let ci = 0; ci < chains.length; ci++) {
-        const pts = stations(chains[ci]);
-        if (pts.length < 2) continue;
-        if (stairs) stairs.draw(deck, pts);
-        else strip(deck, pts, halfWidth);
-        strip(edge, pts, curb);
-        for (const p of [pts[0], pts[pts.length - 1]]) {
-          const key = p.x.toFixed(2) + ',' + p.z.toFixed(2) + ',' + halfWidth;
-          if (ends.has(key)) continue;
-          ends.add(key);
-          cap(deck, p, halfWidth);
-          cap(edge, p, curb);
-        }
-        if (!lane && spec.dash && marks) dashOffset = dashes(marks, pts, ...spec.dash, dashOffset);
-        if (tier === 'rail' && marks) {
-          strip(marks, pts, 0.36, 1.15);
-          strip(marks, pts, 0.36, -1.15);
-        }
-      }
-    }
-
-    const edgeBuf = edge.finish();
-    const deckBuf = deck.finish();
-    if (stairs) {
-      deckBuf.uv = stairs.finish();
-      transfer.push(deckBuf.uv.buffer);
-    }
-    const marksBuf = marks ? marks.finish() : null;
-    layers[tier] = { edge: edgeBuf, deck: deckBuf, marks: marksBuf };
-    transfer.push(edgeBuf.positions.buffer, edgeBuf.indices.buffer, deckBuf.positions.buffer, deckBuf.indices.buffer);
-    if (marksBuf) transfer.push(marksBuf.positions.buffer, marksBuf.indices.buffer);
-  }
-
-  let boundary = null;
-  if (campusOutline?.length) {
-    const surf = makeRawSurface(sampleRaw, grid);
-    for (const line of campusOutline) {
-      const pts2d = line.map((p) => (p.length >= 3 ? [p[0], p[2]] : [p[0], p[1]]));
-      strip(surf, stations(pts2d), 0.6);
-    }
-    boundary = surf.finish();
-    transfer.push(boundary.positions.buffer, boundary.indices.buffer);
-  }
-
-  return { layers, boundary, transfer };
+  return buildGroundRoadBuffers(roadsData, campusOutline, sampleRaw, grid, isOverpassSpan);
 }
 
 self.onmessage = (e) => {
   try {
-    const { terrainData, roads, campusOutline, campusBuildings, basins } = e.data;
+    const { terrainData, roads, campusOutline, campusBuildings, basins, pitches, aoSize } = e.data;
 
     self.postMessage({ type: 'progress', pct: 44, text: '建立山坡地形…' });
     const t0 = performance.now();
@@ -887,10 +573,20 @@ self.onmessage = (e) => {
     const displayGrid = benchRoadCarriageways(upsampled5m, terrainData, roads, campusBuildings);
     const t3 = performance.now();
     gradeWater(displayGrid, basins, roads);
+    gradeSportsTerraces(displayGrid, pitches, roads, campusBuildings, basins);
     const waterEnd = performance.now();
-    const terrainBufs = buildTerrainBuffers(displayGrid, graded10m);
+    const terrainBufs = buildTerrainBuffers(displayGrid, graded10m, campusBuildings, roads, basins);
     if (e.data.approach) prepareBands(terrainBufs);
     const t4 = performance.now();
+    const aoData = bakeGroundAoField({
+      terrainData,
+      displayGrid,
+      roads,
+      campusBuildings,
+      isOverpassSpan,
+      size: aoSize || 1024,
+    });
+    const tAo = performance.now();
 
     const gradedCopy = new Float32Array(graded10m.heights);
     const displayCopy = new Float32Array(displayGrid.heights);
@@ -900,12 +596,14 @@ self.onmessage = (e) => {
         graded10m: { ...graded10m, heights: gradedCopy },
         displayGrid: { ...displayGrid, heights: displayCopy },
         terrainBufs,
+        aoData,
         timings: {
           gradeMs: +(t1 - t0).toFixed(1),
           upsampleMs: +(t2 - t1).toFixed(1),
           benchMs: +(t3 - t2).toFixed(1),
           waterGradeMs: +(waterEnd - t3).toFixed(1),
           terrainBufMs: +(t4 - waterEnd).toFixed(1),
+          aoBakeMs: +(tAo - t4).toFixed(1),
         },
       },
       [
@@ -914,9 +612,11 @@ self.onmessage = (e) => {
         terrainBufs.positions.buffer,
         terrainBufs.normals.buffer,
         terrainBufs.colors.buffer,
+        terrainBufs.surfaceInfo.buffer,
         terrainBufs.indices.buffer,
         terrainBufs.baseY.buffer,
         terrainBufs.heightTexHalf.buffer,
+        aoData.bytes.buffer,
       ]
     );
 
@@ -929,14 +629,29 @@ self.onmessage = (e) => {
       }
     }
     const t6 = performance.now();
+    const terrRes = buildRetainingWallBuffers({
+      roadsData: roads,
+      campusBuildings,
+      campusOutline,
+      sampleRaw: makeSampler(displayGrid),
+      isOverpassSpan,
+    });
+    const t7 = performance.now();
+    const allTransfer = [...roadRes.transfer, ...terrRes.transfer];
     self.postMessage(
       {
         type: 'roads',
         layers: roadRes.layers,
         boundary: roadRes.boundary,
-        timings: { roadsBufMs: +(t6 - t5).toFixed(1) },
+        crossings: roadRes.crossings,
+        terraces: { macro: terrRes.macro, detail: terrRes.detail, stats: terrRes.stats },
+        timings: {
+          roadsBufMs: +(t6 - t5).toFixed(1),
+          terracesBufMs: +(t7 - t6).toFixed(1),
+        },
+        roadStats: roadRes.stats,
       },
-      roadRes.transfer
+      allTransfer
     );
   } catch (err) {
     self.postMessage({ type: 'error', message: err?.message || String(err) });

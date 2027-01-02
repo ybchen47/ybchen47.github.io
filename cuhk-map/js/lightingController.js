@@ -220,7 +220,9 @@ export function createLightingController({
     renderer.toneMappingExposure = s.exposure;
 
     terrain.setLighting(s);
+    campus.ao?.setNightFactor(s.nightFactor);
     roads.setNightFactor(s.nightFactor);
+    campus.terraces?.setNightFactor(s.nightFactor);
     landmarks.setNightFactor(s.nightFactor);
     bldgs.setNightFactor(s.nightFactor);
     shuttle?.setNightFactor(s.nightFactor);
@@ -320,6 +322,21 @@ export function createLightingController({
     console.log('Solar assertion passed:', solarCheck.ok);
     console.groupEnd();
 
+    window.__cuhkAoDebug = {
+      setEnabled(v) {
+        campus.ao?.setEnabled(v);
+        invalidateScene();
+        return campus.ao?.getStats() || null;
+      },
+      setStrength(v) {
+        campus.ao?.setStrength(v);
+        invalidateScene();
+        return campus.ao?.getStats() || null;
+      },
+      isEnabled: () => Boolean(campus.ao?.isEnabled()),
+      getStats: () => campus.ao?.getStats() || null,
+    };
+
     window.__cuhkLightingDebug = {
       solarCheck,
       getState: () => currentLighting,
@@ -339,6 +356,7 @@ export function createLightingController({
         nightFactor: +currentLighting.nightFactor.toFixed(3),
         mode: currentLighting.mode,
         theme: document.documentElement.dataset.theme || 'day',
+        ao: campus.ao?.getStats() || null,
       }),
     };
   }

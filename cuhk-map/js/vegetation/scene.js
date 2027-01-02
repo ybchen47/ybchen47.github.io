@@ -3,12 +3,12 @@ import { distantCrowns } from './distant.js';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/BufferGeometryUtils.js';
 
-// Evergreen canopy, sunny foliage, cool foliage, flower, woodland floor.
+// Evergreen canopy, sunny foliage, cool foliage, flower, woodland floor, open meadow nuance.
 const palette = {
-  spring:['#80a67e','#a3b77b','#789986','#dcaebd','#8bac82'],
-  summer:['#598a68','#90aa65','#558575','#93a476','#769a74'],
-  autumn:['#7e9666','#a7a368','#658779','#b28d5f','#95a178'],
-  winter:['#738c76','#98a17b','#708e83','#9f9876','#8b9c86'],
+  spring:['#80a67e','#a3b77b','#789986','#dcaebd','#8bac82','#c9dbbe'],
+  summer:['#598a68','#90aa65','#558575','#93a476','#769a74','#b8cfaf'],
+  autumn:['#7e9666','#a7a368','#658779','#b28d5f','#95a178','#d0d4b7'],
+  winter:['#738c76','#98a17b','#708e83','#9f9876','#8b9c86','#c2d0be'],
 };
 const month = new Intl.DateTimeFormat('en-US',{month:'numeric',timeZone:'Asia/Hong_Kong'});
 export function hkSeason(date=new Date()) {
@@ -39,17 +39,19 @@ function readSites(buffer,sampler) {
 // A soft, static woodland footprint stays visible at overview scale. Restore
 // the exact source colors when disabled, without touching the contour shader.
 async function groundCover(terrain,sites,grid,initialSeason) {
-  const {color,position}=terrain.terrainMesh.geometry.attributes;
+  const {color,position,aTerrainInfo}=terrain.terrainMesh.geometry.attributes;
   const original=color.array.slice();
+  const info=aTerrainInfo ? aTerrainInfo.array : null;
   const cols=Math.round((position.getX(position.count-1)-grid.xMin)/grid.step)+1;
   const initial=new THREE.Color(palette[initialSeason][4]);
-  const cover=await prepareCover(sites,original,grid,cols,initial.toArray());
-  return shade=>{
+  const initialMeadow=new THREE.Color(palette[initialSeason][5]);
+  const cover=await prepareCover(sites,original,grid,cols,initial.toArray(),info,initialMeadow.toArray());
+  return (shade, meadow)=>{
     if (shade && cover.colors && initial.equals(shade)) {
       color.array.set(cover.colors);
     } else {
       color.array.set(original);
-      if (shade) tint(color.array,cover.weights,shade.toArray());
+      if (shade) tint(color.array,cover.weights,shade.toArray(),info,meadow ? meadow.toArray() : null);
     }
     cover.colors=null;
     color.needsUpdate=true;
@@ -64,8 +66,46 @@ export async function createVegetation(campus,invalidate,season="auto") {
   const group = new THREE.Group();
   group.name = 'CampusVegetation';
   campus.scene.add(group);
-  const foliage = new THREE.MeshStandardMaterial({roughness:1,flatShading:true});
-  const wood = new THREE.MeshStandardMaterial({color:'#79654e',roughness:1});
+  const foliage = new THREE.MeshStandardMaterial({roughness:1,flatShading:true,vertexColors:true});
+  const wood = new THREE.MeshStandardMaterial({color:'#79654e',roughness:1,vertexColors:true});
+  function bakeVerticalAo(geometry, bottomRgb, topRgb, midRgb = null) {
+    const pos = geometry.attributes.position;
+    let yMin = Infinity, yMax = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < yMin) yMin = y;
+      if (y > yMax) yMax = y;
+    }
+    const span = Math.max(1e-4, yMax - yMin);
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const t = (pos.getY(i) - yMin) / span;
+      let r, g, b;
+      if (midRgb) {
+        if (t < 0.45) {
+          const u = t / 0.45;
+          r = bottomRgb[0] + (midRgb[0] - bottomRgb[0]) * u;
+          g = bottomRgb[1] + (midRgb[1] - bottomRgb[1]) * u;
+          b = bottomRgb[2] + (midRgb[2] - bottomRgb[2]) * u;
+        } else {
+          const u = (t - 0.45) / 0.55;
+          r = midRgb[0] + (topRgb[0] - midRgb[0]) * u;
+          g = midRgb[1] + (topRgb[1] - midRgb[1]) * u;
+          b = midRgb[2] + (topRgb[2] - midRgb[2]) * u;
+        }
+      } else {
+        const u = t * t * (3 - 2 * t);
+        r = bottomRgb[0] + (topRgb[0] - bottomRgb[0]) * u;
+        g = bottomRgb[1] + (topRgb[1] - bottomRgb[1]) * u;
+        b = bottomRgb[2] + (topRgb[2] - bottomRgb[2]) * u;
+      }
+      cols[i * 3] = r;
+      cols[i * 3 + 1] = g;
+      cols[i * 3 + 2] = b;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return geometry;
+  }
   function batch(name,geometry,material) {
     const mesh = new THREE.InstancedMesh(geometry,material,sites.length);
     mesh.name=name;
@@ -84,13 +124,14 @@ export async function createVegetation(campus,invalidate,season="auto") {
     geometry.deleteAttribute('uv');
     const indexed=mergeVertices(geometry);
     indexed.computeVertexNormals();
+    bakeVerticalAo(indexed, [0.76, 0.80, 0.86], [1.02, 1.02, 1.0]);
     return batch(name,indexed,foliage);
   }
   const distant=distantCrowns(campus,sites.length);
   const middle=canopy('Mid crowns',new THREE.IcosahedronGeometry(1));
   const leaves=canopy('Canopy',new THREE.DodecahedronGeometry(1));
-  const cypress=batch('Cypress',new THREE.CylinderGeometry(.12,1,2,7),foliage);
-  const trunks=batch('Trunks',new THREE.CylinderGeometry(.72,1,1,5,1,true),wood);
+  const cypress=batch('Cypress',bakeVerticalAo(new THREE.CylinderGeometry(.12,1,2,7), [0.74, 0.78, 0.84], [1.02, 1.02, 1.0]),foliage);
+  const trunks=batch('Trunks',bakeVerticalAo(new THREE.CylinderGeometry(.72,1,1,5,1,true), [0.60, 0.63, 0.68], [0.72, 0.74, 0.79], [0.95, 0.95, 0.95]),wood);
   const batches=group.children.slice();
   group.add(distant.points);
   const matrix=new THREE.Matrix4(),scale=new THREE.Vector3(),point=new THREE.Vector3();
@@ -103,7 +144,11 @@ export async function createVegetation(campus,invalidate,season="auto") {
     mode=season;
     clearTimeout(timer);
     dirty=true;
-    if (!on) return tintGround(null);
+    if (!on) {
+      campus.ao?.setTrees(null);
+      return tintGround(null);
+    }
+    campus.ao?.setTrees(sites);
     if (mode==='auto') {
       const now=Date.now();
       const untilMidnight=86400000-(now+28800000)%86400000;
@@ -115,7 +160,7 @@ export async function createVegetation(campus,invalidate,season="auto") {
       const which=kind===4 ? 3 : kind===3 ? 2 : tint%3;
       tree.color=colors[which].clone().multiplyScalar(.84+.31*tint/255);
     }
-    tintGround(colors[4]);
+    tintGround(colors[4], colors[5]);
   }
   function update(camera,saving,night,exag) {
     if (!enabled) return;

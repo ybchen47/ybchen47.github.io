@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain, benchRoadCarriageways } from './terrain.js';
+import { buildTerrain, createTerrainSampler, gradeRoadCorridors, upsampleTerrain, benchRoadCarriageways, isOverpassSpan } from './terrain.js';
+import { bakeGroundAoField } from './aoField.js';
+import { createAmbientOcclusion } from './ambientOcclusion.js';
 import { buildBuildings } from './buildings.js';
 import { buildRoads } from './roads.js';
+import { buildTerraces } from './terraces.js';
 import { createWater } from './water.js';
 import { gradeWater, waterFeatures } from './waterGrid.js';
+import { gradeSportsTerraces } from './sportsGrid.js';
 import { buildLandmarks } from './landmarks.js';
 import { perfMark, perfMeasure } from './mapPerformance.js';
 
@@ -21,7 +25,7 @@ function initialPowerMode() {
 // Spawn geoWorker.js off the main thread for Stage 1 (terrain grid + mesh buffers)
 // and Stage 2 (ground road buffers), returning two separate promises so main thread
 // can build campus buildings + UI in parallel while the worker generates roads.
-function startGeoWorker(terrainData, featuresData, assetVersion, setProgress, approach) {
+function startGeoWorker(terrainData, featuresData, assetVersion, setProgress, approach, aoSize) {
   if (typeof Worker === 'undefined') return null;
   try {
     const workerUrl = new URL(`./geoWorker.js?v=${encodeURIComponent(assetVersion)}`, import.meta.url);
@@ -60,6 +64,8 @@ function startGeoWorker(terrainData, featuresData, assetVersion, setProgress, ap
       campusBuildings,
       approach,
       basins: waterFeatures(featuresData),
+      pitches: featuresData.pitches,
+      aoSize,
     });
     return { terrainPromise, roadsPromise };
   } catch {
@@ -84,16 +90,19 @@ export async function buildCampusScene({
     if (featuresData.zones[key]) featuresData.zones[key].accent = color;
   }
 
+  const initialSaving = initialPowerMode();
+  let saving = initialSaving;
+  const aoSize = initialSaving ? 512 : 1024;
+  const aoEnabledInit = new URLSearchParams(window.location.search).get('ao') !== '0';
+
   // Kick off off-thread terrain + road geometry pipeline immediately so it runs
   // in parallel with WebGL context init and scene setup on the main thread.
   perfMark('cuhk:workerTerrain:start');
-  const geoJob = startGeoWorker(terrainData, featuresData, assetVersion, setProgress, approach);
+  const geoJob = startGeoWorker(terrainData, featuresData, assetVersion, setProgress, approach, aoSize);
 
   const wrap = document.getElementById('canvas-wrap');
 
   // --- Renderer ---
-  const initialSaving = initialPowerMode();
-  let saving = initialSaving;
   const pixelRatio = () => saving ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   const renderer = new THREE.WebGLRenderer({
     antialias: !initialSaving,
@@ -150,7 +159,7 @@ export async function buildCampusScene({
   scene.add(fillLight);
 
   // --- Stage 1: Await off-thread terrain grid & mesh buffers (with main-thread fallback) ---
-  let graded10m, displayGrid, terrainBufs = null, workerTimings = null;
+  let graded10m, displayGrid, terrainBufs = null, aoData = null, workerTimings = null;
   let workerRoadsPromise = null;
   if (geoJob) {
     try {
@@ -158,6 +167,7 @@ export async function buildCampusScene({
       graded10m = tRes.graded10m;
       displayGrid = tRes.displayGrid;
       terrainBufs = tRes.terrainBufs;
+      aoData = tRes.aoData || null;
       workerTimings = { ...tRes.timings };
       workerRoadsPromise = geoJob.roadsPromise;
       perfMark('cuhk:workerTerrain:end');
@@ -178,9 +188,25 @@ export async function buildCampusScene({
     perfMeasure('cuhk:upsampleTerrain', 'cuhk:upsample:start', 'cuhk:upsample:end');
     perfMark('cuhk:bench:start');
     displayGrid = benchRoadCarriageways(upsampled5m, terrainData, featuresData.roads, featuresData.buildings);
-    gradeWater(displayGrid, waterFeatures(featuresData), featuresData.roads);
+    const basins = waterFeatures(featuresData);
+    gradeWater(displayGrid, basins, featuresData.roads);
+    gradeSportsTerraces(displayGrid, featuresData.pitches, featuresData.roads, (featuresData.buildings || []).filter((b) => b.campus), basins);
     perfMark('cuhk:bench:end');
     perfMeasure('cuhk:benchRoadCarriageways', 'cuhk:bench:start', 'cuhk:bench:end');
+  }
+  if (!aoData) {
+    const tAo0 = performance.now();
+    const campusBuildings = (featuresData.buildings || []).filter((b) => b.campus);
+    aoData = bakeGroundAoField({
+      terrainData,
+      displayGrid,
+      roads: featuresData.roads,
+      campusBuildings,
+      isOverpassSpan,
+      size: aoSize,
+    });
+    if (!workerTimings) workerTimings = {};
+    workerTimings.aoBakeMs = +(performance.now() - tAo0).toFixed(1);
   }
 
   const sampler10m = createTerrainSampler(graded10m);
@@ -189,7 +215,21 @@ export async function buildCampusScene({
   setProgress(62, '加入建築與地標…');
   perfMark('cuhk:buildTerrain:start');
   const water = createWater();
-  const terrain = buildTerrain(displayGrid, graded10m, terrainBufs, water);
+  const terrain = buildTerrain(displayGrid, graded10m, terrainBufs, water, {
+    campusBuildings: (featuresData.buildings || []).filter((b) => b.campus),
+    roads: featuresData.roads,
+    basins: waterFeatures(featuresData),
+  });
+  terrain.setPowerSaving(saving);
+  const ao = createAmbientOcclusion({
+    aoData,
+    heightTex: terrain.heightTex,
+    contourSource: terrain.contourSource,
+    terrainData,
+    saving,
+    initialEnabled: aoEnabledInit,
+  });
+  terrain.attachAO(ao.shared);
   scene.add(terrain.group);
   perfMark('cuhk:buildTerrain:end');
   perfMeasure('cuhk:buildTerrain', 'cuhk:buildTerrain:start', 'cuhk:buildTerrain:end');
@@ -197,13 +237,13 @@ export async function buildCampusScene({
   // Build landmarks & campus-only buildings on main thread IN PARALLEL while
   // geoWorker finishes Stage 2 (ground road buffers) off-thread!
   perfMark('cuhk:buildLandmarks:start');
-  const landmarks = buildLandmarks(featuresData, sampler, water);
+  const landmarks = buildLandmarks(featuresData, sampler, water, ao);
   scene.add(landmarks.group);
   perfMark('cuhk:buildLandmarks:end');
   perfMeasure('cuhk:buildLandmarks', 'cuhk:buildLandmarks:start', 'cuhk:buildLandmarks:end');
 
   perfMark('cuhk:buildBuildings:start');
-  const bldgs = buildBuildings(featuresData, sampler, 1.0, invalidateScene);
+  const bldgs = buildBuildings(featuresData, sampler, 2.0, invalidateScene, ao);
   scene.add(bldgs.group);
   perfMark('cuhk:buildBuildings:end');
   perfMeasure('cuhk:buildBuildings', 'cuhk:buildBuildings:start', 'cuhk:buildBuildings:end');
@@ -220,15 +260,29 @@ export async function buildCampusScene({
 
   setProgress(86, '繪製校園地圖…');
   perfMark('cuhk:buildRoads:start');
-  const roads = buildRoads(featuresData.roads, featuresData.campusOutline, sampler, prebuiltRoads);
+  const roads = buildRoads(featuresData.roads, featuresData.campusOutline, sampler, prebuiltRoads, ao);
   scene.add(roads.group);
   perfMark('cuhk:buildRoads:end');
   perfMeasure('cuhk:buildRoads', 'cuhk:buildRoads:start', 'cuhk:buildRoads:end');
+
+  perfMark('cuhk:buildTerraces:start');
+  const terraces = buildTerraces({
+    featuresData,
+    sampler,
+    bldgs,
+    prebuilt: prebuiltRoads?.terraces || null,
+    ao,
+  });
+  scene.add(terraces.group);
+  perfMark('cuhk:buildTerraces:end');
+  perfMeasure('cuhk:buildTerraces', 'cuhk:buildTerraces:start', 'cuhk:buildTerraces:end');
 
   const powerToggle = document.getElementById('power-save');
   powerToggle.checked = saving;
   powerToggle.addEventListener('change', () => {
     saving = powerToggle.checked;
+    terrain.setPowerSaving(saving);
+    ao.setPowerSaving(saving);
     onPowerChange();
     try { localStorage.setItem(POWER_KEY, saving ? 'on' : 'off'); } catch { /* Session only. */ }
     document.getElementById('aa-note').hidden = initialSaving === saving;
@@ -273,7 +327,7 @@ export async function buildCampusScene({
 
   return {
     scene, camera, renderer, hemiLight, sunLight, fillLight,
-    terrain, roads, bldgs, landmarks, water, sampler, workerTimings, publishMetrics,
+    terrain, roads, terraces, bldgs, landmarks, water, ao, sampler, featuresData, workerTimings, publishMetrics,
     get saving() { return saving; },
   };
 }

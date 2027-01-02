@@ -76,11 +76,13 @@ function buildRelief(heights, lighting, sea) {
         float sun = dot(n, vec3(-.64, -.55, .54));
         float h = position.y;
         level = h / 85.;
-        // Match the campus DTM's stone lowlands and grey-green slopes.
-        vec3 meadow = mix(vec3(.805,.803,.765), vec3(.716,.75,.671), smoothstep(0.,115.,h));
-        land = mix(meadow, vec3(.54,.62,.55), smoothstep(70.,340.,h));
-        land = mix(land, vec3(.655,.694,.653), smoothstep(340.,760.,h));
-        land *= .79 + .39 * sun;
+        // Match the campus DTM's pale coastal stone, soft sage meadows, wooded hills & gentle SE/NW aspect.
+        vec3 meadow = mix(vec3(.795,.792,.748), vec3(.695,.742,.658), smoothstep(0.,105.,h));
+        land = mix(meadow, vec3(.545,.628,.548), smoothstep(68.,320.,h));
+        land = mix(land, vec3(.648,.692,.645), smoothstep(320.,760.,h));
+        float aspect = clamp(dot(normalize(n.xy + vec2(1e-4)), vec2(.68, .73)), -1., 1.) * smoothstep(.04, .35, length(n.xy));
+        land *= vec3(1. + aspect * .032, 1. + aspect * .018, 1. - aspect * .018);
+        land *= .80 + .37 * sun;
         float haze = .75 * smoothstep(1650.,11500.,length(world)) + .08 * (1. - rise);
         land = mix(land, vec3(.87,.91,.94), haze);
         // Match the warm dimming of the local terrain during the reveal.
@@ -170,11 +172,17 @@ function startFlight({ campus, mapCtrl, lighting }, heights) {
     if (lamp) lamp.visible = t >= .43;
     bldgs.group.visible = t >= .43;
     if (t >= .43 && !built) {
-      bldgs.setOpeningProgress(smooth(t, .43, .78));
+      const reveal = smooth(t, .43, .78);
+      bldgs.setOpeningProgress(reveal);
+      campus.terraces?.setOpeningProgress(reveal);
+      campus.ao?.setOpeningReveal(reveal);
       if (t >= .78) {
         built = true;
         lighting.requestShadowUpdate();
       }
+    } else if (t < .43) {
+      campus.terraces?.setOpeningProgress(0);
+      campus.ao?.setOpeningReveal(0);
     }
   }
 
@@ -183,6 +191,8 @@ function startFlight({ campus, mapCtrl, lighting }, heights) {
     active = false;
     listeners.abort();
     setDetails(1);
+    campus.terraces?.setOpeningProgress(1);
+    campus.ao?.setOpeningReveal(1);
     scene.fog.density = density;
     camera.far = far;
     camera.updateProjectionMatrix();

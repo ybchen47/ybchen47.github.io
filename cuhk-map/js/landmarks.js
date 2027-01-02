@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { createWater } from './water.js';
 import { bedHeight, waterFeatures, waterKind } from './waterGrid.js';
 import { basinSurface } from './waterSurface.js';
-import { footprintTriangles, surfaceBuilder } from './surface.js';
+import { buildSportsPlan, rectCorners, stadiumOutline } from './sportsGrid.js';
 
 /**
- * Renders inland water bodies (Lake Ad Excellentiam / 未圓湖 & campus ponds),
- * campus sports stadiums / tracks / courts, and 3D-projected floating zone labels.
+ * Renders inland water bodies (Lake Ad Excellentiam / 未圓湖, University Swimming Pool &
+ * campus ponds), horizontal leveled base sports slabs + stone plinth skirts (LOD 0),
+ * and 3D-projected floating zone/dining/sports labels.
+ * High-detail mipmapped court markings & 3D equipment load lazily via js/sportsDetails.js.
  */
-export function buildLandmarks(featuresData, sampler, water = createWater()) {
+export function buildLandmarks(featuresData, sampler, water = createWater(), ao = null) {
   const group = new THREE.Group();
   group.name = 'LandmarksGroup';
   const nightTintTargets = [];
@@ -51,35 +53,232 @@ export function buildLandmarks(featuresData, sampler, water = createWater()) {
     return new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
   }
 
-  function addArea(feature, color, height) {
-    const surface = surfaceBuilder(sampler);
-    for (const triangle of footprintTriangles(feature.o, feature.i)) surface.add(triangle);
-    const mat = new THREE.MeshBasicMaterial({
-      color, side: THREE.DoubleSide, toneMapped: false,
-      polygonOffset: true, polygonOffsetUnits: -Math.round(height * 100),
-      polygonOffsetFactor: height > 0.11 ? -0.45 : -0.1,
-    });
-    nightTintTargets.push({
-      mat,
-      orig: mat.color.clone(),
-      night: computeNightColor(color),
-    });
-    const mesh = new THREE.Mesh(surface.geometry(), mat);
-    mesh.position.y = height;
-    group.add(mesh);
+  // --- Horizontal Level Sports Grounds (LOD 0 merged base slabs + permanent stone plinth skirts) ---
+  const sportsPlan = buildSportsPlan(featuresData, sampler.sampleRaw);
+  const sportsBaseGroup = new THREE.Group();
+  sportsBaseGroup.name = 'SportsBaseLOD0';
+  group.add(sportsBaseGroup);
+
+  const sportsSkirtGroup = new THREE.Group();
+  sportsSkirtGroup.name = 'SportsPlinthSkirts';
+  group.add(sportsSkirtGroup);
+
+  const sportsPickGroup = new THREE.Group();
+  sportsPickGroup.name = 'SportsPickTargets';
+  group.add(sportsPickGroup);
+  const sportsPickMeshes = [];
+
+  // Track horizontal sports meshes with (yRef, yOff) for exact 1x..2x exaggeration
+  const exagSportsMeshes = [];
+
+  function makeFlatBatch() {
+    return { pos: [], norm: [], yRef: [], yOff: [], idx: [] };
   }
 
-  for (const p of featuresData.pitches || []) {
-    if (p.kind === 'swimming_pool') continue;
-    if (p.kind === 'track' || p.sport === 'running' || p.sport === 'athletics') {
-      addArea(p, '#ce9079', 0.11);
-    } else if (p.sport === 'tennis' || p.sport === 'basketball') addArea(p, '#76a9a0', 0.14);
-    else addArea(p, '#92be8d', 0.16);
+  function pushFlatPoly(b, ring, deckY, yOff) {
+    if (!ring || ring.length < 3) return;
+    let cx = 0, cz = 0;
+    for (let i = 0; i < ring.length; i++) { cx += ring[i][0]; cz += ring[i][1]; }
+    cx /= ring.length; cz /= ring.length;
+    const cIdx = b.pos.length / 3;
+    b.pos.push(cx, deckY + yOff, cz);
+    b.norm.push(0, 1, 0);
+    b.yRef.push(deckY);
+    b.yOff.push(yOff);
+    for (let i = 0; i < ring.length; i++) {
+      b.pos.push(ring[i][0], deckY + yOff, ring[i][1]);
+      b.norm.push(0, 1, 0);
+      b.yRef.push(deckY);
+      b.yOff.push(yOff);
+    }
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], next = ring[(i + 1) % ring.length];
+      const ax = a[0] - cx, az = a[1] - cz;
+      const bx = next[0] - cx, bz = next[1] - cz;
+      if (az * bx - ax * bz >= 0) b.idx.push(cIdx, cIdx + 1 + i, cIdx + 1 + ((i + 1) % ring.length));
+      else b.idx.push(cIdx, cIdx + 1 + ((i + 1) % ring.length), cIdx + 1 + i);
+    }
+  }
+
+  // Push subtle warm-stone retaining skirt along any outdoor sports terrace rim above terrain
+  function pushTerraceSkirt(b, ring, deckY, yOff = 0.06) {
+    if (!ring || ring.length < 3) return;
+    // Signed area to identify outward edge normal
+    let area = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+    }
+    const sArea = area >= 0 ? 1 : -1;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], c = ring[(i + 1) % ring.length];
+      const dx = c[0] - a[0], dz = c[1] - a[1];
+      const L = Math.hypot(dx, dz);
+      if (L < 0.3) continue;
+      const ga = sampler.sampleRaw(a[0], a[1]);
+      const gc = sampler.sampleRaw(c[0], c[1]);
+      // Only emit skirt where terrace sits noticeably above adjacent terrain
+      if (deckY - Math.min(ga, gc) < 0.25) continue;
+      const nx = (dz / L) * sArea, nz = (-dx / L) * sArea;
+      const base = b.pos.length / 3;
+      const toeA = Math.min(deckY, ga), toeC = Math.min(deckY, gc);
+      const pts = [
+        [a[0], deckY + yOff, a[1], deckY, yOff],
+        [c[0], deckY + yOff, c[1], deckY, yOff],
+        [c[0], toeC - 2.6, c[1], toeC, -2.6],
+        [a[0], toeA - 2.6, a[1], toeA, -2.6],
+      ];
+      for (const p of pts) {
+        b.pos.push(p[0], p[1], p[2]);
+        b.norm.push(nx, 0.08, nz);
+        b.yRef.push(p[3]);
+        b.yOff.push(p[4]);
+      }
+      // Verify outward normal matches (nx, 0, nz)
+      const dot = (-dz) * nx + dx * nz;
+      if (dot >= 0) b.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      else b.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    }
+  }
+
+  function finishBatchMesh(b, mat, parent, name, isSkirt = false) {
+    if (!b.idx.length) return null;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.pos), 3));
+    geom.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(b.norm), 3));
+    geom.setIndex(new THREE.BufferAttribute(new Uint32Array(b.idx), 1));
+    geom.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.name = name;
+    mesh.raycast = () => {};
+    mesh.receiveShadow = isSkirt;
+    mesh.castShadow = isSkirt;
+    mesh.userData.exagMeta = {
+      yRef: new Float32Array(b.yRef),
+      yOff: new Float32Array(b.yOff),
+    };
+    parent.add(mesh);
+    exagSportsMeshes.push(mesh);
+    return mesh;
+  }
+
+  function addPickTarget(ring, deckY, facilityId, name) {
+    if (!facilityId || !ring || ring.length < 3) return;
+    const b = makeFlatBatch();
+    pushFlatPoly(b, ring, deckY, 0.14);
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.pos), 3));
+    geom.setIndex(new THREE.BufferAttribute(new Uint32Array(b.idx), 1));
+    geom.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geom, pickMat);
+    mesh.visible = false; // invisible to renderer, active for raycaster
+    mesh.userData.sportsFacilityId = facilityId;
+    mesh.userData.sportsName = name;
+    mesh.userData.exagMeta = { yRef: new Float32Array(b.yRef), yOff: new Float32Array(b.yOff) };
+    sportsPickGroup.add(mesh);
+    sportsPickMeshes.push(mesh);
+    exagSportsMeshes.push(mesh);
+  }
+
+  const pickMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
+  const trackB = makeFlatBatch();
+  const turfB = makeFlatBatch();
+  const bballB = makeFlatBatch();
+  const tennisB = makeFlatBatch();
+  const poolDeckB = makeFlatBatch();
+  const skirtB = makeFlatBatch();
+
+  // Populate merged LOD 0 slabs, stone terrace skirts & invisible facility pick polygons
+  for (const t of sportsPlan.tracks) {
+    const outerRing = stadiumOutline(t.cx, t.cz, t.ux, t.uz, t.vx, t.vz, t.halfStraight, t.outerR, 24);
+    pushFlatPoly(trackB, outerRing, t.deckY, 0.22);
+    pushTerraceSkirt(skirtB, outerRing, t.deckY, 0.22);
+    addPickTarget(outerRing, t.deckY, t.facilityId, t.name);
+  }
+  for (const s of sportsPlan.soccerFields) {
+    const ring = rectCorners(s.cx, s.cz, s.ux, s.uz, s.vx, s.vz, s.len * 0.5, s.wid * 0.5);
+    pushFlatPoly(turfB, ring, s.deckY, 0.25);
+  }
+  for (const c of sportsPlan.basketballCourts) {
+    const ring = rectCorners(c.cx, c.cz, c.ux, c.uz, c.vx, c.vz, c.padLen * 0.5, c.padWid * 0.5);
+    pushFlatPoly(bballB, ring, c.deckY, 0.26);
+    if (!c.inTrack) {
+      pushTerraceSkirt(skirtB, ring, c.deckY, 0.24);
+      addPickTarget(ring, c.deckY, c.facilityId, c.name);
+    }
+  }
+  for (const a of sportsPlan.sharedAprons) {
+    const ring = rectCorners(a.cx, a.cz, a.ux, a.uz, a.vx, a.vz, a.len * 0.5, a.wid * 0.5);
+    pushFlatPoly(tennisB, ring, a.deckY, 0.24);
+    pushTerraceSkirt(skirtB, ring, a.deckY, 0.24);
+    addPickTarget(ring, a.deckY, a.facilityId, a.facilityId === 'tc' ? '大學網球場' : '後山網球場');
+  }
+  for (const tc of sportsPlan.tennisCourts) {
+    if (tc.sharedApron || tc.rooftopBuildingId) continue;
+    const ring = rectCorners(tc.cx, tc.cz, tc.ux, tc.uz, tc.vx, tc.vz, tc.padLen * 0.5, tc.padWid * 0.5);
+    pushFlatPoly(tennisB, ring, tc.deckY, 0.25);
+    pushTerraceSkirt(skirtB, ring, tc.deckY, 0.24);
+    addPickTarget(ring, tc.deckY, tc.facilityId, tc.name);
+  }
+  for (const m of sportsPlan.multiCourts) {
+    const ring = rectCorners(m.cx, m.cz, m.ux, m.uz, m.vx, m.vz, m.len * 0.5, m.wid * 0.5);
+    pushFlatPoly(m.kind === 'volleyball' ? bballB : turfB, ring, m.deckY, 0.25);
+    pushTerraceSkirt(skirtB, ring, m.deckY, 0.24);
+    addPickTarget(ring, m.deckY, m.facilityId, m.name);
+  }
+  if (sportsPlan.pool) {
+    const { deckBounds: db, poolBounds: pb, deckY, facilityId, name } = sportsPlan.pool;
+    // 4 deck strips around water hole for LOD 0 + skirt around outer pool terrace
+    const strips = [
+      [[db.xMin, db.zMin], [db.xMax, db.zMin], [db.xMax, pb.zMin], [db.xMin, pb.zMin]],
+      [[db.xMin, pb.zMax], [db.xMax, pb.zMax], [db.xMax, db.zMax], [db.xMin, db.zMax]],
+      [[db.xMin, pb.zMin], [pb.xMin, pb.zMin], [pb.xMin, pb.zMax], [db.xMin, pb.zMax]],
+      [[pb.xMax, pb.zMin], [db.xMax, pb.zMin], [db.xMax, pb.zMax], [pb.xMax, pb.zMax]],
+    ];
+    for (const sRing of strips) pushFlatPoly(poolDeckB, sRing, deckY, 0.0);
+    const outerPoolRing = [[db.xMin, db.zMin], [db.xMax, db.zMin], [db.xMax, db.zMax], [db.xMin, db.zMax]];
+    pushTerraceSkirt(skirtB, outerPoolRing, deckY, 0.0);
+    addPickTarget(outerPoolRing, deckY, facilityId, name);
+  }
+
+  function makeBasicSlabMat(hex, polyUnits) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: hex, side: THREE.DoubleSide, toneMapped: false,
+      polygonOffset: true, polygonOffsetUnits: polyUnits, polygonOffsetFactor: -0.35,
+    });
+    ao?.patchGroundBasicMaterial(mat, 'cuhk-road-ao-v1', { intensity: 0.72 });
+    nightTintTargets.push({ mat, orig: mat.color.clone(), night: computeNightColor(hex) });
+    return mat;
+  }
+
+  finishBatchMesh(trackB, makeBasicSlabMat('#b96d5c', -12), sportsBaseGroup, 'SportsBase_Tracks');
+  finishBatchMesh(turfB, makeBasicSlabMat('#84b07e', -16), sportsBaseGroup, 'SportsBase_Turf');
+  finishBatchMesh(bballB, makeBasicSlabMat('#629388', -18), sportsBaseGroup, 'SportsBase_Basketball');
+  finishBatchMesh(tennisB, makeBasicSlabMat('#5a8687', -16), sportsBaseGroup, 'SportsBase_Tennis');
+  finishBatchMesh(poolDeckB, makeBasicSlabMat('#ddd8ce', -10), sportsBaseGroup, 'SportsBase_PoolDeck');
+
+  // Warm architectural limestone plinth skirt stays visible at all LODs so leveled terraces sit solidly
+  const skirtMat = new THREE.MeshStandardMaterial({ color: '#b7b1a5', roughness: 0.88, metalness: 0.02 });
+  ao?.patchLandmarkMaterial?.(skirtMat);
+  finishBatchMesh(skirtB, skirtMat, sportsSkirtGroup, 'Sports_TerraceSkirts', true);
+
+  function setSportsDetailActive(active) {
+    sportsBaseGroup.visible = !active;
   }
 
   function setExaggeration(exag) {
-    for (const mesh of group.children) mesh.scale.y = exag;
     for (const mesh of basins) mesh.position.y = mesh.userData.bed * exag + .09;
+    // Scale only non-sports legacy children added by landmarks/manager.js (if any)
+    for (const ch of group.children) {
+      if (ch === sportsBaseGroup || ch === sportsSkirtGroup || ch === sportsPickGroup || basins.includes(ch)) continue;
+      ch.scale.y = exag;
+    }
+    for (const mesh of exagSportsMeshes) {
+      const pos = mesh.geometry.attributes.position;
+      const { yRef, yOff } = mesh.userData.exagMeta;
+      for (let i = 0; i < pos.count; i++) pos.setY(i, yRef[i] * exag + yOff[i]);
+      pos.needsUpdate = true;
+      mesh.geometry.computeBoundingSphere();
+    }
   }
 
   function setNightFactor(t) {
@@ -88,9 +287,20 @@ export function buildLandmarks(featuresData, sampler, water = createWater()) {
       if (f <= 0.001) item.mat.color.copy(item.orig);
       else item.mat.color.copy(item.orig).lerp(item.night, f);
     }
+    const dim = 1.0 - f * 0.34;
+    skirtMat.color.setRGB(0.718 * dim, 0.694 * dim, 0.647 * dim + f * 0.03);
   }
 
-  return { group, water, lakeMesh, setExaggeration, setNightFactor };
+  return {
+    group,
+    water,
+    lakeMesh,
+    sportsPlan,
+    sportsPickMeshes,
+    setSportsDetailActive,
+    setExaggeration,
+    setNightFactor,
+  };
 }
 
 /**

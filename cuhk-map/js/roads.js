@@ -1,22 +1,34 @@
-import { outsideMall } from './mallPaving.js';
-import { stairUV } from './stairUV.js';
-import { drawEastApproach } from './eastBridge.js';
-import { FKH_RADIUS, fkhLane, mainRoadEnds, drawLaneTaper } from './fkhLoop.js';
 import { yiaProfile, yiaRoadEdges, yiaContinuation, smoothBend } from './yiaBridge.js';
+import { ROAD_TIERS, buildGroundRoadBuffers, buildShuttleStopBayBuffer, stations, strip, cap } from './roadGeometry.js';
 import * as THREE from 'three';
 import { surfaceBuilder, densifyLine } from './surface.js';
 import { isOverpassSpan } from './terrain.js';
 
-// Metres in map space. Small fixed offsets give deterministic priority at
-// crossings without lifting an entire road to the highest nearby hillside.
-const tiers = {
-  footpath: { width: 2.2, color: '#ffffff', y: 0.23 },
-  steps:    { width: 2.4, color: '#ffffff', y: 0.31 },
-  service:  { width: 3.8, color: '#84919b', y: 0.39 },
-  campus:   { width: 7.0, color: '#516172', y: 0.47, dash: [4.8, 4.6, 0.42] },
-  highway:  { width: 11.4, color: '#435263', y: 0.57, dash: [6.5, 6, 0.52] },
-  rail:     { width: 5.0, color: '#53677c', y: 0.67 },
-};
+const tiers = ROAD_TIERS;
+const MARK_WHITE = '#dad7cd';
+const MARK_DETAIL_WHITE = '#dcd9cf';
+const MARK_YELLOW = '#d7bc62';
+
+// Distance-fade hook for road markings (zero per-frame CPU overhead; composes with ground AO).
+function makeMarkDistanceFade(nearDist, farDist, baseOpacity, minAlpha) {
+  return (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMarkWorldPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarkWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMarkWorldPos;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          float md = distance(cameraPosition, vMarkWorldPos);
+          float fade = mix(${baseOpacity.toFixed(2)}, ${minAlpha.toFixed(2)}, smoothstep(${nearDist.toFixed(1)}, ${farDist.toFixed(1)}, md));
+          diffuseColor.a *= fade;
+          if (diffuseColor.a < 0.015) discard;
+        }`
+      );
+  };
+}
 
 // One tile for the entire stair layer. Mipmaps blend the fine relief into
 // a single warm stone colour as the camera pulls back.
@@ -34,9 +46,15 @@ function stairTexture() {
   ctx.fillRect(0, 0, 128, 32);
   for (const x of [0, 128]) {
     const inset = x ? -1 : 1;
-    ctx.fillStyle = '#a38c73';
+    // Soft inner contact shadow along both stone stringers
+    const edgeShade = ctx.createLinearGradient(x, 0, x + inset * 14, 0);
+    edgeShade.addColorStop(0, 'rgba(72, 62, 54, 0.24)');
+    edgeShade.addColorStop(1, 'rgba(72, 62, 54, 0.0)');
+    ctx.fillStyle = edgeShade;
+    ctx.fillRect(x ? 114 : 0, 0, 14, 32);
+    ctx.fillStyle = '#9c856d';
     ctx.fillRect(x, 0, inset * 8, 32);
-    ctx.fillStyle = '#e9d5b6';
+    ctx.fillStyle = '#e6d2b3';
     ctx.fillRect(x, 0, inset * 6, 32);
   }
   const map = new THREE.CanvasTexture(canvas);
@@ -79,7 +97,7 @@ function pavingUV(shader) {
   );
 }
 
-export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
+export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null, ao = null) {
   const group = new THREE.Group();
   group.name = 'RoadsGroup';
   const layers = {};
@@ -87,6 +105,9 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
   const paths = [];
   let detailedPaths = false;
   let paving;
+  let currentNightFactor = 0.0;
+  let currentExag = 1.0;
+  let shuttleBaysBuilt = false;
 
   function setPathDetail(enabled) {
     if (enabled === detailedPaths) return;
@@ -102,7 +123,9 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
     // Scale perceptual sRGB luminance and blend gently toward cool slate night ambient
     let scale = 0.36, mix = 0.28, tr = 0.105, tg = 0.165, tb = 0.265;
     if (role === 'markings') {
-      scale = 0.56; mix = 0.16; tr = 0.30; tg = 0.42; tb = 0.58;
+      scale = 0.52; mix = 0.18; tr = 0.28; tg = 0.39; tb = 0.54;
+    } else if (role === 'yellow') {
+      scale = 0.50; mix = 0.18; tr = 0.34; tg = 0.34; tb = 0.28;
     } else if (role === 'edge') {
       scale = 0.28; mix = 0.32; tr = 0.09; tg = 0.14; tb = 0.22;
     } else if (role === 'boundary') {
@@ -114,44 +137,76 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
     return new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
   }
 
-  function drawGeom(parent, geom, color, height, name) {
+  function drawGeom(parent, geom, color, height, name, opts = {}) {
+    const { fade = null, roleOverride = null, cacheSuffix = '' } = opts;
+    const isTransparentMark = Boolean(fade);
     const mat = new THREE.MeshBasicMaterial({
-      color, side: THREE.DoubleSide, toneMapped: false,
-      polygonOffset: true, polygonOffsetUnits: -Math.round(height * 60),
+      color,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      transparent: isTransparentMark,
+      depthWrite: !isTransparentMark,
+      polygonOffset: true,
+      polygonOffsetUnits: -Math.round(height * 60),
       polygonOffsetFactor: name === 'Edge' ? 0 : -0.35,
     });
-    if (geom.hasAttribute('uv') && parent === layers.steps) mat.map = stairTexture();
-    const role =
+    const isStepsDeck = geom.hasAttribute('uv') && parent === layers.steps;
+    if (isStepsDeck) mat.map = stairTexture();
+    const role = roleOverride || (
       name.includes('Markings') ? 'markings' :
       name.includes('Edge') ? 'edge' :
-      name === 'CampusBoundary' ? 'boundary' : 'deck';
-    nightTintTargets.push({
-      mat,
-      orig: mat.color.clone(),
-      night: computeNightColor(color, role),
-    });
+      name === 'CampusBoundary' ? 'boundary' : 'deck'
+    );
+    const isElevatedBridge = name.startsWith('Bridge');
+    const aoIntensity = (role === 'markings' || role === 'yellow') ? 0.54 : 0.78;
+    const origCol = mat.color.clone();
+    const nightCol = computeNightColor(color, role);
+    if (currentNightFactor > 0.001) mat.color.copy(origCol).lerp(nightCol, currentNightFactor);
+    nightTintTargets.push({ mat, orig: origCol, night: nightCol });
+
     const mesh = new THREE.Mesh(geom, mat);
     if (parent === layers.footpath && (name === 'Deck' || name === 'BridgeFootpathDeck')) {
       const far = mat.clone();
       far.color.set('#e9d7bd');
-      nightTintTargets.push({ mat: far, orig: far.color.clone(), night: computeNightColor('#e9d7bd', role) });
+      const farOrig = far.color.clone();
+      const farNight = computeNightColor('#e9d7bd', role);
+      if (currentNightFactor > 0.001) far.color.copy(farOrig).lerp(farNight, currentNightFactor);
+      nightTintTargets.push({ mat: far, orig: farOrig, night: farNight });
       paving ??= footpathTexture();
       mat.map = paving;
-      mat.onBeforeCompile = pavingUV;
+      if (ao && !isElevatedBridge) {
+        ao.patchGroundBasicMaterial(far, 'cuhk-road-ao-v1', { intensity: aoIntensity });
+        ao.patchGroundBasicMaterial(mat, 'cuhk-road-paving-ao-v1', { intensity: aoIntensity, extraCompile: pavingUV });
+      } else {
+        mat.onBeforeCompile = pavingUV;
+      }
       paths.push({ mesh, near: mat, far });
       mesh.material = far;
+    } else if (fade) {
+      const fadeHook = makeMarkDistanceFade(fade.near, fade.far, fade.base, fade.min);
+      if (ao && !isElevatedBridge) {
+        ao.patchGroundBasicMaterial(mat, `cuhk-road-markfade-${cacheSuffix}-ao-v1`, { intensity: aoIntensity, extraCompile: fadeHook });
+      } else {
+        mat.customProgramCacheKey = () => `cuhk-road-markfade-${cacheSuffix}-v1`;
+        mat.onBeforeCompile = fadeHook;
+      }
+    } else if (ao && !isElevatedBridge && role !== 'boundary') {
+      const key = isStepsDeck ? 'cuhk-road-steps-ao-v1' : 'cuhk-road-ao-v1';
+      ao.patchGroundBasicMaterial(mat, key, { intensity: aoIntensity });
     }
     mesh.position.y = height;
+    mesh.scale.y = currentExag;
     mesh.name = name;
     parent.add(mesh);
+    return mesh;
   }
-  function draw(parent, surface, color, height, name) {
-    drawGeom(parent, surface.geometry(), color, height, name);
+  function draw(parent, surface, color, height, name, opts = {}) {
+    return drawGeom(parent, surface.geometry(), color, height, name, opts);
   }
   function wrapBuf(buf) {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(buf.positions, 3));
-    geom.userData.openingBands = buf.openingBands;
+    if (buf.openingBands) geom.userData.openingBands = buf.openingBands;
     if (buf.uv) geom.setAttribute('uv', new THREE.BufferAttribute(buf.uv, 2));
     geom.setIndex(new THREE.BufferAttribute(buf.indices, 1));
     return geom;
@@ -161,89 +216,45 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
   const overpassRoadLines = [];
   const overpassFootpathLines = [];
 
-  if (prebuilt && prebuilt.layers) {
-    for (const [tier, spec] of Object.entries(tiers)) {
-      const lines = roadsData[tier];
-      if (!lines?.length) continue;
-      const layer = new THREE.Group();
-      layer.name = 'RoadTier_' + tier;
-      layers[tier] = layer;
-      group.add(layer);
-      for (const line of lines) {
-        const bridgeId = isOverpassSpan(tier, line);
-        if (bridgeId) {
-          if (tier === 'campus' || tier === 'service') overpassRoadLines.push({ tier, bridgeId, line, bend });
-          else if (tier === 'footpath') overpassFootpathLines.push({ bridgeId, line });
-        }
-      }
-      const pLayer = prebuilt.layers[tier];
-      if (!pLayer) continue;
-      const radius = spec.width / 2;
-      drawGeom(layer, wrapBuf(pLayer.edge), radius < 1.5 ? '#ab9b82' : '#e0ded3', spec.y - 0.055, 'Edge');
-      drawGeom(layer, wrapBuf(pLayer.deck), spec.color, spec.y, 'Deck');
-      if (pLayer.marks) {
-        drawGeom(layer, wrapBuf(pLayer.marks), spec.dash ? '#e1e4dd' : '#65caff', spec.y + 0.035, 'Markings');
+  // Use off-thread worker buffers when available, or run the exact same roadGeometry.js builder locally.
+  const groundData = (prebuilt && prebuilt.layers)
+    ? prebuilt
+    : buildGroundRoadBuffers(roadsData, campusOutline, sampler.sampleRaw, sampler.grid, isOverpassSpan);
+
+  const DASH_FADE = { near: 680, far: 1480, base: 0.86, min: 0.36 };
+  const DETAIL_FADE = { near: 360, far: 720, base: 0.88, min: 0.0 };
+
+  for (const [tier, spec] of Object.entries(tiers)) {
+    const lines = roadsData[tier];
+    if (!lines?.length) continue;
+    const layer = new THREE.Group();
+    layer.name = 'RoadTier_' + tier;
+    layers[tier] = layer;
+    group.add(layer);
+    for (const line of lines) {
+      const bridgeId = isOverpassSpan(tier, line);
+      if (bridgeId) {
+        if (tier === 'campus' || tier === 'service') overpassRoadLines.push({ tier, bridgeId, line, bend });
+        else if (tier === 'footpath') overpassFootpathLines.push({ bridgeId, line });
       }
     }
-  } else {
-    for (const [tier, spec] of Object.entries(tiers)) {
-      const lines = roadsData[tier];
-      if (!lines?.length) continue;
-      const layer = new THREE.Group();
-      layer.name = 'RoadTier_' + tier;
-      layers[tier] = layer;
-      group.add(layer);
-      const stairs = tier === 'steps' ? stairUV(spec.width, sampler.sampleRaw) : null;
-      const clip = tier === 'footpath' || tier === 'steps' ? outsideMall : null;
-      const deck = surfaceBuilder(sampler, stairs?.onVertex, clip);
-      const edge = surfaceBuilder(sampler, null, clip);
-      const marks = surfaceBuilder(sampler);
-      const radius = spec.width / 2;
-      const border = radius + (radius < 1.5 ? 0.18 : 0.38);
-      const mainEnds = tier === 'campus' && mainRoadEnds(lines);
-      const ends = new Set();
-      for (const line of lines) {
-        const bridgeId = isOverpassSpan(tier, line);
-        if (bridgeId) {
-          if (tier === 'campus' || tier === 'service') overpassRoadLines.push({ tier, bridgeId, line, bend });
-          else if (tier === 'footpath') overpassFootpathLines.push({ bridgeId, line });
-          continue;
-        }
-        if (bend?.segments.has(line)) continue;
-        if (tier === 'campus' && drawEastApproach(line, deck, edge, radius, border)) continue;
-        const lane = tier === 'campus' && fkhLane(line);
-        if (lane && drawLaneTaper(lane, mainEnds, radius, border, deck, edge, stations, cap)) continue;
-        const halfWidth = lane ? FKH_RADIUS : radius;
-        const curb = lane ? halfWidth + .38 : border;
-        const chains = splitSharpCorners(lane || line);
-        let dashOffset = 0;
-        for (const chain of chains) {
-          const pts = stations(chain);
-          if (pts.length < 2) continue;
-          if (stairs) stairs.draw(deck, pts);
-          else strip(deck, pts, halfWidth);
-          strip(edge, pts, curb);
-          for (const p of [pts[0], pts.at(-1)]) {
-            const key = p.x.toFixed(2) + ',' + p.z.toFixed(2) + ',' + halfWidth;
-            if (ends.has(key)) continue;
-            ends.add(key);
-            cap(deck, p, halfWidth);
-            cap(edge, p, curb);
-          }
-          if (!lane && spec.dash) dashOffset = dashes(marks, pts, ...spec.dash, dashOffset);
-          if (tier === 'rail') {
-            strip(marks, pts, 0.36, 1.15);
-            strip(marks, pts, 0.36, -1.15);
-          }
-        }
+    const pLayer = groundData.layers[tier];
+    if (!pLayer) continue;
+    if (pLayer.edge) drawGeom(layer, wrapBuf(pLayer.edge), spec.edgeColor, spec.edgeY, 'Edge');
+    if (pLayer.deck) drawGeom(layer, wrapBuf(pLayer.deck), spec.color, spec.y, 'Deck');
+    if (pLayer.marks) {
+      if (spec.dash) {
+        drawGeom(layer, wrapBuf(pLayer.marks), MARK_WHITE, spec.y + 0.028, 'Markings', {
+          fade: DASH_FADE, cacheSuffix: 'dash',
+        });
+      } else {
+        drawGeom(layer, wrapBuf(pLayer.marks), '#65caff', spec.y + 0.035, 'Markings');
       }
-      draw(layer, edge, radius < 1.5 ? '#ab9b82' : '#e0ded3', spec.y - 0.055, 'Edge');
-      const deckGeom = deck.geometry();
-      if (stairs) deckGeom.setAttribute('uv', new THREE.BufferAttribute(stairs.finish(), 2));
-      drawGeom(layer, deckGeom, spec.color, spec.y, 'Deck');
-      if (spec.dash || tier === 'rail') {
-        draw(layer, marks, spec.dash ? '#e1e4dd' : '#65caff', spec.y + 0.035, 'Markings');
-      }
+    }
+    if (pLayer.detailWhite) {
+      drawGeom(layer, wrapBuf(pLayer.detailWhite), MARK_DETAIL_WHITE, spec.y + 0.034, 'DetailMarkings', {
+        fade: DETAIL_FADE, roleOverride: 'markings', cacheSuffix: 'detail',
+      });
     }
   }
 
@@ -251,7 +262,7 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
   // safety parapets, and support piers) spanning cleanly over East Rail (& Tolo Highway).
   const bridgeDeckSurfaces = [];
   if (overpassRoadLines.length || overpassFootpathLines.length) {
-    buildOverpassViaduct(group, layers, overpassRoadLines, overpassFootpathLines, sampler, draw, bridgeDeckSurfaces);
+    buildOverpassViaduct(group, layers, overpassRoadLines, overpassFootpathLines, sampler, draw, bridgeDeckSurfaces, ao);
   }
 
   function sampleBridgeY(x, z) {
@@ -271,14 +282,27 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
     return best;
   }
 
-  if (prebuilt && prebuilt.boundary) {
-    drawGeom(group, wrapBuf(prebuilt.boundary), '#9286a6', 0.1, 'CampusBoundary');
-  } else if (campusOutline?.length) {
-    const boundary = surfaceBuilder(sampler);
-    for (const line of campusOutline) {
-      strip(boundary, stations(line.map((p) => (p.length >= 3 ? [p[0], p[2]] : [p[0], p[1]]))), 0.6);
+  if (groundData.boundary) {
+    drawGeom(group, wrapBuf(groundData.boundary), '#9286a6', 0.1, 'CampusBoundary');
+  }
+
+  function addShuttleStopMarkings(shuttleData) {
+    if (shuttleBaysBuilt || !shuttleData) return;
+    shuttleBaysBuilt = true;
+    const bays = buildShuttleStopBayBuffer(
+      shuttleData, roadsData, sampler.sampleRaw, sampler.grid, isOverpassSpan, groundData.crossings || []
+    );
+    if (!bays) return;
+    if (bays.campus && layers.campus) {
+      drawGeom(layers.campus, wrapBuf(bays.campus), MARK_YELLOW, tiers.campus.y + 0.030, 'ShuttleStopBays', {
+        fade: DETAIL_FADE, roleOverride: 'yellow', cacheSuffix: 'detail',
+      });
     }
-    draw(group, boundary, '#9286a6', 0.1, 'CampusBoundary');
+    if (bays.service && layers.service) {
+      drawGeom(layers.service, wrapBuf(bays.service), MARK_YELLOW, tiers.service.y + 0.030, 'ShuttleStopBays', {
+        fade: DETAIL_FADE, roleOverride: 'yellow', cacheSuffix: 'detail',
+      });
+    }
   }
 
   function setFootpathsVisible(visible) {
@@ -287,74 +311,23 @@ export function buildRoads(roadsData, campusOutline, sampler, prebuilt = null) {
   }
 
   function setExaggeration(exag) {
+    currentExag = exag;
     group.traverse(child => { if (child.isMesh) child.scale.y = exag; });
   }
 
   function setNightFactor(t) {
     const f = Math.max(0, Math.min(1, t || 0));
+    currentNightFactor = f;
     for (const item of nightTintTargets) {
       if (f <= 0.001) item.mat.color.copy(item.orig);
       else item.mat.color.copy(item.orig).lerp(item.night, f);
     }
   }
 
-  return { group, setFootpathsVisible, setPathDetail, setExaggeration, setNightFactor, sampleBridgeY };
+  return { group, setFootpathsVisible, setPathDetail, setExaggeration, setNightFactor, sampleBridgeY, addShuttleStopMarkings };
 }
 
-// Split polylines wherever the interior turn angle exceeds 45° so each side
-// uses clean segment normals and the vertex receives a round cap() join instead
-// of a pinched or folded clamped miter.
-const SHARP_COS = Math.cos((45 * Math.PI) / 180);
-
-function splitSharpCorners(line) {
-  const pts = line.filter(([x, z], i) => !i || x !== line[i - 1][0] || z !== line[i - 1][1]);
-  if (pts.length < 3) return pts.length >= 2 ? [pts] : [];
-  const chains = [];
-  let start = 0;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const dx1 = pts[i][0] - pts[i - 1][0], dz1 = pts[i][1] - pts[i - 1][1];
-    const dx2 = pts[i + 1][0] - pts[i][0], dz2 = pts[i + 1][1] - pts[i][1];
-    const l1 = Math.hypot(dx1, dz1), l2 = Math.hypot(dx2, dz2);
-    if (l1 > 1e-6 && l2 > 1e-6 && (dx1 * dx2 + dz1 * dz2) / (l1 * l2) < SHARP_COS) {
-      chains.push(pts.slice(start, i + 1));
-      start = i;
-    }
-  }
-  chains.push(pts.slice(start));
-  return chains;
-}
-
-function stations(line) {
-  const pts = line.filter(([x, z], i) => !i || x !== line[i - 1][0] || z !== line[i - 1][1]);
-  return pts.map(([x, z], i) => {
-    const [nx, nz] = computeMiterPerp(pts, i, 1);
-    return { x, z, nx, nz };
-  });
-}
-
-function offset(p, w) {
-  return [p.x + p.nx * w, p.z + p.nz * w];
-}
-
-function strip(surface, pts, radius, shift = 0) {
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    const left = shift + radius, right = shift - radius;
-    surface.quad(offset(a, left), offset(b, left), offset(b, right), offset(a, right));
-  }
-}
-
-function cap(surface, p, radius) {
-  const ring = [];
-  for (let i = 0; i < 12; i++) {
-    const theta = i * Math.PI / 6;
-    ring.push([p.x + radius * Math.cos(theta), p.z + radius * Math.sin(theta)]);
-  }
-  surface.add(ring);
-}
-
-// Keep the dash phase continuous through short segments and across sharp-corner splits,
-// following the same miter normals as the pavement.
+// Keep bridge dash phase continuous along elevated overpass decks.
 function dashes(surface, pts, dash, gap, width, startDistance = 0) {
   const cycle = dash + gap;
   let distance = startDistance;
@@ -376,47 +349,6 @@ function dashes(surface, pts, dash, gap, width, startDistance = 0) {
     distance += len;
   }
   return distance;
-}
-
-function computeMiterPerp(pts, i, halfW) {
-  const n = pts.length;
-  const p = pts[i];
-
-  let dx1 = 0, dz1 = 0;
-  let dx2 = 0, dz2 = 0;
-
-  if (i > 0) {
-    dx1 = p[0] - pts[i - 1][0];
-    dz1 = p[1] - pts[i - 1][1];
-    const l1 = Math.hypot(dx1, dz1) || 1;
-    dx1 /= l1;
-    dz1 /= l1;
-  }
-  if (i < n - 1) {
-    dx2 = pts[i + 1][0] - p[0];
-    dz2 = pts[i + 1][1] - p[1];
-    const l2 = Math.hypot(dx2, dz2) || 1;
-    dx2 /= l2;
-    dz2 /= l2;
-  }
-
-  if (i === 0) return [-dz2 * halfW, dx2 * halfW];
-  if (i === n - 1) return [-dz1 * halfW, dx1 * halfW];
-
-  const n1x = -dz1, n1z = dx1;
-  const n2x = -dz2, n2z = dx2;
-  let mx = n1x + n2x;
-  let mz = n1z + n2z;
-  const mlen = Math.hypot(mx, mz);
-  if (mlen < 0.05) {
-    return [n1x * halfW, n1z * halfW];
-  }
-  mx /= mlen;
-  mz /= mlen;
-
-  const dot = mx * n1x + mz * n1z;
-  const miterScale = Math.min(1.45, 1.0 / Math.max(0.5, dot));
-  return [mx * halfW * miterScale, mz * halfW * miterScale];
 }
 
 /**
@@ -495,7 +427,7 @@ function extrudeBridgePrism(pts, heightAt, shift, halfW, yTopOff, yBotOff, taper
   return geom;
 }
 
-function buildOverpassViaduct(group, layers, roadItems, footpathItems, sampler, draw, deckSurfaces = []) {
+function buildOverpassViaduct(group, layers, roadItems, footpathItems, sampler, draw, deckSurfaces = [], ao = null) {
   const bridgeGroup = new THREE.Group();
   bridgeGroup.name = 'OverpassViaduct';
   group.add(bridgeGroup);
@@ -510,6 +442,8 @@ function buildOverpassViaduct(group, layers, roadItems, footpathItems, sampler, 
     roughness: 0.88,
     metalness: 0.04,
   });
+  ao?.patchBridgeConcreteMaterial(concreteMat, 'cuhk-bridge-ao-v1');
+  ao?.patchBridgeConcreteMaterial(pierMat, 'cuhk-bridge-ao-v1');
 
   // Compute a smooth non-clipping elevation profile along the span:
   // starts/ends strictly flush with abutment terrain and arches cleanly above East Rail (& Tolo Highway).
@@ -633,7 +567,7 @@ function buildOverpassViaduct(group, layers, roadItems, footpathItems, sampler, 
     const isYia = bridgeId === 'yia';
     const roadSpec = isYia ? tiers.campus : tiers[tier];
     const roadR = roadSpec.width / 2;
-    const roadB = roadR + 0.38;
+    const roadB = roadR + (isYia ? 0.38 : roadSpec.edgeExtra);
     const prof = isYia ? pairedProfile(line, roadB, roadB + fpB + .1) : buildBridgeProfile(line, roadB);
     if (!prof) continue;
     const { bounds } = prof;
@@ -680,7 +614,7 @@ function buildOverpassViaduct(group, layers, roadItems, footpathItems, sampler, 
       strip(deck, pts, roadR);
       strip(edge, pts, roadB);
     }
-    draw(bridgeGroup, edge, '#e0ded3', roadSpec.y - 0.055, 'BridgeEdge');
+    draw(bridgeGroup, edge, roadSpec.edgeColor, roadSpec.y - 0.055, 'BridgeEdge');
     draw(bridgeGroup, deck, roadSpec.color, roadSpec.y, 'BridgeDeck');
     if (roadSpec.dash) {
       const marks = surface();
@@ -690,7 +624,7 @@ function buildOverpassViaduct(group, layers, roadItems, footpathItems, sampler, 
         while (marked.length && Math.hypot(marked.at(-1).x - end.x, marked.at(-1).z - end.z) < roadR) marked.pop();
       }
       dashes(marks, marked, ...roadSpec.dash, 0);
-      draw(bridgeGroup, marks, '#e1e4dd', roadSpec.y + 0.035, 'BridgeMarkings');
+      draw(bridgeGroup, marks, MARK_WHITE, roadSpec.y + 0.028, 'BridgeMarkings');
     }
 
     // Keep the barriers and box girder out of the turning area.
@@ -736,7 +670,7 @@ function buildOverpassViaduct(group, layers, roadItems, footpathItems, sampler, 
     const edge = elevatedSurfaceBuilder(heightAt);
     strip(deck, pts, fpR);
     strip(edge, pts, fpB);
-    draw(fpParent, edge, '#ab9b82', walkY - 0.055, 'BridgeFootpathEdge');
+    draw(fpParent, edge, fpSpec.edgeColor, walkY - 0.055, 'BridgeFootpathEdge');
     draw(fpParent, deck, fpSpec.color, walkY, 'BridgeFootpathDeck');
 
     const slab = new THREE.Mesh(

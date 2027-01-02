@@ -34,7 +34,7 @@ export function createRenderLoop() {
 
     const world = new THREE.Matrix4(), projection = new THREE.Matrix4();
     let lastTime = performance.now(), lastDraw = lastTime;
-    let details, loadingDetails = false;
+    let details, bldgDetails, sportsDetails, loadingDetails = false;
     let firstFrameDone = false, arrived = false;
     const SHOW_STATS = debugMode && new URLSearchParams(window.location.search).get('stats') === '1';
     let statsEl = null;
@@ -105,6 +105,15 @@ export function createRenderLoop() {
           details = createDetails(campus, invalidateScene, lighting.requestShadowUpdate);
           invalidateScene();
         }).catch(err => console.warn('Using base campus geometry', err));
+        import('./buildingDetails.js').then(({ createBuildingDetails }) => {
+          bldgDetails = createBuildingDetails(campus, invalidateScene, lighting.requestShadowUpdate);
+          campus.bldgs.attachDetails(bldgDetails);
+          invalidateScene();
+        }).catch(err => console.warn('Using base campus building extrusions', err));
+        import('./sportsDetails.js').then(({ createSportsDetails }) => {
+          sportsDetails = createSportsDetails(campus, invalidateScene, lighting.requestShadowUpdate);
+          invalidateScene();
+        }).catch(err => console.warn('Using base sports pitch slabs', err));
       }
       const moved = !world.equals(camera.matrixWorld) || !projection.equals(camera.projectionMatrix);
       if (moved || tracking || sceneDirty || shuttle?.isAnimating() || Boolean(rail && !shuttlePref.paused) || walkRouting?.renderer.hasRoute()) {
@@ -117,7 +126,10 @@ export function createRenderLoop() {
         const pendingFleet = arrived && shuttle?.updateBatches(camera, moved || labelsDirty);
         // Skip paving samples when the joints become subpixel at map scale.
         campus.roads.setPathDetail(driving || mapCtrl.current.distance < innerHeight * (campus.saving ? .4 : .65));
+        campus.terraces?.update(mapCtrl.current.distance, campus.saving);
         details?.update(camera, campus.saving || (touring && tour.moving), lighting.current.nightFactor);
+        const pendingBldgDetails = bldgDetails?.update(camera, campus.saving || (touring && tour.moving), lighting.current.nightFactor, elapsed);
+        sportsDetails?.update(camera, campus.saving || (touring && tour.moving), lighting.current.nightFactor, layers.exaggeration);
         vegetation?.update(camera,campus.saving,lighting.current.nightFactor,layers.exaggeration);
         campus.water.update(elapsed, campus.saving);
         if (!firstFrameDone) perfMark('cuhk:firstRender:start');
@@ -133,10 +145,18 @@ export function createRenderLoop() {
             lastStatsPaint = now;
             const progN = renderer.info.programs ? renderer.info.programs.length : 0;
             const calls = renderer.info.render.calls;
+            const tris = renderer.info.render.triangles;
+            const firstMs = Math.round(performance.getEntriesByName('cuhk:firstRender:end')[0]?.startTime || 0);
+            const aoBake = campus.workerTimings?.aoBakeMs ?? 0;
+            const aoInfo = campus.ao?.getStats?.();
+            const bdInfo = bldgDetails?.getStats?.();
+            const rwInfo = campus.terraces?.getStats?.();
+            const spInfo = sportsDetails?.getStats?.();
             const currentLighting = lighting.current;
             statsEl.textContent =
               `mode=${currentLighting.mode} time=${formatMinutesHHMM(currentLighting.minutesHKT)} alt=${currentLighting.altDeg}° night=${currentLighting.nightFactor.toFixed(2)}\n` +
-              `programs=${progN} calls=${calls} shadowUpd=${lighting.shadowRecomputes} lamps=${lighting.lampCount} renderMs=${avgFrameMs.toFixed(2)}`;
+              `programs=${progN} calls=${calls} tris=${tris} shadowUpd=${lighting.shadowRecomputes} renderMs=${avgFrameMs.toFixed(2)}\n` +
+              `firstMs=${firstMs} aoBakeMs=${aoBake} ao=${aoInfo ? (aoInfo.enabled ? `${aoInfo.texSize}/${aoInfo.vramKB}KB` : 'off') : 'n/a'} bd=${bdInfo ? `L1:${bdInfo.lod1Vis}/L2:${bdInfo.lod2Vis}/${bdInfo.tris}t` : 'lazy'} rw=${rwInfo ? `${rwInfo.macroTris}+${rwInfo.detailTris}t/${rwInfo.calls}c` : 'n/a'} sp=${spInfo ? `${spInfo.tris}t/${spInfo.calls}c${spInfo.equipVis ? '/eq' : ''}` : 'base'}`;
           }
         }
         if (!firstFrameDone) {
@@ -148,7 +168,7 @@ export function createRenderLoop() {
         }
         world.copy(camera.matrixWorld);
         projection.copy(camera.projectionMatrix);
-        sceneDirty = Boolean(pendingFleet);
+        sceneDirty = Boolean(pendingFleet || pendingBldgDetails);
       }
       if (!arrived) return;
       if (!touring && !layers.labelsSuppressed && (moved || labelsDirty)) {

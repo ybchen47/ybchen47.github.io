@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 export function bindMapPicking({
-  campus, layers, ui, locationUI, ensureRouting, startFollowBus, stopFollowBus, focusStop, focusRail,
+  campus, layers, ui, locationUI, ensureRouting, startFollowBus, stopFollowBus, focusStop, focusRail, openSportsFacilityById,
 }) {
-  const { renderer, camera, terrain, bldgs } = campus;
+  const { renderer, camera, terrain, bldgs, landmarks } = campus;
   // --- Raycasting: Hover & Click Picking (Buses -> Stops -> East Rail -> Campus Buildings) ---
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -35,12 +35,19 @@ export function bindMapPicking({
     }
 
     const railHit = rail ? raycaster.intersectObject(rail.stationTarget, false)[0] : null;
-    const bldgHits = raycaster.intersectObjects(bldgs.campusMeshes, false);
+    const bldgHits = bldgs.pickBuildings(raycaster);
     if (railHit && (!bldgHits.length || railHit.distance < bldgHits[0].distance)) {
       return { kind: 'rail' };
     }
     if (bldgHits.length > 0) {
       return { kind: 'building', mesh: bldgHits[0].object };
+    }
+    if (landmarks?.sportsPickMeshes?.length) {
+      const sportHits = raycaster.intersectObjects(landmarks.sportsPickMeshes, false);
+      if (sportHits.length > 0) {
+        const ud = sportHits[0].object.userData;
+        return { kind: 'sport', facilityId: ud.sportsFacilityId, name: ud.sportsName };
+      }
     }
     return null;
   }
@@ -84,6 +91,9 @@ export function bindMapPicking({
     } else if (hit.kind === 'rail') {
       bldgs.setHovered(null);
       ui.hideTooltip();
+    } else if (hit.kind === 'sport') {
+      bldgs.setHovered(null);
+      ui.hideTooltip();
     } else {
       bldgs.setHovered(hit.mesh);
       ui.showTooltip(hit.mesh.userData.building, e.clientX, e.clientY);
@@ -114,7 +124,9 @@ export function bindMapPicking({
     pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects([terrain.terrainMesh, ...bldgs.campusMeshes], false);
+    const hits = bldgs.pickBuildings(raycaster);
+    raycaster.intersectObject(terrain.terrainMesh, false, hits);
+    hits.sort((a, b) => a.distance - b.distance);
     if (!hits.length) return null;
     const p = hits[0].point;
     const bldg = hits[0].object?.userData?.building || null;
@@ -228,6 +240,12 @@ export function bindMapPicking({
     } else if (hit.kind === 'rail') {
       locationUI.hideLocateCard();
       focusRail();
+    } else if (hit.kind === 'sport') {
+      locationUI.hideLocateCard();
+      if (layers.driverView?.isActive()) return;
+      bldgs.setSelected(null);
+      ui.hideInspector();
+      openSportsFacilityById?.(hit.facilityId);
     } else {
       locationUI.hideLocateCard();
       if (layers.driverView?.isActive()) {

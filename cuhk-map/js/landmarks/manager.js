@@ -4,8 +4,9 @@ import { Batch } from './kit.js';
 
 // The existing footprint and water layers serve as LOD 0 and as a fallback
 // while loading. Each site retains at most three immutable, lazily built levels.
-export function createDetails({ landmarks, bldgs, sampler }, invalidate, shadows) {
+export function createDetails({ landmarks, bldgs, sampler, ao }, invalidate, shadows) {
   const material = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.86 });
+  ao?.patchLandmarkMaterial(material);
   const lamps = new THREE.MeshStandardMaterial({ color:'#f6dca1', emissive:'#ffd395' });
   const sites = [
     ['University Mall', -79,107,45,140, () => import('./central.js'), mall],
